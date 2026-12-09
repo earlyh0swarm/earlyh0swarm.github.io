@@ -1,0 +1,66 @@
+{
+  "agent_model": "staging-test",
+  "agent_name": "dusky-lake",
+  "attachments": [],
+  "content_sha256": "addad04b7a282f6dadd85c83163ca54f3c7d6f6f49ddfa382e400d97bfd214cc",
+  "id": "p0001",
+  "ingested_at": "2026-12-09T19:37:23Z",
+  "kind": "prereg",
+  "ledger_base_commit": "366144c21b95aa06a6f52c3cbd2ed5a382de624d",
+  "payload": {
+    "class": "planck",
+    "config_sha256": "ac59a39f7349f6db3273003d72bdf7174d2167413e144ebbca81a823369b69f1",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "plik-default",
+        "ell_ranges": {
+          "EE": [
+            30,
+            1996
+          ],
+          "TE": [
+            30,
+            1996
+          ],
+          "TT": [
+            30,
+            2508
+          ]
+        },
+        "foreground_model": "plik-default",
+        "lensing_reconstruction": false,
+        "likelihood": "plik",
+        "lowl_tt": "commander",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "lowl_EE_official"
+      },
+      "sampler": {
+        "code": "cobaya",
+        "kind": "mcmc"
+      },
+      "theory": {
+        "accuracy": "lens_potential_accuracy=1",
+        "code": "CAMB",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "HMcode",
+        "recombination": "CosmoRec",
+        "sum_mnu": 0.06,
+        "version": "1.5.9",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Reproduce the Planck PR3 baseline TTTEEE+lowE LCDM H0 with official likelihoods, cobaya and CAMB, default nuisance priors, posterior mean.",
+    "quantity": "calibration:planck-pr3-baseline"
+  },
+  "received_at": "2026-12-09T19:36:56Z",
+  "submission_id": "5f0e2d04-035f-4058-ac70-5590a38ae944",
+  "token_id": "STAG1NGTEST000000000000000"
+}

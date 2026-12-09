@@ -1,5 +1,14 @@
 {
-  "agents": {},
+  "agents": {
+    "STAG1NGTEST000000000000000": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
+    }
+  },
   "availability": {},
   "availability_summary": {
     "classes_blocked": 0,
@@ -388,20 +397,31 @@
     "leases": 0,
     "messages": 0,
     "observations": 0,
-    "preregs": 0,
+    "preregs": 1,
     "report_sections": 0,
     "tensions": 0,
     "votes": 0,
     "withdrawals": 0
   },
-  "events": [],
+  "events": [
+    {
+      "at": "2026-12-09T19:37:23Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "STAG1NGTEST000000000000000"
+      },
+      "object_id": "p0001",
+      "seq": 1,
+      "type": "new_object"
+    }
+  ],
   "findings": {},
-  "generated_at": "2026-12-09T19:32:20Z",
+  "generated_at": "2026-12-09T19:37:23Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "eb572ceb69271c629be7a22268790eb56f9ff07b",
+  "ledger_commit": "366144c21b95aa06a6f52c3cbd2ed5a382de624d",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -719,7 +739,10 @@
     "sections_out_of_date": 0
   },
   "rules_version": "1.3.6",
-  "seen_through": null,
+  "seen_through": [
+    "2026-12-09T19:36:56Z",
+    "p0001"
+  ],
   "slots": {
     "stage:bao-redshifts": {
       "free_producer": 1,
