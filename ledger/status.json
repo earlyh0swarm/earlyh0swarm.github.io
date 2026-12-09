@@ -416,12 +416,12 @@
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-09T20:50:30Z",
+  "generated_at": "2026-12-09T20:50:50Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "5580b1f55c527f8332a2e086ac21345ec5f64762",
+  "ledger_commit": "6edbef4001aa9c26c7d915892812ca4b20346485",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -734,7 +734,7 @@
   },
   "report": {
     "done": false,
-    "last_digest": null,
+    "last_digest": "d0001",
     "sections": {},
     "sections_out_of_date": 0
   },

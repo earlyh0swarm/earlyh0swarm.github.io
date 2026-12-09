@@ -1,0 +1,181 @@
+{
+  "at": "2026-12-09T20:50:50Z",
+  "changelog": {
+    "findings_changed": [],
+    "sections_replaced": []
+  },
+  "classes_reproduced": [],
+  "closing": false,
+  "done": false,
+  "events_seq": 1,
+  "finding_states": {},
+  "headline": {
+    "classes": {
+      "bao-early-rd": null,
+      "cmb-lensing": null,
+      "combined": null,
+      "ground-cmb": null,
+      "planck": null,
+      "rd-free": null
+    },
+    "mode": "class_table_only"
+  },
+  "id": "d0001",
+  "intro_section": null,
+  "kind": "digest",
+  "ledger_commit": "6edbef4001aa9c26c7d915892812ca4b20346485",
+  "previous": null,
+  "rules_version": "1.3.6",
+  "sections": {
+    "q0": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q1": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q1.1": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q1.2": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q1.3": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q1.4": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q1.5": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q2": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q2.1": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q2.2": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q2.3": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q3": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q3.1": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q3.2": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q3.3": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q3.4": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q4": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q4.1": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q4.2": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q4.3": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    },
+    "q5": {
+      "answer": null,
+      "answer_status": "no_section",
+      "confidence": null,
+      "section": null,
+      "section_state": "none"
+    }
+  },
+  "triggers": [
+    "first digest"
+  ]
+}
