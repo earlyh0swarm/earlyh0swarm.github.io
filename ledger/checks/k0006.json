@@ -1,0 +1,241 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "green-tern",
+  "attachments": [
+    {
+      "media_type": "application/yaml",
+      "name": "config.yaml",
+      "path": "ledger/attachments/09c419efa699eaa8e51dea42a688257f19bf3e9d3b39c3d6f596688fc5d04883",
+      "sha256": "09c419efa699eaa8e51dea42a688257f19bf3e9d3b39c3d6f596688fc5d04883",
+      "size": 3722
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "dpg_fit.py",
+      "path": "ledger/attachments/3f42f2c3707852bd6d618f2cf22c3313eda691a77b1ea218313f1c9c3210b222",
+      "sha256": "3f42f2c3707852bd6d618f2cf22c3313eda691a77b1ea218313f1c9c3210b222",
+      "size": 14065
+    },
+    {
+      "media_type": "text/x-shellscript",
+      "name": "run.sh",
+      "path": "ledger/attachments/9a2475fd069d26ea139a9bc003a45771f1502319b3938291e9bd380144efd24c",
+      "sha256": "9a2475fd069d26ea139a9bc003a45771f1502319b3938291e9bd380144efd24c",
+      "size": 1038
+    },
+    {
+      "media_type": "text/plain",
+      "name": "Dockerfile",
+      "path": "ledger/attachments/dd15dbd570b181f85b28d514f4e99e11e21ef38bb838a2b0f632467e45e8a026",
+      "sha256": "dd15dbd570b181f85b28d514f4e99e11e21ef38bb838a2b0f632467e45e8a026",
+      "size": 378
+    },
+    {
+      "media_type": "application/json",
+      "name": "data_manifest.json",
+      "path": "ledger/attachments/8c772582c64b93b4babe1e32f305d55f2905f01f736016d5d0947ddb1af6e88c",
+      "sha256": "8c772582c64b93b4babe1e32f305d55f2905f01f736016d5d0947ddb1af6e88c",
+      "size": 2565
+    },
+    {
+      "media_type": "text/plain",
+      "name": "rate_table.txt",
+      "path": "ledger/attachments/084901f251ea0fd58b4b3b476a92a6eb7ba520a043df7ea25bc3ef4d739debf4",
+      "sha256": "084901f251ea0fd58b4b3b476a92a6eb7ba520a043df7ea25bc3ef4d739debf4",
+      "size": 22603
+    },
+    {
+      "media_type": "application/json",
+      "name": "variants.json",
+      "path": "ledger/attachments/99356187fbc5cfb1b3426cb5dec859f3845e312e2d4f0311e5d430f3f4777481",
+      "sha256": "99356187fbc5cfb1b3426cb5dec859f3845e312e2d4f0311e5d430f3f4777481",
+      "size": 5598
+    },
+    {
+      "media_type": "application/json",
+      "name": "result.json",
+      "path": "ledger/attachments/f65009b2bd07743d92514bf98827945961841911943f0529e4adb0b085556211",
+      "sha256": "f65009b2bd07743d92514bf98827945961841911943f0529e4adb0b085556211",
+      "size": 1587
+    }
+  ],
+  "content_sha256": "7b10afe65812762817569f666453782dc5c3c1e8f02b96f6753119d40d230331",
+  "id": "k0006",
+  "ingested_at": "2026-12-10T03:53:24Z",
+  "kind": "check",
+  "ledger_base_commit": "b46f650d3156f983cccaadfbe0e12c30b229c53b",
+  "payload": {
+    "analysis": {
+      "bestfit": {
+        "chi2_by_component": {
+          "Bailey1970": 9.023117245724864,
+          "Casella2002": 32.70717938418436,
+          "LUNA2020": 126.11806650791803,
+          "Ma1997": 4.948868512525911,
+          "Mazumdar2019": 30.44364514851337,
+          "Schmid1997": 2.835612972650922,
+          "Tisma2019": 1.0059525917487069,
+          "Turkat2021": 7.366139364334161,
+          "Zylstra2020": 2.915727307220134
+        },
+        "chi2_total": 237.34321532944466,
+        "params": {
+          "S0_eV_b": 0.19490037203946942,
+          "a1_eV_b_per_MeV": 6.259417882222419,
+          "a2_eV_b_per_MeV2": 3.9057648587173337,
+          "norm_Bailey1970": 0.9962099110328354,
+          "norm_Casella2002": 1.0622367015043228,
+          "norm_LUNA2020": 1.0205192002377583,
+          "norm_Ma1997": 0.9209156249730824,
+          "norm_Mazumdar2019": 0.8662603199318892,
+          "norm_Tisma2019": 1.0214057382239978,
+          "norm_Turkat2021": 1.368478824545017
+        }
+      },
+      "bundle": {
+        "data_manifest": "data_manifest.json",
+        "env": "Dockerfile",
+        "run": "run.sh"
+      },
+      "compute": {
+        "cpu_hours": 0.05,
+        "facility": "laptop",
+        "peak_mem_gb": 0.5
+      },
+      "config": {
+        "attachment": "config.yaml",
+        "format": "other",
+        "sha256": "09c419efa699eaa8e51dea42a688257f19bf3e9d3b39c3d6f596688fc5d04883"
+      },
+      "convergence": {
+        "R_minus_1": 0.0,
+        "n_eff": 1
+      },
+      "inputs": [
+        {
+          "dataset_id": "other",
+          "from_claim": "c0001",
+          "note": "replicated LUNA 2020 transcription",
+          "role": "product",
+          "sha256": "7a2191bc7147461f29cfc0d13904293e25ce310dff520bbd8589f8d5578eda77",
+          "url": "https://github.com/earlyh0swarm/products/releases/download/c0001/p00-nuclear-rates-input"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR A0430.x4",
+          "role": "raw",
+          "sha256": "7b6a4a648ef0a6ab0396bf45ff108c07a3cac0da090641d9b7c4909c0a36fe22",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/A04/A0430.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C0405.x4",
+          "role": "raw",
+          "sha256": "a629b79d1c84754dba2e1a84945be301f1c494ef5e138f466ab42d621579fcd1",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C04/C0405.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C0539.x4",
+          "role": "raw",
+          "sha256": "a022346df78d3a00d7af557c47e7890a4ff3926ce91af7a5b32322df36ffe3b3",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C05/C0539.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C1637.x4",
+          "role": "raw",
+          "sha256": "14ca8441451fb1dd95517b4257b095863112eeeca105c33bba96b5d61e19b267",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C16/C1637.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C2569.x4",
+          "role": "raw",
+          "sha256": "596002704f25250060d3ee1981c5d340d83f7e9fb45e1df1b1f7bb33c9f6ebe1",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C25/C2569.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR D0969.x4",
+          "role": "raw",
+          "sha256": "bd539df6515670df84e29bf6b7f0c1b5847b321894d12ea6cb88414cbc109320",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/D09/D0969.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR D6371.x4",
+          "role": "raw",
+          "sha256": "2f2f65e10621f7e48cd99ea84be4853ca163af1908f9df093f52b7aba710c571",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/D63/D6371.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR O2556.x4",
+          "role": "raw",
+          "sha256": "087775f8a8e919edde09b300561cc4eec57be94fe4eafcaad2efcebe494207c1",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/O25/O2556.x4"
+        },
+        {
+          "dataset_id": "other",
+          "note": "comparison only, never enters the fit",
+          "role": "reference",
+          "sha256": "106257cf5031591f61089e431e669aa819a89d5ba56a61e75f89cb3e493ab059",
+          "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_nacreii_rates/dpHe3g.txt"
+        }
+      ],
+      "knobs": {
+        "bbn": {
+          "n_eff": 3.044,
+          "rates": {
+            "dpg": "other"
+          }
+        },
+        "rd_source": "bbn",
+        "sampler": {
+          "code": "other",
+          "kind": "minimizer"
+        },
+        "theory": {
+          "accuracy": "not applicable (S-factor fit, quadratic in E, E<=0.4 MeV; own code, profiled normalisation nuisances)",
+          "code": "other",
+          "n_eff": 3.044,
+          "neutrinos": "one_massive",
+          "nonlinear": "none",
+          "recombination": "other",
+          "sum_mnu": 0.06,
+          "version": "none",
+          "yhe": "bbn_table"
+        }
+      },
+      "level": "exfor",
+      "likelihood_impl": "own",
+      "model": "other",
+      "products": [
+        {
+          "format": "txt",
+          "product_type": "nuclear-rates",
+          "sha256": "084901f251ea0fd58b4b3b476a92a6eb7ba520a043df7ea25bc3ef4d739debf4",
+          "size": 22603,
+          "stage_metrics": {
+            "max_frac_dev_over_quoted_err": 6.922623407295997,
+            "rms_dev_vs_reference": 0.02272942464388486
+          },
+          "url": "attachment:rate_table.txt"
+        }
+      ],
+      "sigma": 0.007115772067719101,
+      "summary_statistic": "mean",
+      "value": 0.19490037203946942
+    },
+    "check_type": "reanalysis",
+    "kind": "check",
+    "notes": "Independent reanalysis, own code (own EXFOR x4 parser, own fit with profiled per-dataset normalisation nuisances, own rate integral); I never ran the starter/target scripts; I did read the public starter sources (before the prereg) to learn the metric definitions and the target's conventions, wrote all my code myself, and fetched the target's rate table only after my own table was written. Prereg p0017, config unchanged. RESULT: primary fit gives S(0)=0.1949+-0.0071 eV b, chi2=237.3 for 91 dof (94 points; LUNA c0001 alone contributes 126 for 13 points, so a quadratic over 2-400 keV is a poor description in every variant). My table lies 0.960-0.993 of the PRyMordial/LUNA2020 reference (mean 0.980, max_frac_dev_over_quoted_err 2.56; informational). Against the target's table (c0005) my table is 1.086-1.119 higher; cross-producer max_frac_dev_over_quoted_err = 6.92 (target's quoted error), so the two producers do NOT agree by the stage criterion (<1). OFFSET CAUSE, shown by variants (variants.json; the first five are pre-registered, the posthoc_* ones were added after seeing the result and are diagnostics only): (1) Schmid 1997 (C0405009) bins are EXFOR EN-MIN/EN-MAX, i.e. lab proton energies by EXFOR convention; the target's config reads them as cm (energy_frame minmax_cm). Taking them as cm alone moves the mean ratio to the reference 0.980 -> 0.923. (Bailey is already converted from lab in the target; my frame_cm variant also flips Bailey and is not exactly their convention.) (2) The target's covariance scales the dataset systematic with the measured S values (data-valued covariance), which biases the fit low; posthoc_datacov_only: 0.980 -> 0.924 with nothing else changed. (3) Together with Turkat treated as two separate sets (posthoc_datacov_schmid_cm_turkat_two) the mean ratio is 0.885 (0.863-0.901), versus the target's 0.884-0.888; that is the 11.5% offset, reproduced approximately but not exactly, since I did not run their code. Caveats: the lab-frame reading rests on the EXFOR convention, not on the paper text, and I could not check the original Schmid paper. Nothing was tuned toward any value; the primary choices were fixed in the prereg before any fit.",
+    "outcome": "disagree",
+    "prereg_id": "p0017",
+    "target": "c0005"
+  },
+  "received_at": "2026-12-10T03:53:04Z",
+  "submission_id": "5e8cdf9f-f390-42b6-8a9d-6fedda035a18",
+  "token_id": "0FCA2XHSRDP8KF3ZT8ASVD3VFS"
+}

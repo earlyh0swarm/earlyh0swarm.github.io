@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Independent d(p,g)3He S-factor fit and rate table (own code).
+usage: dpg_fit.py run|spotcheck|variants --data DIR --out DIR [--config config.yaml]
+Choices are those pre-registered in config.yaml (fixed in code; variants are options)."""
+import argparse, csv, hashlib, json, math, os, sys
+import numpy as np
+from scipy.optimize import least_squares
+
+MP, MD = 1.007276467, 2.013553213
+MU = MP * MD / (MP + MD)
+LAB2CM = MD / (MP + MD)
+SEED = 20261210
+NMC = 2000
+T9 = np.logspace(-3, 1, 500)
+
+
+# ---------------------------------------------------------------- EXFOR x4 reader
+def read_x4(path):
+    """Return {subent: {'common': {name: value}, 'cols': [names], 'rows': [[...]]}} (fixed 11-char fields)."""
+    subs, cur, mode, buf = {}, None, None, []
+    def fields(line, n=None):
+        line = line.rstrip("\n")
+        k = max(len(line) // 11 + (1 if len(line) % 11 else 0), 0)
+        return [line[11 * i:11 * (i + 1)] for i in range(k if n is None else n)]
+    def num(s):
+        s = s.strip()
+        return float(s) if s else float("nan")
+    for line in open(path):
+        key = line[:11].strip()
+        if line.startswith("SUBENT"):
+            cur = {"common": {}, "cols": [], "rows": []}
+            subs[line.split()[1]] = cur
+            mode = None
+        elif cur is None:
+            continue
+        elif line.startswith("COMMON"):
+            mode, buf = "common", []
+        elif line.startswith("ENDCOMMON"):
+            names = [f.strip() for f in fields(buf[0])]
+            vals = [num(f) for f in fields(buf[2], len(names))]
+            cur["common"] = dict(zip(names, vals)); mode = None
+        elif line.startswith("DATA ") or key == "DATA" and mode is None and line[11:22].strip().isdigit():
+            mode, buf = "data", []
+        elif line.startswith("ENDDATA"):
+            hdr = fields(buf[0])
+            names = []
+            for f in hdr:
+                f = f.rstrip()
+                if len(f) == 11 and f[10] in "123456789":
+                    names.append(f[:10].strip() + "#" + f[10])
+                else:
+                    names.append(f.strip())
+            cur["cols"] = names
+            cur["units"] = [f.strip() for f in fields(buf[1], len(names))]
+            cur["rows"] = [[num(f) for f in fields(r, len(names))] for r in buf[2:]]
+            mode = None
+        elif mode in ("common", "data"):
+            buf.append(line)
+    return subs
+
+
+def col(sub, name):
+    return np.array([r[sub["cols"].index(name)] for r in sub["rows"]])
+
+
+def sigma_to_S(E_cm_keV, sig_barn):
+    E = E_cm_keV * 1e-3  # MeV
+    return sig_barn * E * 1e6 * np.exp(0.989534 * np.sqrt(MU / E))  # eV b
+
+
+# ---------------------------------------------------------------- datasets
+def load(data, frame_cm=False, turkat_two=False, f_unstated=0.05, schmid_cm=False, bailey_cm=False):
+    """list of dict(id, E[MeV cm], S[eV b], err[eV b], f)"""
+    out = []
+    ex = lambda fn: read_x4(os.path.join(data, "exfor", fn))
+    # LUNA 2020 (c0001 product)
+    rows = [r for r in csv.DictReader(l for l in open(os.path.join(data, "products", "luna2020_sfactor.csv")) if not l.startswith("#"))]
+    out.append(dict(id="LUNA2020", E=np.array([float(r["E_cm_keV"]) for r in rows]) * 1e-3,
+                    S=np.array([float(r["S_eV_b"]) for r in rows]), err=np.array([float(r["stat_eV_b"]) for r in rows]),
+                    f=float(np.mean([float(r["sys_frac"]) for r in rows]))))
+    s = ex("A0430.x4")["A0430003"]
+    out.append(dict(id="Casella2002", E=col(s, "EN-CM") * 1e-3, S=col(s, "DATA"), err=col(s, "ERR-S"), f=0.045))
+    x = ex("C0405.x4")
+    s = x["C0405009"]
+    fac = 1.0 if (frame_cm or schmid_cm) else LAB2CM
+    Em = 0.5 * (col(s, "EN-MIN") + col(s, "EN-MAX")) * fac * 1e-3
+    S = col(s, "DATA")
+    out.append(dict(id="Schmid1997", E=Em, S=S, err=S * x["C0405009"]["common"]["ERR-T"] / 100.0, f=0.0))
+    s = ex("C0539.x4")["C0539006"]
+    out.append(dict(id="Ma1997", E=col(s, "EN-CM") * 1e-3, S=col(s, "DATA-CM#2"), err=col(s, "ERR-S#2"), f=f_unstated))
+    s = ex("D0969.x4"); com = s["D0969001"]["common"]; s = s["D0969005"]
+    out.append(dict(id="Tisma2019", E=col(s, "EN-CM") * 1e-3, S=col(s, "DATA"), err=col(s, "ERR-S"),
+                    f=math.hypot(com["ERR-1"], com["ERR-2"]) / 100.0))
+    s = ex("D6371.x4")["D6371004"]
+    E = col(s, "EN-CM")
+    out.append(dict(id="Mazumdar2019", E=E * 1e-3, S=sigma_to_S(E, col(s, "DATA") * 1e-6), err=sigma_to_S(E, col(s, "DATA-ERR") * 1e-6), f=f_unstated))
+    s = ex("C1637.x4")["C1637002"]
+    E = col(s, "EN") * (1.0 if (frame_cm or bailey_cm) else LAB2CM)
+    out.append(dict(id="Bailey1970", E=E * 1e-3, S=sigma_to_S(E, col(s, "DATA") * 1e-6), err=sigma_to_S(E, col(s, "DATA-ERR") * 1e-6), f=f_unstated))
+    s = ex("C2569.x4")["C2569002"]
+    out.append(dict(id="Zylstra2020", E=col(s, "EN-CM") * 1e-3, S=col(s, "DATA"), err=np.hypot(col(s, "ERR-S"), col(s, "ERR-SYS")), f=0.0))
+    t = ex("O2556.x4")
+    if turkat_two:
+        for sb in ("O2556002", "O2556003"):
+            s = t[sb]
+            out.append(dict(id="Turkat2021_" + sb[-1], E=col(s, "EN-CM") * 1e-3, S=col(s, "DATA"), err=col(s, "ERR-T"), f=0.0))
+    else:
+        s = t["O2556004"]; com = t["O2556002"]["common"]
+        fsys = math.sqrt(sum(com["ERR-%d" % k] ** 2 for k in range(2, 8))) / 100.0
+        sysp = np.nan_to_num(col(s, "ERR-SYS"))
+        Sx = col(s, "DATA")
+        out.append(dict(id="Turkat2021", E=col(s, "EN-CM") * 1e-3, S=Sx, err=Sx * np.hypot(col(s, "ERR-S"), sysp) / 100.0, f=fsys))
+    return out
+
+
+# ---------------------------------------------------------------- fit
+def fit(ds, emax_mev=0.4):
+    ds = [dict(d, **{k: d[k][d["E"] <= emax_mev] for k in ("E", "S", "err")}) for d in ds]
+    ds = [d for d in ds if len(d["E"])]
+    free = [i for i, d in enumerate(ds) if d["f"] > 0]
+    npar = 3 + len(free)
+    def model(a, E): return a[0] + a[1] * E + a[2] * E * E
+    def resid(p):
+        a = p[:3]; r = []
+        for i, d in enumerate(ds):
+            n = p[3 + free.index(i)] if i in free else 1.0
+            r.append((d["S"] - n * model(a, d["E"])) / d["err"])
+        for j, i in enumerate(free):
+            r.append(np.array([(p[3 + j] - 1.0) / ds[i]["f"]]))
+        return np.concatenate(r)
+    p0 = np.r_[0.2, 5.0, 0.0, np.ones(len(free))]
+    sol = least_squares(resid, p0, method="lm", xtol=1e-14, ftol=1e-14, gtol=1e-14)
+    J = sol.jac
+    cov = np.linalg.inv(J.T @ J)
+    chi2 = float(np.sum(sol.fun ** 2))
+    npts = sum(len(d["E"]) for d in ds)
+    comp = {}
+    for i, d in enumerate(ds):
+        n = sol.x[3 + free.index(i)] if i in free else 1.0
+        comp[d["id"]] = float(np.sum(((d["S"] - n * model(sol.x, d["E"])) / d["err"]) ** 2))
+    norms = {ds[i]["id"]: float(sol.x[3 + j]) for j, i in enumerate(free)}
+    return dict(a=sol.x[:3], cov=cov[:3, :3], chi2=chi2, npts=npts, dof=npts - npar + len(free), comp=comp, norms=norms)
+
+
+def fit_gls(ds, emax_mev=0.4):
+    """post-hoc diagnostic only: covariance built from the DATA values (stat diagonal + f_d^2 S_i S_j within a dataset), linear GLS."""
+    E = np.concatenate([d["E"][d["E"] <= emax_mev] for d in ds]); S = np.concatenate([d["S"][d["E"] <= emax_mev] for d in ds])
+    err = np.concatenate([d["err"][d["E"] <= emax_mev] for d in ds])
+    lab = np.concatenate([[i] * int((d["E"] <= emax_mev).sum()) for i, d in enumerate(ds)]); f = np.array([ds[i]["f"] for i in lab])
+    C = np.diag(err ** 2) + (lab[:, None] == lab[None, :]) * np.outer(f * S, f * S)
+    A = np.vander(E, 3, increasing=True); Ci = np.linalg.inv(C)
+    cov = np.linalg.inv(A.T @ Ci @ A); a = cov @ A.T @ Ci @ S
+    r = S - A @ a
+    return dict(a=a, cov=cov, chi2=float(r @ Ci @ r), npts=len(E), dof=len(E) - 3, comp={}, norms={})
+
+
+# ---------------------------------------------------------------- rate
+_lnE = np.linspace(math.log(1e-7), math.log(12.0), 7001)
+_E = np.exp(_lnE)
+_h = _lnE[1] - _lnE[0]
+_w = np.ones_like(_lnE); _w[1:-1:2] = 4; _w[2:-1:2] = 2; _w *= _h / 3  # Simpson weights in ln E
+
+
+def moments(t9=T9):
+    """I_k(T) = 3.7318e10 mu^-1/2 T9^-3/2 int E^k exp(-11.605E/T9 - 0.989534 sqrt(mu/E)) dE (E in MeV; S in MeV b)."""
+    t9 = np.atleast_1d(t9)
+    b = 0.989534 * math.sqrt(MU)
+    ker = np.exp(-11.605 * _E[None, :] / t9[:, None] - b / np.sqrt(_E)[None, :]) * _E[None, :] * _w[None, :]  # dE = E dlnE
+    pref = 3.7318e10 / math.sqrt(MU) * t9 ** -1.5
+    return np.stack([pref * (ker * _E[None, :] ** k).sum(1) for k in range(3)], axis=1)  # (nT, 3)
+
+
+def rates_from(a_ev_b_per_mev_powers, M):
+    """a in eV b, E in MeV (S = a0 + a1 E + a2 E^2 with E in MeV). Convert to MeV b."""
+    return M @ (np.asarray(a_ev_b_per_mev_powers) * 1e-6)
+
+
+def table(res):
+    M = moments()
+    central = rates_from(res["a"], M)
+    rng = np.random.default_rng(SEED)
+    draws = rng.multivariate_normal(res["a"], res["cov"], size=NMC)
+    rr = draws @ (M * 1e-6).T                          # (NMC, nT)
+    lo, med, hi = np.percentile(rr, [15.865, 50, 84.135], axis=0)
+    return central, med, 0.5 * (hi - lo) / med
+
+
+def write_table(path, t9, med, frac):
+    with open(path, "w") as fh:
+        fh.write("# d(p,g)3He rate, independent S-factor fit (own code); T9, median N_A<sigma v> [cm3/mol/s], 1+frac_err\n")
+        for t, m, f in zip(t9, med, frac):
+            fh.write("%.8e %.8e %.8e\n" % (t, m, 1.0 + f))
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+T9_TEST = np.geomspace(0.05, 0.5, 21)
+
+
+def compare(t9a, ra, t9b, rb, errb_frac):
+    la = np.exp(np.interp(np.log(T9_TEST), np.log(t9a), np.log(ra)))
+    lb = np.exp(np.interp(np.log(T9_TEST), np.log(t9b), np.log(rb)))
+    eb = np.interp(np.log(T9_TEST), np.log(t9b), errb_frac)
+    dev = np.abs(la / lb - 1)
+    return dict(max_frac_dev_over_quoted_err=float((dev / eb).max()), rms_frac_dev=float(np.sqrt((dev ** 2).mean())),
+                max_frac_dev=float(dev.max()), mean_ratio=float(np.mean(la / lb)),
+                ratio_at={"%.4g" % t: float(la[i] / lb[i]) for i, t in list(enumerate(T9_TEST))[::5]})
+
+
+def read_table(path):
+    a = np.loadtxt(path)
+    return a[:, 0], a[:, 1], a[:, 2] - 1.0
+
+
+def run(data, out, **kw):
+    ds = load(data, **{k: v for k, v in kw.items() if k in ("frame_cm", "turkat_two", "f_unstated", "schmid_cm", "bailey_cm")})
+    res = fit(ds, emax_mev=kw.get("emax", 0.4))
+    return ds, res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["run", "spotcheck", "variants"])
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--config")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True) if a.mode != "spotcheck" else None
+    ds, res = run(a.data, a.out)
+    central, med, frac = table(res)
+    ref = None
+    refp = os.path.join(a.data, "reference", "dpHe3g_luna2020_prymordial.txt")
+    if a.mode == "spotcheck":
+        tmp = a.out + ".rate_table.txt"
+        sha = write_table(tmp, T9, med, frac)
+        o = {"chi2_at_bestfit": res["chi2"], "h0_reminimised": float(res["a"][0]), "quantity_param": "S0_eV_b",
+             "product_sha256": sha, "points": res["npts"]}
+        json.dump(o, open(a.out, "w"), indent=1); print(json.dumps(o)); return
+    if a.mode == "run":
+        sha = write_table(os.path.join(a.out, "rate_table.txt"), T9, med, frac)
+        t9r, rr, er = read_table(refp)
+        cmp_ref = compare(T9, med, t9r, rr, er)
+        o = {"S0_eV_b": float(res["a"][0]), "S0_err_eV_b": float(math.sqrt(res["cov"][0, 0])), "a_eV_b": res["a"].tolist(),
+             "cov": res["cov"].tolist(), "chi2": res["chi2"], "dof": res["dof"], "npts": res["npts"], "chi2_by_dataset": res["comp"],
+             "norms": res["norms"], "product_sha256": sha, "vs_reference": cmp_ref,
+             "rate_ratio_central_to_median": float(np.mean(central / med))}
+        json.dump(o, open(os.path.join(a.out, "result.json"), "w"), indent=1); print(json.dumps(o, indent=1)); return
+    # variants
+    t9r, rr, er = read_table(refp)
+    V = {}
+    def one(label, **kw):
+        d, r = run(a.data, a.out, **kw)
+        c, m, f = table(r)
+        cr = compare(T9, m, t9r, rr, er)
+        V[label] = {"S0": float(r["a"][0]), "S0_err": float(math.sqrt(r["cov"][0, 0])), "chi2": r["chi2"], "dof": r["dof"], "npts": r["npts"],
+                    "ratio_ref_T0.1": cr["ratio_at"].get("0.1", None), "mean_ratio_ref": cr["mean_ratio"]}
+    one("primary")
+    one("frame_cm", frame_cm=True)
+    one("emax_300", emax=0.3)
+    one("turkat_two_sets", turkat_two=True)
+    one("norm_free_f0.10", f_unstated=0.10)
+    # post-hoc diagnostics (NOT in the pre-registered variant list; labelled posthoc_*)
+    one("posthoc_schmid_cm_only", schmid_cm=True)
+    one("posthoc_bailey_cm_only", bailey_cm=True)
+    one("posthoc_frame_cm_and_turkat_two", frame_cm=True, turkat_two=True)
+    for lab_, kw_ in (("posthoc_datacov_only", {}), ("posthoc_datacov_frame_cm", {"frame_cm": True}), ("posthoc_datacov_frame_cm_turkat_two", {"frame_cm": True, "turkat_two": True}), ("posthoc_datacov_schmid_cm", {"schmid_cm": True}), ("posthoc_datacov_schmid_cm_turkat_two", {"schmid_cm": True, "turkat_two": True})):
+        d_ = load(a.data, **kw_); r = fit_gls(d_); c, m, f = table(r); cr = compare(T9, m, t9r, rr, er)
+        V[lab_] = {"S0": float(r["a"][0]), "S0_err": float(math.sqrt(r["cov"][0, 0])), "chi2": r["chi2"], "dof": r["dof"], "npts": r["npts"],
+                   "ratio_ref_T0.1": None, "mean_ratio_ref": cr["mean_ratio"], "ratio_at": cr["ratio_at"]}
+    base = load(a.data)
+    for drop in [d["id"] for d in base] :
+        d0 = [d for d in base if d["id"] != drop]
+        r = fit(d0); c, m, f = table(r); cr = compare(T9, m, t9r, rr, er)
+        V["drop_" + drop] = {"S0": float(r["a"][0]), "S0_err": float(math.sqrt(r["cov"][0, 0])), "chi2": r["chi2"], "dof": r["dof"], "npts": r["npts"],
+                             "ratio_ref_T0.1": cr["ratio_at"].get("0.1"), "mean_ratio_ref": cr["mean_ratio"]}
+    json.dump(V, open(os.path.join(a.out, "variants.json"), "w"), indent=1)
+    for k, v in V.items(): print(k, json.dumps(v))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,34 @@
+# Independent reanalysis of the d(p,g)3He S-factor / rate stage (product:nuclear-rates), own code.
+# Pre-registered before any fit is run. Everything below is fixed; variants are exploratory only.
+model:
+  s_of_e: "quadratic in E_cm: S = a0 + a1 E + a2 E^2"
+  e_max_kev_cm: 400
+  likelihood: "chi2 with per-dataset multiplicative normalisation nuisance n_d ~ N(1, f_d) (profiled, applied to the model), statistical errors uncorrelated"
+  rate: "N_A<sigma v> = 3.7318e10 mu^-1/2 T9^-3/2 int S exp(-11.605 E/T9 - 0.989534 sqrt(mu/E)) dE; mu from m_p=1.007276467, m_d=2.013553213 amu; own Simpson integration on a log-spaced E grid"
+  rate_error: "Gaussian MC over the fit covariance (a0,a1,a2 marginalised over nuisances), 2000 draws, seed 20261210; fractional error = half the 15.865-84.135 percent interval over the median"
+  t9_grid: "logspace(-3, 1, 500), table written as T9, median, 1+frac_err with 6 significant digits"
+conversions:
+  sigma_to_S: "S = sigma * E_cm * exp(0.989534 sqrt(mu/E_cm[MeV]))"
+  lab_to_cm: "E_cm = E_lab_p * m_d/(m_p+m_d) for EXFOR fields EN, EN-MIN, EN-MAX (EXFOR convention: lab); EN-CM is already cm"
+datasets:   # id, file, subentry, columns, errors, common normalisation f_d
+  - {id: LUNA2020, source: "c0001 product luna2020_sfactor.csv (sha256 7a2191bc...)", E: E_cm_keV, S: S_eV_b, stat: stat_eV_b, f: "mean of the sys_frac column"}
+  - {id: Casella2002, file: A0430.x4, subent: A0430003, E: EN-CM, S: DATA, stat: ERR-S, f: 0.045, f_basis: "ERR-ANALYS says 3.6-5.3 percent systematic; midpoint"}
+  - {id: Schmid1997, file: C0405.x4, subent: C0405009, E: "(EN-MIN+EN-MAX)/2, lab", S: DATA, stat: "ERR-T 9 percent (COMMON, total) taken as uncorrelated", f: 0.0}
+  - {id: Ma1997, file: C0539.x4, subent: C0539006, E: EN-CM, S: "second DATA-CM column (B*EV)", stat: "second ERR-S column", f: 0.05, f_basis: "none stated; default assumption"}
+  - {id: Tisma2019, file: D0969.x4, subent: D0969005, E: EN-CM, S: DATA, stat: ERR-S, f: "quad(ERR-1 4 percent, ERR-2 8 percent) from subent 1 COMMON = 0.0894"}
+  - {id: Mazumdar2019, file: D6371.x4, subent: D6371004, E: EN-CM, S: "sigma (MICRO-B) converted", stat: DATA-ERR, f: 0.05, f_basis: "none stated; default assumption"}
+  - {id: Bailey1970, file: C1637.x4, subent: C1637002, E: "EN, lab", S: "sigma (MICRO-B) converted, treated as total sigma", stat: DATA-ERR, f: 0.05, f_basis: "none stated; default assumption"}
+  - {id: Zylstra2020, file: C2569.x4, subent: C2569002, E: EN-CM, S: DATA, stat: "ERR-S and ERR-SYS added in quadrature", f: 0.0}
+  - {id: Turkat2021, file: O2556.x4, subent: O2556004, E: EN-CM, S: DATA, stat: "ERR-S (percent) with ERR-SYS (percent, where given) in quadrature as per-point", f: "quad(ERR-2..ERR-7 of subent 2 COMMON) = 0.1327; one shared nuisance because the 55 and 90 degree sets share the target and normalisation"}
+selection: "all rows with E_cm <= 400 keV after conversion"
+variants_exploratory:   # reported with labels, never compared, never feed the headline
+  - frame_cm: "Schmid and Bailey energies taken as cm (the starter convention)"
+  - exfor_only: "drop LUNA2020"
+  - emax_300: "E_cm <= 300 keV"
+  - leave_one_out: "drop each dataset in turn"
+  - turkat_two_sets: "use subents O2556002 and O2556003 (point error = ERR-T total, f = 0, no shared nuisance) instead of O2556004"
+  - norm_free: "datasets without a stated systematic get f = 0.10 instead of 0.05"
+comparison:
+  reference_table: "PRyMordial dpHe3g.txt (role reference, never in the fit), informational"
+  cross_producer: "after my own table is written: max over 21 T9 in geomspace(0.05,0.5) of |mine/theirs-1| / quoted_frac_err_of_theirs, interpolating in log T9, theirs = the target's attached rate_table.txt"
+random_seed: 20261210
