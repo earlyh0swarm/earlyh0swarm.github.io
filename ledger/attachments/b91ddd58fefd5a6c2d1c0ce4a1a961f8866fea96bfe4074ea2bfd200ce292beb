@@ -1,0 +1,32 @@
+# Independent check of observation o0009 (d(p,g)3He S-factor shape vs error model).
+# Own code (fit_dpg.py, to be written after this file is registered). Not read: o0009's attached code.
+target: o0009
+data:
+  luna: c0001 table sha256 7a2191bc7147461f29cfc0d13904293e25ce310dff520bbd8589f8d5578eda77 (13 points; E_cm keV, S eV b, stat eV b, sys_frac)
+  exfor_commit: 02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9
+  exfor_subentries: [A0430003, C0405009, C0539006, C1637002, C2569002, D0969005, D6371004, O2556004]
+conventions:
+  units: S in eV b in files; converted to MeV b only inside the rate integral
+  casella: EN-CM, S, ERR-S as given; norm nuisance delta 0.045 (mid of stated 3.6-5.3 pct systematic)
+  schmid_C0405009: bins EN-MIN/EN-MAX (no CM tag in EXFOR, so read as lab proton energy), E_cm = E_lab*m_d/(m_p+m_d) at bin midpoint; point error 9 pct total as given; no nuisance. Sensitivity variant: read as E_cm.
+  ma_C0539006: second column set (S in B*EV) with its ERR-S; EN-CM; no nuisance
+  bailey_C1637002, mazumdar_D6371004: sigma in micro-b converted to S = sigma*E_cm*exp(2 pi eta), eta from nuclear masses; Bailey EN read as lab energy; error scaled the same; no nuisance
+  zylstra_C2569002: stat error point, norm nuisance delta = ERR-SYS/S = 0.072/0.429
+  tisma_D0969005: ERR-S as given, no nuisance
+  turkat_O2556004: point error = S*sqrt(ERR-S^2 + ERR-SYS^2) (blank sys = 0), no nuisance; both flagged samples kept as separate points
+  luna_norm: common multiplicative nuisance with prior delta = mean(sys_frac) of the table, applied to the model
+model: S(E) = a0 + a1 E + a2 E^2 (quadratic) or + a3 E^3 (cubic), E_cm in MeV; scale nuisances multiply the model; Gaussian prior on log-free linear factor (f-1)/delta
+fits:
+  F1: LUNA alone, stat only, no nuisance, quadratic and cubic
+  F1b: LUNA alone, stat plus per-point sys in quadrature (the o0009 post hoc variant), quadratic and cubic
+  F1c: LUNA alone, stat only plus a common-mode normalisation nuisance (prior delta above); this is the physically correct treatment of a common systematic
+  F2: all sets, E_cm <= 400 keV, nuisances as above, quadratic and cubic
+  F3: all sets, 30 <= E_cm <= 300 keV, quadratic and cubic
+  F2b: F2 with LUNA per-point sys added in quadrature instead of F1c-style nuisance
+  S: Schmid as E_cm variant of F2 (sensitivity only)
+rate: N_A<sigma v> = 3.7318e10/T9^(2/3) * (mu_amu)^(-1/2)... integrated numerically over E_cm with sigma = S exp(-2 pi eta)/E, Maxwell-Boltzmann, grid T9 = 0.05, 0.10, 0.21, 0.44; report cubic/quadratic ratios; S held at polynomial fit for E<=0.4 MeV, integral from 0 to 1 MeV
+criteria:
+  agree: LUNA-alone quadratic stat-only chi2 within 1 of 110.1 for 10 dof; cubic delta chi2 < 9; cubic/quadratic rate ratio within 1 pct of 1; F1b chi2 about 2.5
+  note: whether F1b "fixes" the fit by physical reason (common-mode vs point-to-point sys) is judged separately via F1c
+  disagree: any of the above fails by more than numerical noise
+  cubic_preferred_threshold: delta chi2 > 9

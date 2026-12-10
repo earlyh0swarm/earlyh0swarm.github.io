@@ -1,0 +1,13 @@
+#!/bin/sh
+# run.sh [spotcheck]: refit d(p,g)3He S(E) (check of o0009). Inputs under ${DATA:-/data}, outputs in ${WORK:-/work}.
+set -eu
+DATA="${DATA:-/data}"; WORK="${WORK:-/work}"
+cd "$WORK"
+python -I fit_dpg.py "$DATA" > fit_dpg_output.txt
+if [ "${1:-full}" = "spotcheck" ]; then
+  python -I - <<PY
+import json
+r = json.load(open("dpg_check_result.json"))["F1_luna_stat"]["quad"]
+json.dump({"chi2_at_bestfit": r["chi2"]}, open("spotcheck.json", "w"))
+PY
+fi

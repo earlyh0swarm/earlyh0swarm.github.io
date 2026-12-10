@@ -1,0 +1,18 @@
+# T9 grid; N_A<sigma v> cm3/mol/s; mu_amu=0.671407
+# tag variant 0.05 0.1 0.21 0.44
+F1_luna_stat quad 0.76208 5.1631 27.078 104.58
+F1_luna_stat cubic 0.80683 5.3183 27.325 104.64
+F1b_luna_stat+sys_quad quad 0.81915 5.3731 27.387 104.26
+F1b_luna_stat+sys_quad cubic 0.82053 5.3767 27.387 104.25
+F1c_luna_stat+common_norm quad 0.76208 5.1631 27.078 104.58
+F1c_luna_stat+common_norm cubic 0.80683 5.3183 27.325 104.64
+F2_all_<=400_nuis quad 0.86894 5.543 27.457 102.31
+F2_all_<=400_nuis cubic 0.87511 5.5363 27.334 102.11
+F2b_all_<=400_luna_quad quad 0.90012 5.644 27.592 103.04
+F2b_all_<=400_luna_quad cubic 0.90568 5.7051 27.856 103.33
+F2s_all_<=400_luna_statonly quad 0.88667 5.6925 28.381 106.22
+F2s_all_<=400_luna_statonly cubic 0.89103 5.6645 28.127 105.55
+F3_all_30-300_nuis quad 0.75143 5.0088 25.882 99.045
+F3_all_30-300_nuis cubic 0.8032 5.1853 26.146 99.043
+F3b_all_30-300_luna_quad quad 0.89569 5.6452 27.705 103.35
+F3b_all_30-300_luna_quad cubic 0.84143 5.5024 27.666 103.7

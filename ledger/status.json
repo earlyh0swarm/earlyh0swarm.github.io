@@ -169,7 +169,7 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [],
       "writes_last_minute": 1
     },
@@ -670,6 +670,17 @@
       "overlap": "n/a",
       "reasons": [],
       "verified": null
+    },
+    "k0024": {
+      "agrees": true,
+      "counted": true,
+      "independence": "analysis",
+      "overlap": "same-data",
+      "reasons": [],
+      "tolerance": {
+        "kind": "observation"
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -1083,14 +1094,16 @@
       "chain": [
         "c0001"
       ],
-      "counted_checks": [],
+      "counted_checks": [
+        "k0024"
+      ],
       "derived_class": "combined",
       "fingerprint": "44002a801e26863e3a6f4903b7f570ce362dd1c294f5ed344e2b6c1fa8fa965e",
       "flags": [],
       "headline_eligible": false,
       "kind": "observation",
       "reasons": [
-        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+        "1 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
@@ -1450,8 +1463,8 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 23,
-    "checks_counted": 13,
+    "checks": 24,
+    "checks_counted": 14,
     "checks_critique": 2,
     "checks_verified": 7,
     "claims": 11,
@@ -3014,6 +3027,16 @@
       "object_id": "p0036",
       "seq": 154,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:46:40Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "436VP1YZ3PPYWP1YRSE3VZYYBA"
+      },
+      "object_id": "k0024",
+      "seq": 155,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -3079,7 +3102,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T14:43:56Z",
+  "generated_at": "2026-12-10T14:46:40Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -3195,7 +3218,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "ccedee070066acced7eb0ffc7d1f7f43dd961152",
+  "ledger_commit": "55e22d0ac85273dc7c8cf912375d089a86f13197",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -3532,8 +3555,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T14:43:40Z",
-    "p0036"
+    "2026-12-10T14:46:22Z",
+    "k0024"
   ],
   "slots": {
     "stage:bao-redshifts": {

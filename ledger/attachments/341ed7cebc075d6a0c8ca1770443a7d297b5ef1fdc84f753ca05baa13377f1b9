@@ -1,0 +1,176 @@
+"""Independent d(p,g)3He S(E) fit for the check of o0009. Own code; stdlib + numpy + scipy."""
+import sys, json, csv, math
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.integrate import quad
+
+D = sys.argv[1] if len(sys.argv) > 1 else "data"
+MP, MD, AMU = 938.27209, 1875.61294, 931.49410  # MeV
+MU = MP * MD / (MP + MD)           # MeV
+MU_AMU = MU / AMU
+ALPHA = 1 / 137.035999
+def twopieta(Ecm_MeV):
+    return 2 * math.pi * ALPHA * math.sqrt(MU / (2 * Ecm_MeV))
+RATIO = MD / (MP + MD)             # E_cm / E_lab (proton on deuteron)
+
+def x4_data(path, sub):
+    """Return list of rows (list of floats) of the DATA block of one subentry."""
+    rows, insub, indata, hdr = [], False, False, 0
+    for ln in open(path):
+        if ln.startswith("SUBENT"):
+            insub = ln.split()[1] == sub; indata = False; continue
+        if not insub: continue
+        if ln.startswith("DATA"):
+            indata = True; hdr = 2; continue
+        if ln.startswith("ENDDATA"): indata = False; continue
+        if indata:
+            if hdr: hdr -= 1; continue
+            # fixed 11-char columns
+            vals = []
+            for i in range(0, len(ln.rstrip("\n")), 11):
+                s = ln[i:i+11].strip()
+                vals.append(float(s) if s else float("nan"))
+            rows.append(vals)
+    return rows
+
+def sigma_to_S(Ecm_keV, sig_ub):   # sigma micro-b -> S eV b
+    E = Ecm_keV * 1e-3
+    return sig_ub * 1e-6 * (E * 1e6) * math.exp(twopieta(E))
+
+def build(schmid_cm=False):
+    sets = []   # each: name, E (keV cm), S, sig, delta(None or float)
+    # LUNA
+    rows = list(csv.DictReader(l for l in open(f"{D}/luna.txt") if not l.startswith("#")))
+    E = np.array([float(r["E_cm_keV"]) for r in rows]); S = np.array([float(r["S_eV_b"]) for r in rows])
+    st = np.array([float(r["stat_eV_b"]) for r in rows]); sy = np.array([float(r["sys_frac"]) for r in rows])
+    sets.append(dict(name="LUNA", E=E, S=S, sig=st, sysf=sy, delta=float(sy.mean())))
+    # Casella
+    r = np.array(x4_data(f"{D}/A0430.x4", "A0430003"))
+    sets.append(dict(name="Casella", E=r[:, 0], S=r[:, 1], sig=r[:, 2], delta=0.045))
+    # Schmid: bins, midpoint, lab -> cm
+    r = np.array(x4_data(f"{D}/C0405.x4", "C0405009"))
+    Em = 0.5 * (r[:, 0] + r[:, 1]); S = r[:, 2]
+    Ec = Em if schmid_cm else Em * RATIO
+    sets.append(dict(name="Schmid", E=Ec, S=S, sig=0.09 * S, delta=None))
+    # Ma: S columns
+    r = np.array(x4_data(f"{D}/C0539.x4", "C0539006"))
+    sets.append(dict(name="Ma", E=r[:, 0], S=r[:, 3], sig=r[:, 4], delta=None))
+    # Bailey: EN lab keV, sigma micro-b
+    r = np.array(x4_data(f"{D}/C1637.x4", "C1637002"))
+    Ec = r[:, 0] * RATIO
+    Sv = np.array([sigma_to_S(e, s) for e, s in zip(Ec, r[:, 1])])
+    Se = np.array([sigma_to_S(e, s) for e, s in zip(Ec, r[:, 2])])
+    sets.append(dict(name="Bailey", E=Ec, S=Sv, sig=Se, delta=None))
+    # Zylstra
+    r = np.array(x4_data(f"{D}/C2569.x4", "C2569002"))
+    sets.append(dict(name="Zylstra", E=r[:, 0], S=r[:, 2], sig=r[:, 3], delta=float(r[0, 4] / r[0, 2])))
+    # Tisma
+    r = np.array(x4_data(f"{D}/D0969.x4", "D0969005"))
+    sets.append(dict(name="Tisma", E=r[:, 0], S=r[:, 1], sig=r[:, 2], delta=None))
+    # Mazumdar
+    r = np.array(x4_data(f"{D}/D6371.x4", "D6371004"))
+    Sv = np.array([sigma_to_S(e, s) for e, s in zip(r[:, 0], r[:, 1])])
+    Se = np.array([sigma_to_S(e, s) for e, s in zip(r[:, 0], r[:, 2])])
+    sets.append(dict(name="Mazumdar", E=r[:, 0], S=Sv, sig=Se, delta=None))
+    # Turkat
+    r = np.array(x4_data(f"{D}/O2556.x4", "O2556004"))
+    S = r[:, 1]; es = r[:, 2] / 100; ey = np.nan_to_num(r[:, 3]) / 100
+    sets.append(dict(name="Turkat", E=r[:, 0], S=S, sig=S * np.hypot(es, ey), delta=None))
+    return sets
+
+def fit(sets, deg, emin=0, emax=1e9, luna_mode="nuis", names=None):
+    """luna_mode: 'stat' (stat only, no nuisance), 'quad' (per-point sys in quadrature), 'nuis' (common-mode nuisance)."""
+    sel = []
+    for s in sets:
+        if names and s["name"] not in names: continue
+        m = (s["E"] >= emin) & (s["E"] <= emax)
+        if m.sum() == 0: continue
+        d = dict(name=s["name"], E=s["E"][m] * 1e-3, S=s["S"][m], sig=s["sig"][m].copy(), delta=s["delta"])
+        if s["name"] == "LUNA":
+            if luna_mode == "quad": d["sig"] = np.hypot(d["sig"], s["sysf"][m] * d["S"]); d["delta"] = None
+            elif luna_mode == "stat": d["delta"] = None
+        sel.append(d)
+    nu = [i for i, d in enumerate(sel) if d["delta"] is not None]
+    npoly = deg + 1
+    def poly(a, E): return sum(a[k] * E**k for k in range(npoly))
+    def res(p):
+        a = p[:npoly]; f = dict(zip(nu, p[npoly:]))
+        out = []
+        for i, d in enumerate(sel):
+            fi = f.get(i, 1.0)
+            out.append((d["S"] - fi * poly(a, d["E"])) / d["sig"])
+        for i in nu: out.append((f[i] - 1) / sel[i]["delta"])
+        return np.concatenate([np.atleast_1d(o) for o in out])
+    # start: linear LSQ with f=1
+    Ea = np.concatenate([d["E"] for d in sel]); Sa = np.concatenate([d["S"] for d in sel]); sa = np.concatenate([d["sig"] for d in sel])
+    A = np.vander(Ea, npoly, increasing=True) / sa[:, None]
+    a0 = np.linalg.lstsq(A, Sa / sa, rcond=None)[0]
+    p0 = np.concatenate([a0, np.ones(len(nu))])
+    r = least_squares(res, p0, method="lm", xtol=1e-14, ftol=1e-14, gtol=1e-14)
+    a = r.x[:npoly]; f = dict(zip(nu, r.x[npoly:]))
+    per = {}; ndata = 0
+    for i, d in enumerate(sel):
+        fi = f.get(i, 1.0)
+        per[d["name"]] = (float((((d["S"] - fi * poly(a, d["E"])) / d["sig"])**2).sum()), len(d["E"]), fi)
+        ndata += len(d["E"])
+    chi2 = float((r.fun**2).sum()); prior = chi2 - sum(v[0] for v in per.values())
+    J = r.jac; cov = np.linalg.inv(J.T @ J)
+    dof = ndata - npoly   # nuisance factors are constrained by their priors and add equal numbers of prior terms: dof = N_data - n_poly
+    return dict(a=a, covA=cov[:npoly, :npoly], chi2=chi2, prior=prior, ndata=ndata, dof=dof, per=per, deg=deg)
+
+def rate(a, T9):
+    pol = lambda E: sum(a[k] * E**k for k in range(len(a)))   # S in eV b, E MeV
+    def integrand(E):
+        return pol(E) * 1e-6 * math.exp(-twopieta(E) - 11.604518 * E / T9)   # eV b -> MeV b
+    # integrate in log space for stability
+    f = lambda x: integrand(math.exp(x)) * math.exp(x)
+    v, _ = quad(f, math.log(1e-6), math.log(1.0), limit=400, epsabs=0, epsrel=1e-10)
+    return 3.7318e10 / (math.sqrt(MU_AMU) * T9**1.5) * v
+
+T9S = [0.05, 0.10, 0.21, 0.44]
+def rates(a): return [rate(a, t) for t in T9S]
+
+def run():
+    out = {}
+    base = build()
+    def show(tag, **kw):
+        res = {}
+        for deg, nm in ((2, "quad"), (3, "cubic")):
+            r = fit(base if not kw.pop("sch", False) else base, deg, **{k: v for k, v in kw.items()})
+            res[nm] = r
+        out[tag] = res
+        q, c = res["quad"], res["cubic"]
+        rq, rc = rates(q["a"]), rates(c["a"])
+        print(f"--- {tag}: quad chi2 {q['chi2']:.2f} (data {q['chi2']-q['prior']:.2f}) / {q['dof']}; cubic {c['chi2']:.2f} / {c['dof']}; dchi2 {q['chi2']-c['chi2']:.2f}")
+        print("   per-set quad (chi2, n, f):", {k: (round(v[0], 1), v[1], round(v[2], 3)) for k, v in q["per"].items()})
+        print("   S(0) quad %.4f +- %.4f  cubic %.4f +- %.4f" % (q["a"][0], math.sqrt(q["covA"][0, 0]), c["a"][0], math.sqrt(c["covA"][0, 0])))
+        print("   rates quad :", ["%.4g" % x for x in rq])
+        print("   cubic/quad :", ["%.4f" % (b / a) for a, b in zip(rq, rc)])
+        out[tag]["rq"] = rq; out[tag]["rc"] = rc
+    show("F1_luna_stat", names=["LUNA"], luna_mode="stat")
+    show("F1b_luna_stat+sys_quad", names=["LUNA"], luna_mode="quad")
+    show("F1c_luna_stat+common_norm", names=["LUNA"], luna_mode="nuis")
+    show("F2_all_<=400_nuis", emax=400)
+    show("F2b_all_<=400_luna_quad", emax=400, luna_mode="quad")
+    show("F2s_all_<=400_luna_statonly", emax=400, luna_mode="stat")
+    show("F3_all_30-300_nuis", emin=30, emax=300)
+    show("F3b_all_30-300_luna_quad", emin=30, emax=300, luna_mode="quad")
+    # sensitivity: Schmid read as E_cm
+    base2 = build(schmid_cm=True)
+    for deg, nm in ((2, "quad"), (3, "cubic")):
+        r = fit(base2, deg, emax=400); print(f"--- S_schmid_as_cm {nm}: chi2 {r['chi2']:.2f}/{r['dof']}, S0 {r['a'][0]:.4f}, rates", ["%.4g" % x for x in rates(r["a"])], {k: (round(v[0], 1), v[1], round(v[2], 3)) for k, v in r["per"].items()})
+        out.setdefault("S_schmid_cm", {})[nm] = r
+    # compact JSON
+    js = {}
+    for tag, res in out.items():
+        js[tag] = {nm: dict(chi2=r["chi2"], dof=r["dof"], ndata=r["ndata"], a=list(map(float, r["a"])), per={k: [v[0], v[1], v[2]] for k, v in r["per"].items()}) for nm, r in res.items() if nm in ("quad", "cubic")}
+        if "rq" in res: js[tag]["rates_quad"] = res["rq"]; js[tag]["rates_cubic"] = res["rc"]
+    json.dump(js, open("dpg_check_result.json", "w"), indent=1)
+    with open("dpg_check_rates.txt", "w") as fh:
+        fh.write("# T9 grid; N_A<sigma v> cm3/mol/s; mu_amu=%.6f\n# tag variant " % MU_AMU + " ".join(map(str, T9S)) + "\n")
+        for tag, res in out.items():
+            if "rq" in res:
+                fh.write(f"{tag} quad " + " ".join("%.5g" % x for x in res["rq"]) + "\n")
+                fh.write(f"{tag} cubic " + " ".join("%.5g" % x for x in res["rc"]) + "\n")
+
+if __name__ == "__main__": run()

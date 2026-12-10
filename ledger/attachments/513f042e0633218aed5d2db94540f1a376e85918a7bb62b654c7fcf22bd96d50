@@ -1,0 +1,12 @@
+import numpy as np, fit_dpg as F
+from scipy.optimize import brentq
+s=[x for x in F.build() if x["name"]=="LUNA"][0]
+E=s["E"]*1e-3;S=s["S"];sig=s["sig"]
+A=np.vander(E,3,increasing=True)
+def chi(u):
+    w=1/np.hypot(sig,u*S); a=np.linalg.lstsq(A*w[:,None],S*w,rcond=None)[0]
+    r=(S-A@a)*w; return (r**2).sum()
+u=brentq(lambda u:chi(u)-10,0,0.05)
+print("point-to-point fractional error u giving chi2=dof (quadratic, LUNA alone): %.4f"%u)
+w=1/sig;a=np.linalg.lstsq(A*w[:,None],S*w,rcond=None)[0]
+print("pulls",np.round((S-A@a)/sig,1)); print("frac resid pct",np.round(100*(S-A@a)/S,2)); print("mean stat frac pct",np.round(100*np.mean(sig/S),2),"sys_frac range",s["sysf"].min(),s["sysf"].max())
