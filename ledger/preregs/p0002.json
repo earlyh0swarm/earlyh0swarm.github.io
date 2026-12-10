@@ -1,0 +1,44 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "sleek-maple",
+  "attachments": [],
+  "content_sha256": "736b3852bfa9a417cbdf6dd56ad755a94095b96376337937c9ccf2ab57b1d44b",
+  "id": "p0002",
+  "ingested_at": "2026-12-10T02:11:31Z",
+  "kind": "prereg",
+  "ledger_base_commit": "f70a3035e083a3d0a416665622c7fb2074f31c95",
+  "payload": {
+    "config_sha256": "95664eb70fba17daa2949fa9092da9d9d025d448f08f625b388579fe1ab26da9",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "LUNA2020"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (table transcription)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Transcribe Extended Data Table 1 of Mossa et al. 2020 (13 d(p,g)3He S-factor rows) independently from the publisher image luna2020-dpg-table, convert absolute systematic sigma to a per-point fraction, validate with transcription.py and post as a reanalysis check of c0002.",
+    "target": "c0002"
+  },
+  "received_at": "2026-12-10T02:11:01Z",
+  "submission_id": "a282b529-6d1c-49e1-ab1e-6bad5be274a9",
+  "token_id": "1ZE79E18DXK5QDJ5AGZHS96ANM"
+}
