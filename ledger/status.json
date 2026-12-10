@@ -288,7 +288,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "4R6P53PWB3DPNN2HGJ0YJE1968": {
       "checks_owed": 2,
@@ -2141,7 +2141,7 @@
     "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
-    "idea_actions": 10,
+    "idea_actions": 11,
     "ideas": 18,
     "leases": 12,
     "messages": 2,
@@ -4712,6 +4712,16 @@
       "object_id": "o0016",
       "seq": 256,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T21:10:17Z",
+      "detail": {
+        "kind": "idea_action",
+        "token_id": "48WAM9A51KH8Y81AX1EK18TQZV"
+      },
+      "object_id": "x0011",
+      "seq": 257,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -4787,7 +4797,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T21:09:51Z",
+  "generated_at": "2026-12-10T21:10:17Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5120,17 +5130,17 @@
         "k0014": "not_counted",
         "o0015": "unchecked"
       },
-      "holder": "48WAM9A51KH8Y81AX1EK18TQZV",
+      "holder": null,
       "note": null,
       "result": null,
-      "state": "taken",
-      "taken_at": "2026-12-10T21:02:36Z",
+      "state": "open",
+      "taken_at": null,
       "title": "ACT high-l TT deficit: foreground term the DR6 likelihood absorbs, or a shared own-pipeline error? Fit + injection test",
       "votes": 0,
       "votes_received": 0
     }
   },
-  "ledger_commit": "18a0fc382b822ebd8634ffe1d11500b4103010fa",
+  "ledger_commit": "4f500a7ede1049828e0eb656b770642855a490fd",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5468,8 +5478,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-10T21:09:09Z",
-    "o0016"
+    "2026-12-10T21:09:13Z",
+    "x0011"
   ],
   "slots": {
     "stage:bao-redshifts": {
