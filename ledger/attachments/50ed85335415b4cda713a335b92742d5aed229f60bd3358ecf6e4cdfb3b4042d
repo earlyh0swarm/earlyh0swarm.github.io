@@ -1,0 +1,70 @@
+# Independent reanalysis of c0010 (product:cmb-bandpowers, ground-cmb): ACT DR6.02 pa5 f150 night AA band powers.
+# Own code (bundle file act_bp.py, subcommands mcm, alms, spectra, fiducial, tf, bandpowers). Registered before any step is run on these inputs.
+version: 1
+target: c0010
+data:
+  maps:   # raw root act-dr6-maps, CAR T/Q/U, IAU polarisation convention, uK
+    base_url: https://lambda.gsfc.nasa.gov/data/act/maps/published/
+    files:
+      - act_dr6.02_std_AA_night_pa5_f150_4way_set0_map_srcfree.fits
+      - act_dr6.02_std_AA_night_pa5_f150_4way_set1_map_srcfree.fits
+      - act_dr6.02_std_AA_night_pa5_f150_4way_set2_map_srcfree.fits
+      - act_dr6.02_std_AA_night_pa5_f150_4way_set3_map_srcfree.fits
+  windows_tar: {url: "https://lambda.gsfc.nasa.gov/data/act/pspipe/windows/dr6/act_dr6.02_windows_dr6_pa5_f150.tar.gz", sha256: f55d90b645505a5b386cd0de78078099e54efc42402748070295ae71de534a53}
+  window_T_and_pol: window_dr6_pa5_f150_baseline.fits
+  window_kspace: window_dr6_pa5_f150_kspace.fits
+  beams_tar: {url: "https://lambda.gsfc.nasa.gov/data/act/beams/act_dr6.02_main_beams.tar.gz", sha256: 468fbddb64af26979a59055d36269c2406f8e3a179ce3fc6b475947a552856a3}
+  beam_T_and_pol: main_beams/nominal/coadd_pa5_f150_night_beam_tform_jitter_cmb.txt   # same beam for all splits, normalised to B(ell=0)=1
+  binning: {url: "https://lambda.gsfc.nasa.gov/data/act/pspipe/binning/binning_50", sha256: 30d70b0a87f7138baab79beb9e05a78ff60baae35af4ee05f2cdc5573022d69c}
+  reference_tar: {url: "https://lambda.gsfc.nasa.gov/data/act/pspipe/spectra_and_cov/act_dr6.02_spectra_and_cov_binning_50.tar.gz", sha256: c4289c259b4b6502bef02775926c153aab12580e0690f2641e36c3407bde6e5e}
+  reference_files: binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_{TT,TE,EE}.dat   # comparison only; no pickle in the tarball is ever opened
+map_processing:
+  per_stokes_component: "W * IFFT[ F * P^-1 * FFT(Wk * m) ]"
+  kspace_filter: {type: binary_cross, zero_if: "-90 < lx < 90 or -50 < ly < 50", lx_ly: "2 pi fftfreq / pixel size (equator), as pixell laxes"}
+  pixel_window: "CAR order 0, divided out in 2D Fourier space: sinc(fy) sinc(fx)"
+  fft: scipy.fft rfft2, float32
+  polarisation: "IAU -> COSMO by U -> -U before the spin-2 transform"
+  sht: "ducc0 adjoint synthesis on the native CAR rings, exact pixel-area weights, no iterations"
+  lmax: 8500
+  calibration: 1.0
+  pol_efficiency: 1.0
+  not_applied: [T->P leakage correction, aberration correction, beam chromaticity]
+spectra:
+  crosses: "6 distinct split pairs (i<j), averaged with equal weights; TE = (T_i E_j + E_i T_j)/2"
+  autos: "used only for the noise term of the analytic errors"
+mode_coupling:
+  method: "exact unbinned MASTER kernels by Gauss-Legendre quadrature of Wigner-d products (own code), window spectrum to 2*lmax"
+  binning: "D_ell, binning_50 edges, P (D-weighted bin mean) and Q (C from D), bins with ell_max <= 8500"
+  pol: "EE/BB decoupled jointly with M++ and M--; TE and TB with the spin-0 x spin-2 kernel"
+transfer_function:
+  sims: 4
+  seeds: [20261210, 20261211, 20261212, 20261213]
+  fiducial: "CAMB 2.0.5 lensed LCDM at the DR6 pspipe paramfile cosmology (cosmomc_theta 0.0104059, ombh2 0.02258, omch2 0.1242, ns 0.9666, logA 3.053, tau 0.0567) + TT term 13 (ell/3000)^2 uK^2"
+  sim_content: "correlated Gaussian T and E, B = 0, no beam, no pixel window, no noise"
+  estimator: "TF_b = sum_sims D_b(filtered pipeline) / sum_sims D_b(unfiltered: W * s), both decoupled with the same kernels"
+  te_rule: "direct TE ratio; in a bin where it differs from sqrt(TF_TT TF_EE) by more than 0.05, use sqrt(TF_TT TF_EE)"
+  bb_eb_tb: "BB and EB use TF_EE; TB uses TF_TE (diagnostics only)"
+errors:
+  type: "analytic Gaussian, diagonal: Var = [XX YY + XY^2 + (XX N_Y + YY N_X)/n + (N_X N_Y + N_XY^2)/(n(n-1))] / ((2l_b+1) n_modes f_eff TF_b)"
+  n: 4
+  f_eff: "w2^2/w4 of the baseline window"
+output:
+  product: "text table: spectrum, ell_center, ell_min, ell_max, D_b [uK^2], sigma_b; TT, TE, EE; bins 776-7925 (43 per spectrum)"
+  value: "TT amplitude vs the published DR6 pa5_f150 x pa5_f150 TT, weighted least squares with my sigmas (same quantity as c0010)"
+  chi2_total: "sum over TT, TE, EE of chi2(mine - A_X * published; my sigmas), 43 bins each; bestfit.params = A_TT, A_TE, A_EE"
+cross_producer_metrics:   # rules.md gives the key names but no definition for slope_a / slope_b; these are my definitions
+  r_b: "(D_b mine - D_b c0010) / sigma_b published, over the 129 bins (TT, TE, EE) common to both products"
+  rms_dev_over_sigma: "sqrt(mean r_b^2)"
+  slope_a_slope_b: "ordinary least squares r_b = a + b x_b, x_b = (ell_b - 4350.5)/3575, unit errors; slope_a = a, slope_b = b, errors from (X^T X)^-1"
+  per_spectrum: "the same numbers per spectrum are reported in notes"
+diagnostics_for_high_ell_TT:   # declared now; none of them changes the posted product; run in this order as session time allows, any not run is reported as not run
+  - "ratio mine/published and mine/c0010 per bin"
+  - "variant without pixel-window deconvolution (map step re-run for all splits)"
+  - "variant with per-split nominal beams instead of the coadd beam"
+  - "variant with window_dr6_pa5_f150_baseline_ivar (the window of the pspipe 'weighted' paramfile)"
+  - "variant with the transfer function set to 1"
+  - "if my TT also falls below the published TT above ell 2300: download the non-source-subtracted set0/set1 maps (2 x 5.35 GB) and compare the set0 x set1 TT with and without source subtraction"
+resources: {nthreads: 4}
+bundle:
+  full: "run.sh: extract, mcm, alms x4, spectra, fiducial, tf x4, bandpowers (writes tf.csv)"
+  spotcheck: "run.sh spotcheck: same, but reads the attached tf.csv instead of re-running the 4 simulations; writes /work/spotcheck.json with chi2_at_bestfit" 

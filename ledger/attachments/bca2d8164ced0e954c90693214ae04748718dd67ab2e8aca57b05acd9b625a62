@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+"""act_bp.py: independent ACT DR6 pa5 f150 band-power pipeline (one file; subcommands).
+
+Subcommands: mcm, alms, spectra, fiducial, tf, bandpowers, compare.  See bp_config.yaml.
+Only numpy, scipy, ducc0 (and camb for 'fiducial'). No pickles are read anywhere.
+"""
+import argparse
+import itertools
+import json
+import sys
+import time
+import numpy as np
+import ducc0
+
+def read_fits_header(path):
+    cards = {}
+    with open(path, "rb") as f:
+        nblk = 0
+        done = False
+        while not done:
+            blk = f.read(2880)
+            nblk += 1
+            if len(blk) < 2880:
+                raise IOError("truncated FITS header: " + path)
+            s = blk.decode("ascii")
+            for i in range(0, 2880, 80):
+                c = s[i:i + 80]
+                key = c[:8].strip()
+                if key == "END":
+                    done = True
+                    break
+                if c[8:10] == "= ":
+                    v = c[10:].split("/")[0].strip()
+                    if v.startswith("'"):
+                        v = c[10:].split("'")[1].strip()
+                    else:
+                        try:
+                            v = float(v) if any(ch in v for ch in ".E") else int(v)
+                        except ValueError:
+                            pass
+                    cards[key] = v
+    cards["_data_offset"] = 2880 * nblk
+    return cards
+
+
+def open_car(path):
+    """Memory-map a CAR FITS image (big-endian float32). Returns (array view, header)."""
+    h = read_fits_header(path)
+    assert h["BITPIX"] == -32, "expect float32"
+    naxis = h["NAXIS"]
+    shape = tuple(int(h["NAXIS%d" % i]) for i in range(naxis, 0, -1))
+    arr = np.memmap(path, dtype=">f4", mode="r", offset=h["_data_offset"], shape=shape)
+    return arr, h
+
+
+class CarGeom:
+    """Rings of a CAR map with pixel edges on the 0.5-arcmin full-sky grid."""
+
+    def __init__(self, h):
+        self.ny = int(h["NAXIS2"])
+        self.nx = int(h["NAXIS1"])
+        d2 = np.deg2rad(float(h["CDELT2"]))
+        d1 = np.deg2rad(float(h["CDELT1"]))
+        self.dy = abs(d2)
+        self.dx = abs(d1)
+        assert abs(self.nx * self.dx - 2 * np.pi) < 1e-9, "rings must cover 2 pi"
+        j = np.arange(self.ny)
+        dec = np.deg2rad(float(h["CRVAL2"])) + (j + 1 - float(h["CRPIX2"])) * d2
+        self.dec = dec
+        self.theta = np.pi / 2 - dec
+        ra_first = np.deg2rad(float(h["CRVAL1"])) + (1 - float(h["CRPIX1"])) * d1
+        self.d1 = d1
+        # with d1 < 0, phi grows towards the start of each row: read rows backwards
+        if d1 < 0:
+            self.phi0 = np.full(self.ny, ra_first + (self.nx - 1) * d1)
+            self.ringstart = (j * self.nx + self.nx - 1).astype(np.uintp)
+            self.pixstride = -1
+        else:
+            self.phi0 = np.full(self.ny, ra_first)
+            self.ringstart = (j * self.nx).astype(np.uintp)
+            self.pixstride = 1
+        self.nphi = np.full(self.ny, self.nx, dtype=np.uintp)
+        # exact pixel areas (ring area / nphi)
+        self.area = self.dx * np.abs(np.sin(dec + self.dy / 2) - np.sin(dec - self.dy / 2))
+
+    def map2alm(self, maps, spin, lmax, nthreads):
+        """maps: (ncomp, ny, nx) float, ncomp = 1 (spin 0) or 2 (spin 2, Q/U). Area-weighted adjoint SHT."""
+        m = maps.reshape(maps.shape[0], -1)
+        return ducc0.sht.experimental.adjoint_synthesis(
+            map=m, theta=self.theta, lmax=lmax, mmax=lmax, nphi=self.nphi, phi0=self.phi0,
+            ringstart=self.ringstart, pixstride=self.pixstride, ringfactor=self.area,
+            spin=spin, nthreads=nthreads)
+
+    def alm2map(self, alm, spin, lmax, nthreads, dtype=np.float64):
+        ncomp = alm.shape[0]
+        out = np.zeros((ncomp, self.ny * self.nx), dtype=dtype)
+        ducc0.sht.experimental.synthesis(
+            alm=alm, map=out, theta=self.theta, lmax=lmax, mmax=lmax, nphi=self.nphi, phi0=self.phi0,
+            ringstart=self.ringstart, pixstride=self.pixstride, spin=spin, nthreads=nthreads)
+        return out.reshape(ncomp, self.ny, self.nx)
+
+    def kspace_kernel(self, vk=(-90, 90), hk=(-50, 50), pixwin=True, filt=True):
+        """rfft2 kernel: binary cross filter (zero -90<lx<90 and -50<ly<50) times inverse CAR pixel window."""
+        fy = np.fft.fftfreq(self.ny)
+        fx = np.fft.rfftfreq(self.nx)
+        ly = 2 * np.pi * fy / self.dy
+        lx = 2 * np.pi * fx / self.dx
+        ky = np.ones(self.ny)
+        kx = np.ones(fx.size)
+        if filt:
+            ky[(ly > hk[0]) & (ly < hk[1])] = 0.0
+            kx[(lx > vk[0]) & (lx < vk[1])] = 0.0
+        if pixwin:
+            ky = ky / np.sinc(fy)
+            kx = kx / np.sinc(fx)
+        return ky.astype(np.float32), kx.astype(np.float32)
+
+
+def apply_kernel(m, ky, kx, workers):
+    """m: (ny, nx) float32 array (modified copy returned). Separable kernel ky[:,None]*kx[None,:]."""
+    import scipy.fft as sfft
+    F = sfft.rfft2(m, workers=workers)
+    F *= ky[:, None]
+    F *= kx[None, :]
+    out = sfft.irfft2(F, s=m.shape, workers=workers)
+    del F
+    return out.astype(np.float32, copy=False)
+
+
+_ELL = {}
+
+
+def _alm_ell_weight(lmax):
+    if lmax not in _ELL:
+        ell = np.concatenate([np.arange(m, lmax + 1) for m in range(lmax + 1)])
+        wt = np.concatenate([np.full(lmax + 1 - m, 1.0 if m == 0 else 2.0) for m in range(lmax + 1)])
+        _ELL[lmax] = (ell, wt)
+    return _ELL[lmax]
+
+
+def cross_cl(a, b, lmax):
+    """C_l = sum_m Re(a_lm b*_lm)/(2l+1), ducc/healpy m-major layout (m=0 once, m>0 twice)."""
+    ell, wt = _alm_ell_weight(lmax)
+    prod = (a.real * b.real + a.imag * b.imag) * wt
+    cl = np.bincount(ell, weights=prod, minlength=lmax + 1)
+    return cl / (2 * np.arange(lmax + 1) + 1)
+
+
+def wigner_d_table(lmax, x, m1, m2):
+    """d^l_{m1 m2}(arccos x) for l = 0..lmax (rows), x nodes (cols); zero for l < max(|m1|,|m2|)."""
+    out = np.zeros((lmax + 1, x.size))
+    a, b = abs(m1), abs(m2)
+    l0 = max(a, b)
+    c = (1 + x) / 2.0
+    s = (1 - x) / 2.0
+    # starting values at l0 for the cases used here
+    if (m1, m2) == (0, 0):
+        out[0] = 1.0
+        if lmax >= 1:
+            out[1] = x
+        start = 1
+    elif (m1, m2) == (2, 2):
+        out[2] = c ** 2
+        start = 2
+    elif (m1, m2) == (2, -2):
+        out[2] = s ** 2
+        start = 2
+    elif (m1, m2) == (0, 2):
+        out[2] = np.sqrt(6.0) / 4.0 * (1 - x ** 2)
+        start = 2
+    else:
+        raise ValueError("unsupported m1, m2")
+    mm = m1 * m2
+    for l in range(start, lmax):
+        if l == 0:
+            continue
+        lp = l + 1
+        num1 = (2 * l + 1) * (l * lp * x - mm)
+        prev = out[l - 1] if l - 1 >= l0 else 0.0
+        c2 = lp * np.sqrt(max((l * l - m1 * m1) * (l * l - m2 * m2), 0))
+        den = l * np.sqrt((lp * lp - m1 * m1) * (lp * lp - m2 * m2))
+        out[lp] = (num1 * out[l] - c2 * prev) / den
+    return out
+
+
+def coupling_matrices(wl, lmax, which=("00", "pp", "mm", "0p")):
+    """wl: window (cross) pseudo power spectrum, length >= 2*lmax+1 preferred."""
+    l3max = min(len(wl) - 1, 2 * lmax)
+    n = (lmax + lmax + l3max) // 2 + 2
+    x, w = np.polynomial.legendre.leggauss(n)
+    P3 = wigner_d_table(l3max, x, 0, 0)
+    xi = ((2 * np.arange(l3max + 1) + 1) / (4 * np.pi) * wl[: l3max + 1]) @ P3
+    del P3
+    wx = w * xi
+    ell = np.arange(lmax + 1)
+    res = {}
+    if "00" in which:
+        d = wigner_d_table(lmax, x, 0, 0)
+        res["00"] = (d * wx) @ d.T * (2 * ell[None, :] + 1) / 2.0
+        del d
+    if "pp" in which or "mm" in which:
+        d22 = wigner_d_table(lmax, x, 2, 2)
+        A = (d22 * wx) @ d22.T
+        del d22
+        d2m2 = wigner_d_table(lmax, x, 2, -2)
+        B = (d2m2 * wx) @ d2m2.T
+        del d2m2
+        res["pp"] = (A + B) * (2 * ell[None, :] + 1) / 4.0
+        res["mm"] = (A - B) * (2 * ell[None, :] + 1) / 4.0
+        del A, B
+    if "0p" in which:
+        d02 = wigner_d_table(lmax, x, 0, 2)
+        res["0p"] = (d02 * wx) @ d02.T * (2 * ell[None, :] + 1) / 2.0
+        del d02
+    for k in res:
+        res[k][:2, :] = 0.0
+        res[k][:, :2] = 0.0
+        if k != "00":
+            res[k][:, :2] = 0.0
+    return res
+
+
+def cmd_mcm(argv):
+    ap = argparse.ArgumentParser(prog='act_bp.py mcm')
+    ap.add_argument("--window", required=True)
+    ap.add_argument("--lmax", type=int, default=8500)
+    ap.add_argument("--nthreads", type=int, default=4)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+
+    t0 = time.time()
+    w, h = open_car(a.window)
+    g = CarGeom(h)
+    lw = 2 * a.lmax
+    wm = np.asarray(w, dtype=np.float64)[None]
+    alm = g.map2alm(wm, 0, lw, a.nthreads)
+    del wm
+    wl = cross_cl(alm[0], alm[0], lw)
+    del alm
+    print("window spectrum done %.0f s" % (time.time() - t0), flush=True)
+    M = coupling_matrices(wl, a.lmax)
+    print("coupling matrices done %.0f s" % (time.time() - t0), flush=True)
+    np.savez(a.out, wl=wl, M00=M["00"], Mpp=M["pp"], Mmm=M["mm"], M0p=M["0p"])
+    print("saved", flush=True)
+
+
+def cmd_alms(argv):
+    ap = argparse.ArgumentParser(prog='act_bp.py alms')
+    ap.add_argument("--map", required=True)
+    ap.add_argument("--window", required=True)
+    ap.add_argument("--window-kspace", required=True)
+    ap.add_argument("--lmax", type=int, default=8500)
+    ap.add_argument("--nthreads", type=int, default=4)
+    ap.add_argument("--no-filter", action="store_true")
+    ap.add_argument("--no-pixwin", action="store_true")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+
+    t0 = time.time()
+    m, h = open_car(a.map)
+    w, hw = open_car(a.window)
+    wk, hk = open_car(a.window_kspace)
+    for hh in (hw, hk):
+        for key in ("NAXIS1", "NAXIS2", "CRPIX1", "CRPIX2", "CDELT1", "CDELT2"):
+            assert hh[key] == h[key], key
+    assert str(h.get("POLCCONV", "IAU")).strip() == "IAU"
+    g = CarGeom(h)
+    ky, kx = g.kspace_kernel(pixwin=not a.no_pixwin, filt=not a.no_filter)
+    W = np.asarray(w, dtype=np.float32)
+    Wk = np.asarray(wk, dtype=np.float32)
+
+    def prep(c):
+        x = np.asarray(m[c], dtype=np.float32) * Wk
+        x = apply_kernel(x, ky, kx, a.nthreads)
+        x *= W
+        return x
+
+    T = prep(0)[None].astype(np.float64)
+    almT = g.map2alm(T, 0, a.lmax, a.nthreads)
+    del T
+    print("T done %.0f s" % (time.time() - t0), flush=True)
+    QU = np.empty((2, g.ny, g.nx), dtype=np.float32)
+    QU[0] = prep(1)
+    QU[1] = -prep(2)       # IAU -> COSMO (HEALPix) convention
+    del W, Wk
+    QU = QU.astype(np.float64)
+    almP = g.map2alm(QU, 2, a.lmax, a.nthreads)
+    del QU
+    print("QU done %.0f s" % (time.time() - t0), flush=True)
+    alm = np.concatenate([almT, almP])
+    np.save(a.out, alm)
+    print("saved %s %.0f s" % (a.out, time.time() - t0), flush=True)
+
+
+def cmd_spectra(argv):
+    ap = argparse.ArgumentParser(prog='act_bp.py spectra')
+    ap.add_argument("--alms", nargs="+", required=True)
+    ap.add_argument("--lmax", type=int, default=8500)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+
+    F = "TEB"
+    res = {}
+    n = len(a.alms)
+    for i, j in itertools.combinations_with_replacement(range(n), 2):
+        ai = np.load(a.alms[i])
+        aj = ai if i == j else np.load(a.alms[j])
+        for x in range(3):
+            for y in range(3):
+                res["%d%d_%s%s" % (i, j, F[x], F[y])] = cross_cl(ai[x], aj[y], a.lmax)
+        del ai, aj
+        print("pair", i, j, flush=True)
+    np.savez(a.out, **res)
+
+
+def cmd_fiducial(argv):
+    import camb
+    ap = argparse.ArgumentParser(prog='act_bp.py fiducial')
+    ap.add_argument("--lmax", type=int, default=8500)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+
+    pars = camb.set_params(cosmomc_theta=0.0104059, ombh2=0.02258, omch2=0.1242, ns=0.9666,
+                           As=np.exp(3.053) * 1e-10, tau=0.0567, mnu=0.06, num_massive_neutrinos=1,
+                           lmax=a.lmax + 500, lens_potential_accuracy=4, WantTensors=False)
+    res = camb.get_results(pars)
+    D = res.get_cmb_power_spectra(pars, CMB_unit="muK", raw_cl=False)["total"]  # D_ell: TT, EE, BB, TE
+    ell = np.arange(a.lmax + 1)
+    D = D[: a.lmax + 1]
+    fg = 13.0 * (ell / 3000.0) ** 2
+    fac = np.zeros_like(ell, dtype=float)
+    fac[2:] = 2 * np.pi / (ell[2:] * (ell[2:] + 1))
+    out = np.column_stack([ell, (D[:, 0] + fg) * fac, D[:, 1] * fac, D[:, 3] * fac])
+    out[:2, 1:] = 0
+    np.savetxt(a.out, out, fmt="%d %.10e %.10e %.10e")
+
+
+def cmd_tf(argv):
+    ap = argparse.ArgumentParser(prog='act_bp.py tf')
+    ap.add_argument("--window", required=True)
+    ap.add_argument("--window-kspace", required=True)
+    ap.add_argument("--fiducial", required=True, help="text: ell, TT, EE, TE in C_ell [uK^2]")
+    ap.add_argument("--lmax", type=int, default=8500)
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--nthreads", type=int, default=4)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+
+    t0 = time.time()
+    w, h = open_car(a.window)
+    wk, _ = open_car(a.window_kspace)
+    g = CarGeom(h)
+    ky, kx = g.kspace_kernel(pixwin=False, filt=True)
+    W = np.asarray(w, dtype=np.float32)
+    Wk = np.asarray(wk, dtype=np.float32)
+
+    fid = np.loadtxt(a.fiducial)
+    lmax = a.lmax
+    cl = np.zeros((3, lmax + 1))
+    ell_f = fid[:, 0].astype(int)
+    sel = ell_f <= lmax
+    for k in range(3):
+        cl[k, ell_f[sel]] = fid[sel, k + 1]
+    TT, EE, TE = cl
+    TT[:2] = EE[:2] = TE[:2] = 0.0
+
+    ell = np.concatenate([np.arange(m, lmax + 1) for m in range(lmax + 1)])
+    rng = np.random.default_rng(a.seed)
+    nalm = ell.size
+    z1 = (rng.standard_normal(nalm) + 1j * rng.standard_normal(nalm)) / np.sqrt(2)
+    z2 = (rng.standard_normal(nalm) + 1j * rng.standard_normal(nalm)) / np.sqrt(2)
+    z1[: lmax + 1] = z1[: lmax + 1].real * np.sqrt(2)
+    z2[: lmax + 1] = z2[: lmax + 1].real * np.sqrt(2)
+    sT = np.sqrt(TT)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.where(TT > 0, TE / np.where(TT > 0, sT, 1), 0.0)
+        e2 = np.clip(EE - r ** 2, 0, None)
+    almT = (sT[ell] * z1)[None]
+    almE = r[ell] * z1 + np.sqrt(e2)[ell] * z2
+    almEB = np.stack([almE, np.zeros_like(almE)])
+    del z1, z2
+    print("alm drawn %.0f s" % (time.time() - t0), flush=True)
+
+    def both(maps, spin):
+        """maps: (ncomp, ny, nx) float64 sky -> alms of pipelines A and B."""
+        A = np.empty(maps.shape, dtype=np.float64)
+        B = np.empty(maps.shape, dtype=np.float64)
+        for c in range(maps.shape[0]):
+            x = maps[c].astype(np.float32)
+            A[c] = x * W
+            B[c] = apply_kernel(x * Wk, ky, kx, a.nthreads) * W
+        del maps
+        aA = g.map2alm(A, spin, lmax, a.nthreads)
+        del A
+        aB = g.map2alm(B, spin, lmax, a.nthreads)
+        return aA, aB
+
+    sky = g.alm2map(almT, 0, lmax, a.nthreads)
+    tA, tB = both(sky, 0)
+    del sky
+    print("T sim done %.0f s" % (time.time() - t0), flush=True)
+    sky = g.alm2map(almEB, 2, lmax, a.nthreads)
+    pA, pB = both(sky, 2)
+    del sky
+    print("QU sim done %.0f s" % (time.time() - t0), flush=True)
+    res = {}
+    for lab, t, p in (("A", tA, pA), ("B", tB, pB)):
+        res[lab + "_TT"] = cross_cl(t[0], t[0], lmax)
+        res[lab + "_TE"] = cross_cl(t[0], p[0], lmax)
+        res[lab + "_EE"] = cross_cl(p[0], p[0], lmax)
+        res[lab + "_BB"] = cross_cl(p[1], p[1], lmax)
+        res[lab + "_EB"] = cross_cl(p[0], p[1], lmax)
+    res["input_TT"], res["input_EE"], res["input_TE"] = TT, EE, TE
+    np.savez(a.out, **res)
+    print("saved %.0f s" % (time.time() - t0), flush=True)
+
+
+def cmd_bandpowers(argv):
+    ap = argparse.ArgumentParser(prog='act_bp.py bandpowers')
+    ap.add_argument("--spectra", required=True)
+    ap.add_argument("--mcm", required=True)
+    ap.add_argument("--beam", nargs="+", required=True, help="one beam file (all splits) or one per split")
+    ap.add_argument("--binning", required=True)
+    ap.add_argument("--tf", required=True, help="tf.csv written by --write-tf, or npz sims via --tf-sims")
+    ap.add_argument("--tf-sims", nargs="*", default=None)
+    ap.add_argument("--write-tf", default=None)
+    ap.add_argument("--reference-dir", required=True, help="published array_bands directory")
+    ap.add_argument("--lmax", type=int, default=8500)
+    ap.add_argument("--lmin-use", type=int, default=776)
+    ap.add_argument("--lmax-use", type=int, default=7925)
+    ap.add_argument("--fsky-eff", type=float, required=True)
+    ap.add_argument("--nsplit", type=int, default=4)
+    ap.add_argument("--out-product", required=True)
+    ap.add_argument("--out-json", required=True)
+    ap.add_argument("--target", default=None, help="target producer band powers (text) for cross-producer metrics")
+    a = ap.parse_args(argv)
+
+    lmax = a.lmax
+    ell = np.arange(lmax + 1)
+    binf = np.loadtxt(a.binning)
+    lo, hi, cen = binf[:, 0].astype(int), binf[:, 1].astype(int), binf[:, 2]
+    keep = hi <= lmax
+    lo, hi, cen = lo[keep], hi[keep], cen[keep]
+    nb = lo.size
+    P = np.zeros((nb, lmax + 1))
+    Q = np.zeros((lmax + 1, nb))
+    dfac = np.zeros(lmax + 1)
+    dfac[1:] = ell[1:] * (ell[1:] + 1) / (2 * np.pi)
+    for b in range(nb):
+        s = slice(lo[b], hi[b] + 1)
+        P[b, s] = dfac[s] / (hi[b] - lo[b] + 1)
+        Q[s, b] = 1.0 / dfac[s]
+    nmode = (hi - lo + 1)
+
+    def beam(path):
+        d = np.loadtxt(path)
+        bl = np.zeros(lmax + 1)
+        li = d[:, 0].astype(int)
+        s = li <= lmax
+        bl[li[s]] = d[s, 1]
+        assert d[0, 0] == 0
+        return bl / d[0, 1]
+
+    beams = [beam(p) for p in a.beam]
+    mc = np.load(a.mcm)
+    M = {k[1:]: mc[k][: lmax + 1, : lmax + 1] for k in ("M00", "Mpp", "Mmm", "M0p")}
+
+    def binned(Mk, b2):
+        return P @ (Mk * b2[None, :]) @ Q
+
+    def decouple(cl_dict, b2):
+        """cl_dict: pseudo C_l for TT, TE, EE, BB, TB (unbinned). Returns D_b dict."""
+        out = {}
+        out["TT"] = np.linalg.solve(binned(M["00"], b2), P @ cl_dict["TT"])
+        out["TE"] = np.linalg.solve(binned(M["0p"], b2), P @ cl_dict["TE"])
+        if "TB" in cl_dict:
+            out["TB"] = np.linalg.solve(binned(M["0p"], b2), P @ cl_dict["TB"])
+        Mp, Mm = binned(M["pp"], b2), binned(M["mm"], b2)
+        big = np.block([[Mp, Mm], [Mm, Mp]])
+        v = np.linalg.solve(big, np.concatenate([P @ cl_dict["EE"], P @ cl_dict["BB"]]))
+        out["EE"], out["BB"] = v[:nb], v[nb:]
+        if "EB" in cl_dict:
+            out["EB"] = np.linalg.solve(Mp - Mm, P @ cl_dict["EB"])
+        return out
+
+    # ---- transfer function
+    if a.tf_sims:
+        one = np.ones(lmax + 1)
+        acc = {}
+        for f in a.tf_sims:
+            s = np.load(f)
+            for lab in ("A", "B"):
+                d = decouple({k: s[lab + "_" + k] for k in ("TT", "TE", "EE", "BB")}, one)
+                for k in ("TT", "TE", "EE"):
+                    acc.setdefault(lab + k, []).append(d[k])
+        tf = {}
+        for k in ("TT", "TE", "EE"):
+            A = np.sum(acc["A" + k], axis=0)
+            B = np.sum(acc["B" + k], axis=0)
+            tf[k] = B / A
+        tf["TE_direct"] = tf["TE"].copy()
+        alt = np.sqrt(tf["TT"] * tf["EE"])
+        bad = np.abs(tf["TE"] - alt) > 0.05
+        tf["TE"] = np.where(bad, alt, tf["TE"])
+        tf["TE_fallback_bins"] = bad.astype(float)
+        if a.write_tf:
+            np.savetxt(a.write_tf, np.column_stack([cen, tf["TT"], tf["TE"], tf["EE"], tf["TE_direct"], tf["TE_fallback_bins"]]),
+                       fmt="%.1f %.10f %.10f %.10f %.10f %d", header="ell_center TF_TT TF_TE TF_EE TF_TE_direct TE_fallback")
+    else:
+        t = np.loadtxt(a.tf)
+        assert np.allclose(t[:, 0], cen)
+        tf = {"TT": t[:, 1], "TE": t[:, 2], "EE": t[:, 3]}
+        tf["BB"] = tf["EE"]
+
+    # ---- data spectra
+    sp = np.load(a.spectra)
+    n = a.nsplit
+    pairs = [(i, j) for i in range(n) for j in range(i + 1, n)]
+
+    def pair_cl(i, j):
+        g = lambda xy: sp["%d%d_%s" % (i, j, xy)]
+        return {"TT": g("TT"), "TE": 0.5 * (g("TE") + g("ET")), "EE": g("EE"), "BB": g("BB"),
+                "TB": 0.5 * (g("TB") + g("BT")), "EB": 0.5 * (g("EB") + g("BE"))}
+
+    def b2_of(i, j):
+        bi = beams[i] if len(beams) > 1 else beams[0]
+        bj = beams[j] if len(beams) > 1 else beams[0]
+        return bi * bj
+
+    cross = [decouple(pair_cl(i, j), b2_of(i, j)) for i, j in pairs]
+    auto = [decouple(pair_cl(i, i), b2_of(i, i)) for i in range(n)]
+    specs = ("TT", "TE", "EE", "BB", "TB", "EB")
+    tfx = {"TT": tf["TT"], "TE": tf["TE"], "EE": tf["EE"], "BB": tf["EE"], "TB": tf["TE"], "EB": tf["EE"]}
+    D = {k: np.mean([c[k] for c in cross], axis=0) / tfx[k] for k in specs}
+    Da = {k: np.mean([c[k] for c in auto], axis=0) / tfx[k] for k in specs}
+    N = {k: Da[k] - D[k] for k in ("TT", "EE", "BB")}
+    nu = (2 * cen + 1) * nmode * a.fsky_eff
+    def var(x, y):
+        xx, yy, xy = D[x + x], D[y + y], D[x + y] if x + y in D else D[y + x]
+        nx_, ny_ = N[x + x], N[y + y]
+        nxy = 0.0 if x != y else nx_
+        v = (xx * yy + xy ** 2 + (xx * ny_ + yy * nx_) / n + (nx_ * ny_ + nxy ** 2) / (n * (n - 1))) / nu
+        return v / tfx[x + y]
+    sig = {"TT": np.sqrt(var("T", "T")), "TE": np.sqrt(var("T", "E")), "EE": np.sqrt(var("E", "E"))}
+
+    use = (lo >= a.lmin_use) & (hi <= a.lmax_use)
+    rows = []
+    for k in ("TT", "TE", "EE"):
+        for b in np.where(use)[0]:
+            rows.append((k, cen[b], lo[b], hi[b], D[k][b], sig[k][b]))
+    with open(a.out_product, "w") as f:
+        f.write("# ACT DR6.02 pa5 f150 night AA, 4-split cross band powers, D_ell [uK^2], COSMO convention\n")
+        f.write("# spectrum ell_center ell_min ell_max D_b sigma_b(analytic)\n")
+        for r in rows:
+            f.write("%s %.1f %d %d %.8e %.8e\n" % r)
+
+    if a.reference_dir == "none":
+        np.savez(a.out_json + ".npz", cen=cen, lo=lo, hi=hi, tfTT=tf["TT"], tfTE=tf["TE"], tfEE=tf["EE"],
+                 **{"D" + k: D[k] for k in specs}, **{"S" + k: sig[k] for k in sig})
+        return
+    # ---- comparison with the published band powers (reference only)
+    ref = {}
+    for k in ("TT", "TE", "EE"):
+        d = np.loadtxt("%s/dr6_pa5_f150xdr6_pa5_f150_%s.dat" % (a.reference_dir, k))
+        ref[k] = d
+    out = {"bins_per_spectrum": int(use.sum()), "per_spectrum": {}}
+    allr = []
+    chi2 = {}
+    params = {}
+    for k in ("TT", "TE", "EE"):
+        d = ref[k]
+        idx = [int(np.where(np.isclose(cen, c))[0][0]) for c in d[:, 0]]
+        assert len(idx) == use.sum() and np.all(use[idx])
+        m, s, p, ps = D[k][idx], sig[k][idx], d[:, 1], d[:, 2]
+        A = np.sum(m * p / s ** 2) / np.sum(p ** 2 / s ** 2)
+        sA = 1 / np.sqrt(np.sum(p ** 2 / s ** 2))
+        c2 = float(np.sum((m - A * p) ** 2 / s ** 2))
+        r = (m - p) / ps
+        allr.append(r)
+        chi2["%s_amplitude_vs_reference_%d_bins" % (k.lower(), len(idx))] = round(c2, 4)
+        params["%s_amp_vs_reference" % k.lower()] = round(float(A), 6)
+        out["per_spectrum"][k] = {"amp_vs_reference": float(A), "amp_err": float(sA), "chi2": c2,
+                                  "rms_dev_vs_reference_pubsigma": float(np.sqrt(np.mean(r ** 2))),
+                                  "ratio_to_reference": [[float(c), float(x)] for c, x in zip(d[:, 0], m / p)]}
+    allr = np.concatenate(allr)
+    out["rms_dev_vs_reference"] = float(np.sqrt(np.mean(allr ** 2)))
+    out["chi2_by_component"] = chi2
+    out["chi2_total"] = round(float(sum(chi2.values())), 4)
+    out["bestfit_params"] = params
+    out["tf"] = {k: [[float(c), float(x)] for c, x in zip(cen[use], tf[k][use])] for k in ("TT", "TE", "EE")}
+    out["noise_TT_over_signal_at_bins"] = [[float(c), float(x)] for c, x in zip(cen[use], (N["TT"] / D["TT"])[use])]
+    out["BB_over_sigmaEE"] = float(np.sqrt(np.mean((D["BB"][use] / sig["EE"][use]) ** 2)))
+    out["EB_over_sigmaEE"] = float(np.sqrt(np.mean((D["EB"][use] / sig["EE"][use]) ** 2)))
+
+    # ---- cross-producer metrics against the target product
+    if a.target:
+        tgt = {}
+        for line in open(a.target):
+            if line.startswith("#") or not line.strip():
+                continue
+            tgt.setdefault("rows", []).append(line.split())
+        out["target_rows"] = len(tgt.get("rows", []))
+    with open(a.out_json, "w") as f:
+        json.dump(out, f, indent=1, sort_keys=True)
+    print(json.dumps({k: out[k] for k in ("rms_dev_vs_reference", "chi2_total", "bestfit_params")}, indent=1))
+    for k in ("TT", "TE", "EE"):
+        ps = out["per_spectrum"][k]
+        print(k, "A=%.4f +- %.4f rms_pub=%.3f" % (ps["amp_vs_reference"], ps["amp_err"], ps["rms_dev_vs_reference_pubsigma"]))
+        print("  ratio:", " ".join("%d:%.3f" % (c, x) for c, x in ps["ratio_to_reference"]))
+
+
+CMDS = {"mcm": cmd_mcm, "alms": cmd_alms, "spectra": cmd_spectra, "fiducial": cmd_fiducial, "tf": cmd_tf, "bandpowers": cmd_bandpowers}
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in CMDS:
+        print("usage: act_bp.py {" + ",".join(CMDS) + "} ...")
+        return 2
+    CMDS[sys.argv[1]](sys.argv[2:])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

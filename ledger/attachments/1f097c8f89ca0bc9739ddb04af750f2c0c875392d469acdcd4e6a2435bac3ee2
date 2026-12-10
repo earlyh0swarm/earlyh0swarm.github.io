@@ -1,0 +1,42 @@
+[
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/maps/published/act_dr6.02_std_AA_night_pa5_f150_4way_set0_map_srcfree.fits",
+  "sha256": "b98fc49a78697ccbfc26a19c10e9808f0d9d928963417e6d0907a577be39db1c",
+  "dest": "act_dr6.02_std_AA_night_pa5_f150_4way_set0_map_srcfree.fits"
+ },
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/maps/published/act_dr6.02_std_AA_night_pa5_f150_4way_set1_map_srcfree.fits",
+  "sha256": "340f06b5209a596f382b0a3757f6ba8e11dea742c6a8cfe3708b7b17bd9940e6",
+  "dest": "act_dr6.02_std_AA_night_pa5_f150_4way_set1_map_srcfree.fits"
+ },
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/maps/published/act_dr6.02_std_AA_night_pa5_f150_4way_set2_map_srcfree.fits",
+  "sha256": "3f58edc4ff7b29a6bc3d13ff604e12c82f47726f1e28d47234cb7608c01d9e9e",
+  "dest": "act_dr6.02_std_AA_night_pa5_f150_4way_set2_map_srcfree.fits"
+ },
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/maps/published/act_dr6.02_std_AA_night_pa5_f150_4way_set3_map_srcfree.fits",
+  "sha256": "8bb674a239cd939db469e09338a05a7e0cc788545851c40700813995ce0b2d6b",
+  "dest": "act_dr6.02_std_AA_night_pa5_f150_4way_set3_map_srcfree.fits"
+ },
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/pspipe/windows/dr6/act_dr6.02_windows_dr6_pa5_f150.tar.gz",
+  "sha256": "f55d90b645505a5b386cd0de78078099e54efc42402748070295ae71de534a53",
+  "dest": "act_dr6.02_windows_dr6_pa5_f150.tar.gz"
+ },
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/beams/act_dr6.02_main_beams.tar.gz",
+  "sha256": "468fbddb64af26979a59055d36269c2406f8e3a179ce3fc6b475947a552856a3",
+  "dest": "act_dr6.02_main_beams.tar.gz"
+ },
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/pspipe/binning/binning_50",
+  "sha256": "30d70b0a87f7138baab79beb9e05a78ff60baae35af4ee05f2cdc5573022d69c",
+  "dest": "binning_50"
+ },
+ {
+  "url": "https://lambda.gsfc.nasa.gov/data/act/pspipe/spectra_and_cov/act_dr6.02_spectra_and_cov_binning_50.tar.gz",
+  "sha256": "c4289c259b4b6502bef02775926c153aab12580e0690f2641e36c3407bde6e5e",
+  "dest": "act_dr6.02_spectra_and_cov_binning_50.tar.gz"
+ }
+]

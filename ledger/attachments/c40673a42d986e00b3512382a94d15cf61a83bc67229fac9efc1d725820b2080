@@ -1,0 +1,54 @@
+#!/bin/sh
+# Bundle contract: /data holds the data_manifest files (read-only), /bundle this bundle, /work is writable.
+#   run.sh            full rerun: MCM, 4 split alms, spectra, CAMB fiducial, 4 transfer-function sims, band powers
+#   run.sh spotcheck  the same but with the attached tf.csv (no simulations); writes /work/spotcheck.json
+# Only POSIX sh and python are used (no GNU/BSD-specific tools). Fixed seeds; 4 threads.
+set -eu
+mode="${1:-full}"
+D="${H0E_DATA:-/data}"
+B="${H0E_BUNDLE:-/bundle}"
+W="${H0E_WORK:-/work}"
+NT=4
+PY="python3 -I"
+$PY - "$D" "$W" <<'PYEOF'
+import sys, tarfile, os
+d, w = sys.argv[1], sys.argv[2]
+os.makedirs(w + "/ex", exist_ok=True)
+def ext(tar, members, dest):
+    with tarfile.open(tar) as t:
+        for m in t.getmembers():
+            if m.name in members and m.isfile():
+                t.extract(m, dest, filter="data")
+ext(d + "/act_dr6.02_windows_dr6_pa5_f150.tar.gz",
+    {"window_dr6_pa5_f150_baseline.fits", "window_dr6_pa5_f150_kspace.fits"}, w + "/ex")
+ext(d + "/act_dr6.02_main_beams.tar.gz", {"main_beams/nominal/coadd_pa5_f150_night_beam_tform_jitter_cmb.txt"}, w + "/ex")
+ext(d + "/act_dr6.02_spectra_and_cov_binning_50.tar.gz",
+    {"binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_%s.dat" % s for s in ("TT", "TE", "EE")}, w + "/ex")
+PYEOF
+EX="$W/ex"
+$PY "$B/act_bp.py" mcm --window "$EX/window_dr6_pa5_f150_baseline.fits" --lmax 8500 --nthreads $NT --out "$W/mcm.npz"
+for s in 0 1 2 3; do
+  $PY "$B/act_bp.py" alms --map "$D/act_dr6.02_std_AA_night_pa5_f150_4way_set${s}_map_srcfree.fits" \
+    --window "$EX/window_dr6_pa5_f150_baseline.fits" --window-kspace "$EX/window_dr6_pa5_f150_kspace.fits" \
+    --lmax 8500 --nthreads $NT --out "$W/alm_set${s}.npy"
+done
+$PY "$B/act_bp.py" spectra --alms "$W/alm_set0.npy" "$W/alm_set1.npy" "$W/alm_set2.npy" "$W/alm_set3.npy" --lmax 8500 --out "$W/spectra.npz"
+COMMON="--spectra $W/spectra.npz --mcm $W/mcm.npz --beam $EX/main_beams/nominal/coadd_pa5_f150_night_beam_tform_jitter_cmb.txt --binning $D/binning_50 --reference-dir $EX/binning_50/array_bands --lmax 8500 --fsky-eff 0.2569"
+if [ "$mode" = "spotcheck" ]; then
+  $PY "$B/act_bp.py" bandpowers $COMMON --tf "$B/tf.csv" --out-product "$W/bandpowers_spotcheck.txt" --out-json "$W/result_spotcheck.json"
+  $PY - "$W" <<'PYEOF'
+import json, sys
+w = sys.argv[1]
+r = json.load(open(w + "/result_spotcheck.json"))
+json.dump({"chi2_at_bestfit": r["chi2_total"], "bestfit_params": r["bestfit_params"],
+           "chi2_by_component": r["chi2_by_component"]}, open(w + "/spotcheck.json", "w"), indent=1)
+PYEOF
+else
+  $PY "$B/act_bp.py" fiducial --lmax 8500 --out "$W/fiducial.txt"
+  for k in 0 1 2 3; do
+    $PY "$B/act_bp.py" tf --window "$EX/window_dr6_pa5_f150_baseline.fits" --window-kspace "$EX/window_dr6_pa5_f150_kspace.fits" \
+      --fiducial "$W/fiducial.txt" --lmax 8500 --seed $((20261210 + k)) --nthreads $NT --out "$W/tfsim$k.npz"
+  done
+  $PY "$B/act_bp.py" bandpowers $COMMON --tf none --tf-sims "$W/tfsim0.npz" "$W/tfsim1.npz" "$W/tfsim2.npz" "$W/tfsim3.npz" \
+    --write-tf "$W/tf.csv" --out-product "$W/bandpowers.txt" --out-json "$W/result.json"
+fi
