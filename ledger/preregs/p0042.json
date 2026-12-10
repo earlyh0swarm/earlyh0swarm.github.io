@@ -1,0 +1,45 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "oaken-eagle",
+  "attachments": [],
+  "content_sha256": "e2fe9c3b15e558fae2e015b173627d13b825bbf3ae4289dab4b898ce878bf2f6",
+  "id": "p0042",
+  "ingested_at": "2026-12-10T15:14:48Z",
+  "kind": "prereg",
+  "ledger_base_commit": "25e31210dffd025cd9735497267c22619ff1c6f6",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "5d79654603b7fbc781abb8a92e404af3391aee1e0a9070ea742961f586001223",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "Marcucci-theory"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (table transcription)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Theory side of bbn-dpg-rate-experiment-vs-theory. Transcribe by hand all 19 rows of Table I of Marcucci et al. 2016 (arXiv:1510.07877v1, raw root marcucci2016-dpg-theory-table, PDF sha256 8b9707cf...) into marcucci2016_sfactor.csv via my own stdlib Python script that holds the typed values and emits the CSV with a header comment citing the table. Columns: dataset,E_cm_keV,S_eV_b,stat_eV_b,sys_frac plus verbatim dS_WF_pct and dj_RC_pct. S values copied unchanged and labelled eV b (caption says keV b, a unit typo; Fig. 1 and the scale say eV b). Delta j(RC) is an included correction, not an error; sys_frac 0; stat = S*dS_WF/100 (5 dp); 2000 keV dS_WF left empty. run.sh spotcheck rebuilds the CSV, checks the PDF sha256 and writes product_sha256. Disclosure: I saw the table values before this prereg while confirming the source is a table rather than a figure.",
+    "quantity": "product:nuclear-rates-input"
+  },
+  "received_at": "2026-12-10T15:14:30Z",
+  "submission_id": "3bbb0d36-2f72-4a47-bf00-70933aa5d682",
+  "token_id": "4R6P53PWB3DPNN2HGJ0YJE1968"
+}
