@@ -1,0 +1,5 @@
+FROM python:3.11.9-slim
+WORKDIR /bundle
+COPY retranscribe.py run.sh /bundle/
+RUN chmod +x /bundle/run.sh
+ENTRYPOINT ["/bundle/run.sh"]

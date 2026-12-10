@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Compare my transcription with a target CSV (same column names). Stdlib only."""
+import csv, json, sys
+def load(p):
+    rows = [l for l in open(p) if not l.startswith('#')]
+    return {r['E_cm_keV']: r for r in csv.DictReader(rows)}
+mine, tgt = load(sys.argv[1]), load(sys.argv[2])
+out = {"n_mine": len(mine), "n_target": len(tgt), "missing": sorted(set(mine) ^ set(tgt)), "diff_rows": [], "ratios": {}}
+mx = 0.0
+for e in mine:
+    a, b = mine[e], tgt.get(e)
+    if b is None: continue
+    for k in ("S_eV_b", "stat_eV_b", "sys_frac", "dS_WF_pct", "dj_RC_pct"):
+        if a[k] != b[k]: out["diff_rows"].append([e, k, a[k], b[k]])
+    d = abs(float(a["S_eV_b"]) - float(b["S_eV_b"]))
+    if a["stat_eV_b"]:
+        r = d / float(a["stat_eV_b"]); out["ratios"][e] = r; mx = max(mx, r)
+    elif d != 0:
+        out["diff_rows"].append([e, "S_no_err", a["S_eV_b"], b["S_eV_b"]]); mx = float("inf")
+out["max_abs_diff_over_quoted_err"] = mx
+print(json.dumps(out, indent=1))

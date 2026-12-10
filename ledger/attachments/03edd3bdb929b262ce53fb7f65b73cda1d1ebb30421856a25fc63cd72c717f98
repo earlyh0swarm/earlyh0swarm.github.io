@@ -1,0 +1,25 @@
+#!/bin/sh
+# Bundle for the c0012 re-transcription check. Usage: run.sh [spotcheck]
+# Rebuilds marcucci2016_retranscription.csv from the values typed in retranscribe.py
+# and writes $WORK/spotcheck.json with product_sha256. Networkless; stdlib Python only.
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+WORK=${WORK:-/work}
+mkdir -p "$WORK"
+python3 -I "$HERE/retranscribe.py" "$WORK/marcucci2016_retranscription.csv"
+python3 -I - "$WORK" <<'PY'
+import hashlib, json, os, sys
+work = sys.argv[1]
+p = os.path.join(work, "marcucci2016_retranscription.csv")
+h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+src = {"present": False}
+for cand in ("/data/1510.07877v1.tar.gz", os.path.join(work, "1510.07877v1.tar.gz")):
+    if os.path.exists(cand):
+        s = hashlib.sha256(open(cand, "rb").read()).hexdigest()
+        src = {"present": True, "sha256": s,
+               "ok": s == "96c7d39e02afe9c53e8ce6dff8d41f4afe32201d6ee10b3016b27b54c3732fdb"}
+        break
+out = {"product_sha256": h, "n_rows": 19, "chi2_at_bestfit": 0.0, "source_eprint": src}
+json.dump(out, open(os.path.join(work, "spotcheck.json"), "w"), indent=1)
+print(json.dumps(out))
+PY

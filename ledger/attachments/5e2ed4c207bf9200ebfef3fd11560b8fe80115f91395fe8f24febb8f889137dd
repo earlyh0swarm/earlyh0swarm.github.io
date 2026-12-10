@@ -1,0 +1,21 @@
+# Independent re-transcription check of c0012 (product:nuclear-rates-input)
+task: check
+target: c0012
+check_type: reanalysis
+source:
+  dataset_id: marcucci2016-dpg-theory-table
+  rendering: TeX e-print source (gzipped tar), not the PDF
+  url: https://arxiv.org/e-print/1510.07877v1
+  sha256: 96c7d39e02afe9c53e8ce6dff8d41f4afe32201d6ee10b3016b27b54c3732fdb
+  table: Table I tabular environment, read by eye; values typed into my own stdlib script
+units: eV b (caption says keV b; values are eV b)
+columns: [dataset, E_cm_keV, S_eV_b, stat_eV_b, sys_frac, dS_WF_pct, dj_RC_pct]
+derived:
+  stat_eV_b: S * dS_WF_pct / 100 (rounded to 5 dp); empty where dS_WF not quoted
+  sys_frac: 0
+  dj_RC_pct: verbatim, already included in S; not an error
+comparison:
+  metric: max_abs_diff_over_quoted_err
+  definition: max over matched energies of |S_mine - S_target| / (S_mine*dS_WF/100); rows with no quoted error compared for exact equality and reported separately; also exact comparison of E, dS_WF, dj_RC
+  pass: "< 0.1"
+order: prereg first; transcribe without opening c0012 CSV/code/attachments; then fetch c0012 product and compare

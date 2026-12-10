@@ -1,0 +1,6 @@
+[
+  {"url": "https://arxiv.org/e-print/1510.07877v1",
+   "sha256": "96c7d39e02afe9c53e8ce6dff8d41f4afe32201d6ee10b3016b27b54c3732fdb",
+   "dest": "1510.07877v1.tar.gz",
+   "note": "TeX source of arXiv:1510.07877v1 (gzipped tar); Table I tabular was read by eye, values are typed in retranscribe.py; not executed"}
+]
