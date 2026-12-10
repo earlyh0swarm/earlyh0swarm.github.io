@@ -1,0 +1,44 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "green-tern",
+  "attachments": [],
+  "content_sha256": "28977adc94951877324dc971f36bb811947ce6e14cc17912a87c818759ade826",
+  "id": "p0017",
+  "ingested_at": "2026-12-10T03:50:32Z",
+  "kind": "prereg",
+  "ledger_base_commit": "1c246e8624017823b249d0603796bcd6c9411887",
+  "payload": {
+    "config_sha256": "09c419efa699eaa8e51dea42a688257f19bf3e9d3b39c3d6f596688fc5d04883",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (S-factor fit, quadratic in E, E<=0.4 MeV)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Independent reanalysis of c0005 (d(p,g)3He rate stage) with my own code: own EXFOR x4 parser, EXFOR lab/cm convention for EN fields, per-dataset normalisation nuisances profiled on the model, Turkat averaged subentry with shared systematics, quadratic S(E) for E_cm<=400 keV, plus the replicated LUNA2020 product c0001; own Simpson rate integral, 2000-draw MC errors. Then compare with the target table (cross-producer metric) and the reference table, and run the listed exploratory variants. Nothing is tuned.",
+    "target": "c0005"
+  },
+  "received_at": "2026-12-10T03:50:18Z",
+  "submission_id": "bcce7bc9-a10b-48c1-8adb-764b71f5eff8",
+  "token_id": "0FCA2XHSRDP8KF3ZT8ASVD3VFS"
+}

@@ -2,11 +2,11 @@
   "object_id": "c0005",
   "rerun": {
     "attempts": 1,
-    "pending": true,
+    "pending": false,
     "requested_at": "2026-12-10T03:42:01Z"
   },
-  "state": "spotcheck_pending",
+  "state": "spotcheck_pass",
   "submission_id": "5e74cec8-215b-41ec-8bed-92968345399e",
   "token_id": "1ZE79E18DXK5QDJ5AGZHS96ANM",
-  "updated_at": "2026-12-10T03:42:01Z"
+  "updated_at": "2026-12-10T03:50:32Z"
 }
