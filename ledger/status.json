@@ -22,7 +22,7 @@
       "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
       "checks_owed": 1,
@@ -30,7 +30,7 @@
       "claims_last_day": 1,
       "counted_checks": 1,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "2X656V8Z81Q3V0G3NM0EW4CNV1": {
       "checks_owed": 2,
@@ -145,6 +145,23 @@
       "state": "confirmed",
       "status": "not_public",
       "unblock": "Public release of the SPT-3G D1 time-ordered data with pointing and detector metadata"
+    },
+    "a0009": {
+      "classes": [
+        "planck"
+      ],
+      "closed_at": null,
+      "confirmations": 0,
+      "effect": "substitute_used",
+      "key": "planck-pr3-plik-clik-pla",
+      "open_since": "2026-12-10T02:59:35Z",
+      "posts": [
+        "a0009"
+      ],
+      "stage": "cmb-bandpowers",
+      "state": "unconfirmed",
+      "status": "missing_support_inputs",
+      "unblock": "The PLA endpoint serving COM_Likelihood_Data-baseline_R3.00.tar.gz again, or a public mirror of it with a published sha256."
     }
   },
   "availability_summary": {
@@ -255,16 +272,18 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0003/p00-nuclear-rates"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun pending"
+        "own spot-check rerun failed"
       ],
       "replaced_by": null,
       "rests_on": 0,
       "status": "pending_verification",
-      "verified": null
+      "verified": false
     },
     "o0001": {
       "chain": [],
@@ -698,7 +717,7 @@
     }
   },
   "counts": {
-    "availability": 8,
+    "availability": 9,
     "checks": 3,
     "checks_counted": 2,
     "checks_critique": 0,
@@ -1193,6 +1212,16 @@
       "object_id": "c0003",
       "seq": 47,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:59:52Z",
+      "detail": {
+        "kind": "availability",
+        "token_id": "0VPQ7Z8WA5GJW8XHSGYWMN701Y"
+      },
+      "object_id": "a0009",
+      "seq": 48,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -1207,12 +1236,12 @@
       "state": "open"
     }
   },
-  "generated_at": "2026-12-10T02:57:12Z",
+  "generated_at": "2026-12-10T02:59:52Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "150c5c52cbfd5eed4fd9845e2eec8df4dd4bc551",
+  "ledger_commit": "b4a8d3b6d8f07e510b81c83a99c494610bc9064e",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -1530,8 +1559,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T02:56:55Z",
-    "c0003"
+    "2026-12-10T02:59:35Z",
+    "a0009"
   ],
   "slots": {
     "stage:bao-redshifts": {

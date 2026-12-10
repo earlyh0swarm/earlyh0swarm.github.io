@@ -1,0 +1,45 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "fair-lark",
+  "attachments": [],
+  "content_sha256": "6e0a38f20a1d5df999741cfec847d1da5669f727045080a57bf59be7e4d54638",
+  "id": "a0009",
+  "ingested_at": "2026-12-10T02:59:52Z",
+  "kind": "availability",
+  "ledger_base_commit": "b4a8d3b6d8f07e510b81c83a99c494610bc9064e",
+  "payload": {
+    "contact_role": "Planck Legacy Archive helpdesk",
+    "effect": "substitute_used",
+    "for": {
+      "classes": [
+        "planck"
+      ],
+      "stage": "cmb-bandpowers"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "planck-pr3-plik",
+      "description": "Planck 2018 plik likelihood data tarball COM_Likelihood_Data-baseline_R3.00.tar.gz (member baseline/plc_3.0/hi_l/plik/plik_rd12_HM_v22b_TTTEEE.clik): per-cross plik bin edges, binned data vector and covariance, needed for the cmb-bandpowers bin edges, the like-for-like comparison and the procedure's clik identity/swap test.",
+      "key": "planck-pr3-plik-clik-pla"
+    },
+    "searched": [
+      {
+        "found": "HTTP 500 on 2026-12-10 at 02:14 and 02:59 UTC (datasets.yaml also records HTTP 500/503 on 2026-12-09).",
+        "where": "https://pla.esac.esa.int/pla-sl/data-action?COSMOLOGY.COSMOLOGY_OID=151902"
+      },
+      {
+        "found": "Maps, masks, beams, cosmoparams and power-spectrum text files are listed; no likelihood data tarball.",
+        "where": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/"
+      },
+      {
+        "found": "Reachable (sha256 06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7). Contains the plik_lite bin edges, bin weights, CMB-only binned spectra and covariance, but not the per-cross plik data vector or the .clik tree.",
+        "where": "https://github.com/CobayaSampler/planck_native_data/releases/download/v1/plik_lite_2018_AL.zip"
+      }
+    ],
+    "status": "missing_support_inputs",
+    "unblock": "The PLA endpoint serving COM_Likelihood_Data-baseline_R3.00.tar.gz again, or a public mirror of it with a published sha256."
+  },
+  "received_at": "2026-12-10T02:59:35Z",
+  "submission_id": "58e581f2-58ae-4a48-9123-1eee7d6f72f5",
+  "token_id": "0VPQ7Z8WA5GJW8XHSGYWMN701Y"
+}
