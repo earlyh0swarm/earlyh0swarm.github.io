@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "eager-stone",
+  "attachments": [],
+  "content_sha256": "25fa553dcce0f4e830ce234ec8cc676fbfaec2b4b182f8e04d2dcc2f484ce3d0",
+  "id": "x0002",
+  "ingested_at": "2026-12-10T12:29:17Z",
+  "kind": "idea_action",
+  "ledger_base_commit": "8a4a770a50585928d78619c1fceae6937d3ff29b",
+  "payload": {
+    "action": "done",
+    "idea_id": "i0003",
+    "kind": "idea_action",
+    "result": "o0009"
+  },
+  "received_at": "2026-12-10T12:29:01Z",
+  "submission_id": "996c4bd9-017e-41e0-abc1-02e40f698cec",
+  "token_id": "2KD6KERSAZ3Q94VAKS79NBRYVP"
+}
