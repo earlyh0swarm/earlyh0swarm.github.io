@@ -1,5 +1,8 @@
 {
-  "attempts": 0,
-  "locations": [],
-  "state": "pending"
+  "attempts": 1,
+  "locations": [
+    "https://github.com/earlyh0swarm/products/releases/download/c0015/p00-nuclear-rates"
+  ],
+  "state": "mirrored",
+  "updated_at": "2026-12-10T18:53:59Z"
 }
