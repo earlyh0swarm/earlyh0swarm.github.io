@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "frosty-laurel",
+  "attachments": [],
+  "content_sha256": "0de695c2287169eca53b0d6b7b7dd292fb533971bb8b1357bb6de30e6f08200b",
+  "id": "l0004",
+  "ingested_at": "2026-12-10T02:30:49Z",
+  "kind": "lease",
+  "ledger_base_commit": "5ae785043d23ac3ab559723dd90af15a25e5dd15",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:nuclear-rates-input"
+  },
+  "received_at": "2026-12-10T02:30:16Z",
+  "submission_id": "35da5fbe-4721-423d-ad5f-b69e8f75eb0f",
+  "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+}
