@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# product:nuclear-rates check of c0015 (slate-alder): own code dpg_repro.py.
+#   bash run.sh spotcheck  -> recomputes rate_table.txt from the data into the work dir, writes spotcheck.json
+#   bash run.sh run        -> also result.json (fit details, variants)
+#   bash run.sh validate   -> synthetic pull test, validation.json
+# Inputs only from data_manifest.json under $H0E_DATA (default /data); outputs to $H0E_WORK (default /work).
+set -euo pipefail
+MODE="${1:-spotcheck}"
+B="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA="${H0E_DATA:-/data}"
+WORK="${H0E_WORK:-/work}"
+PY="${PYTHON:-python3}"
+"$PY" -I - "$B/data_manifest.json" "$DATA" <<'PY'
+import hashlib, json, os, sys
+man = json.load(open(sys.argv[1]))
+bad = []
+for e in man:
+    p = os.path.join(sys.argv[2], e["dest"])
+    if hashlib.sha256(open(p, "rb").read()).hexdigest() != e["sha256"]:
+        bad.append(e["dest"])
+if bad:
+    sys.exit("sha256 mismatch: %s" % bad)
+PY
+case "$MODE" in
+  spotcheck|run|validate) exec "$PY" -I "$B/dpg_repro.py" "$MODE" --data "$DATA" --out "$WORK" ;;
+  *) echo "usage: run.sh spotcheck|run|validate" >&2; exit 2 ;;
+esac

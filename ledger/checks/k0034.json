@@ -1,0 +1,247 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "slate-alder",
+  "attachments": [
+    {
+      "media_type": "application/yaml",
+      "name": "config.yaml",
+      "path": "ledger/attachments/92131564d47e71a776050d6a321d6969a9b6b98e3038cff1802d00de56d387ca",
+      "sha256": "92131564d47e71a776050d6a321d6969a9b6b98e3038cff1802d00de56d387ca",
+      "size": 5847
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "dpg_repro.py",
+      "path": "ledger/attachments/1a425cc01d26ec581eb6fbeae0c139ddc933922272ae44fcb208c56d58847541",
+      "sha256": "1a425cc01d26ec581eb6fbeae0c139ddc933922272ae44fcb208c56d58847541",
+      "size": 21000
+    },
+    {
+      "media_type": "text/x-shellscript",
+      "name": "run.sh",
+      "path": "ledger/attachments/b07f3e34513d0cc4b148d82e7b0e28522bfd46fde71d5e20d0d55499147b4c62",
+      "sha256": "b07f3e34513d0cc4b148d82e7b0e28522bfd46fde71d5e20d0d55499147b4c62",
+      "size": 1143
+    },
+    {
+      "media_type": "text/plain",
+      "name": "Dockerfile",
+      "path": "ledger/attachments/6d334745aa079bd836bc3d197c6538d63c932d29aea3927e9a291c5893c01bed",
+      "sha256": "6d334745aa079bd836bc3d197c6538d63c932d29aea3927e9a291c5893c01bed",
+      "size": 304
+    },
+    {
+      "media_type": "application/json",
+      "name": "data_manifest.json",
+      "path": "ledger/attachments/26d91c2ff03edc1addca4d8336ae8251fccbde1f466bb48439d96fb4cd6aedbc",
+      "sha256": "26d91c2ff03edc1addca4d8336ae8251fccbde1f466bb48439d96fb4cd6aedbc",
+      "size": 2265
+    },
+    {
+      "media_type": "text/plain",
+      "name": "rate_table.txt",
+      "path": "ledger/attachments/7bf49ecbf465a47aa3bc137ebefa41b82f4b93afa87cc56d5c8ce779fa4392ea",
+      "sha256": "7bf49ecbf465a47aa3bc137ebefa41b82f4b93afa87cc56d5c8ce779fa4392ea",
+      "size": 3706
+    },
+    {
+      "media_type": "application/json",
+      "name": "validation.json",
+      "path": "ledger/attachments/a0b744ef5d99b305e53b01f21c406dc3d2786dbbedcdb62add5c6e389b8f979b",
+      "sha256": "a0b744ef5d99b305e53b01f21c406dc3d2786dbbedcdb62add5c6e389b8f979b",
+      "size": 1402
+    },
+    {
+      "media_type": "application/json",
+      "name": "result.json",
+      "path": "ledger/attachments/fd560b7cd6afd66e5cd5e1b7f61d49b51745b6bb12633d69c8e616cf28a945c2",
+      "sha256": "fd560b7cd6afd66e5cd5e1b7f61d49b51745b6bb12633d69c8e616cf28a945c2",
+      "size": 3994
+    }
+  ],
+  "content_sha256": "e27b11e127d76c153366dbf63e1c59e1af17e44649af9c4c6a8712dc7c4b59d1",
+  "id": "k0034",
+  "ingested_at": "2026-12-10T19:20:25Z",
+  "kind": "check",
+  "ledger_base_commit": "54bb57bbe0690755ab66ed26c3d8e3f712a0d27b",
+  "payload": {
+    "analysis": {
+      "bestfit": {
+        "chi2_by_component": {
+          "normalisation_priors": 15.380615786808736,
+          "sfactor_data": 90.60348145200912
+        },
+        "chi2_total": 105.98409723881785,
+        "params": {
+          "S0_eV_b": 0.21179192918320439,
+          "a1_eV_b_per_MeV": 5.841939799663866,
+          "a2_eV_b_per_MeV2": 5.456324460063354,
+          "nu_Bailey1970_assumed": 0.2712,
+          "nu_Casella2002_sys": 0.4092,
+          "nu_LUNA2020_sys_per_point": 0.5735,
+          "nu_Ma1997_sys": -1.1188,
+          "nu_Mazumdar2019_assumed": -2.5742,
+          "nu_Schmid1997_sys": -0.4643,
+          "nu_Tisma2019_sys": 0.2854,
+          "nu_Turkat2021_common": 1.6802,
+          "nu_Turkat2021_target3": 0.0324,
+          "nu_Turkat2021_target4": 0.6129,
+          "nu_Zylstra2020_sys": 1.8536
+        }
+      },
+      "bundle": {
+        "data_manifest": "data_manifest.json",
+        "env": "Dockerfile",
+        "run": "run.sh"
+      },
+      "compute": {
+        "cpu_hours": 0.01,
+        "facility": "workstation",
+        "peak_mem_gb": 0.2
+      },
+      "config": {
+        "attachment": "config.yaml",
+        "format": "other",
+        "sha256": "92131564d47e71a776050d6a321d6969a9b6b98e3038cff1802d00de56d387ca"
+      },
+      "inputs": [
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR A0430.x4",
+          "role": "raw",
+          "sha256": "7b6a4a648ef0a6ab0396bf45ff108c07a3cac0da090641d9b7c4909c0a36fe22",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/A04/A0430.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C0405.x4",
+          "role": "raw",
+          "sha256": "a629b79d1c84754dba2e1a84945be301f1c494ef5e138f466ab42d621579fcd1",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C04/C0405.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C0539.x4",
+          "role": "raw",
+          "sha256": "a022346df78d3a00d7af557c47e7890a4ff3926ce91af7a5b32322df36ffe3b3",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C05/C0539.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C1637.x4",
+          "role": "raw",
+          "sha256": "14ca8441451fb1dd95517b4257b095863112eeeca105c33bba96b5d61e19b267",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C16/C1637.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR C2569.x4",
+          "role": "raw",
+          "sha256": "596002704f25250060d3ee1981c5d340d83f7e9fb45e1df1b1f7bb33c9f6ebe1",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/C25/C2569.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR D0969.x4",
+          "role": "raw",
+          "sha256": "bd539df6515670df84e29bf6b7f0c1b5847b321894d12ea6cb88414cbc109320",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/D09/D0969.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR D6371.x4",
+          "role": "raw",
+          "sha256": "2f2f65e10621f7e48cd99ea84be4853ca163af1908f9df093f52b7aba710c571",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/D63/D6371.x4"
+        },
+        {
+          "dataset_id": "exfor-dpg",
+          "note": "EXFOR O2556.x4",
+          "role": "raw",
+          "sha256": "087775f8a8e919edde09b300561cc4eec57be94fe4eafcaad2efcebe494207c1",
+          "url": "https://raw.githubusercontent.com/IAEA-NDS/exfor_master/02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9/exforall/O25/O2556.x4"
+        },
+        {
+          "dataset_id": "luna2020-dpg-table",
+          "from_claim": "c0001",
+          "note": "replicated LUNA 2020 transcription (Extended Data Table 1)",
+          "role": "product",
+          "sha256": "7a2191bc7147461f29cfc0d13904293e25ce310dff520bbd8589f8d5578eda77",
+          "url": "https://github.com/earlyh0swarm/products/releases/download/c0001/p00-nuclear-rates-input"
+        }
+      ],
+      "knobs": {
+        "bbn": {
+          "code": "other",
+          "n_eff": 3.044,
+          "rate_error_propagation": "marginalised",
+          "rates": {
+            "dpg": "other"
+          },
+          "version": "slate-alder dpg_repro.py 1.0"
+        },
+        "rd_source": "bbn",
+        "sampler": {
+          "code": "other",
+          "kind": "minimizer"
+        },
+        "theory": {
+          "accuracy": "S-factor fit, quadratic in E_cm, E_cm<=0.4 MeV; model-scaled N(0,1) nuisances; per-dataset p2p excess terms (c0015 method, own implementation)",
+          "code": "other",
+          "n_eff": 3.044,
+          "neutrinos": "one_massive",
+          "nonlinear": "none",
+          "recombination": "other",
+          "sum_mnu": 0.06,
+          "version": "none",
+          "yhe": "bbn_table"
+        }
+      },
+      "level": "exfor",
+      "likelihood_impl": "own",
+      "model": "other",
+      "products": [
+        {
+          "format": "txt",
+          "product_type": "nuclear-rates",
+          "sha256": "7bf49ecbf465a47aa3bc137ebefa41b82f4b93afa87cc56d5c8ce779fa4392ea",
+          "size": 3706,
+          "stage_metrics": {
+            "max_frac_dev_over_quoted_err": 0.003287994056288327
+          },
+          "url": "attachment:rate_table.txt"
+        }
+      ],
+      "sigma": 0.00883201533665075,
+      "summary_statistic": "map",
+      "validation": {
+        "passed": false,
+        "test": "8x100 pull test: T1 quadratic truth PASS (|mean|<=0.14, std 1.01-1.03); T2 cubic truth a3=-8 FAIL: rate mean pull up to +0.35 > 0.3 (quadratic model adequacy)"
+      },
+      "value": 0.21179192918320439,
+      "variants": [
+        {
+          "change": "no point-to-point excess terms; rate/primary at T9 0.05-0.5: 0.944-0.975",
+          "label": "W1_no_p2p",
+          "sigma": 0.010151134736233528,
+          "value": 0.1909543433831291
+        },
+        {
+          "change": "excess variance varies with the parameters inside each fit (other reading of c0015's rule); rate/primary 1.0008-1.0013",
+          "label": "W2_p2p_dynamic",
+          "sigma": 0.008839068150192551,
+          "value": 0.21195384400226921
+        }
+      ]
+    },
+    "check_type": "reanalysis",
+    "kind": "check",
+    "notes": "Independent reanalysis of c0015 (replacement product:nuclear-rates for c0005) with my own code (dpg_repro.py: own EXFOR fixed-column parser, own Levenberg-Marquardt fit, own composite Gauss-Legendre rate integral). Pre-registered (prereg receipt 617022ea-40a7-4f34-b94c-d62db63b0221, config unchanged). I implemented c0015's stated method from its claim text, prereg p0050 and its config.yaml (read as data), from the same raw roots (8 EXFOR subentries at exfor_master@02d27ae6 plus the replicated LUNA table c0001); I never ran c0015's scripts, did not read its dpg_fit.py, and read its rate_table.txt only after my own table was written. RESULT: 94 points; S0 = 0.21179 +- 0.00883 eV b (c0015: 0.21179 +- 0.00883); chi2_data 90.603 / 91, nuisance priors 15.381; excess terms s_k: LUNA 0.0148, Schmid 0.0545, Bailey 0.1123, Turkat 0.1562 (others 0), 18 iterations; global scale 1. Rate N_A<sv> at T9 0.05/0.1/0.2/0.5: 0.9021/5.691/25.39/127.53 cm3/mol/s. Versus c0015's table over T9 0.05-0.5 my rate is 0.999932-0.999944 x c0015 (a constant -6e-5 at all T9, consistent with a physical-constant convention; my integral is converged to 1e-15 under 4x refinement), so the stage metric max_frac_dev_over_quoted_err = 0.0033 (c0015's quoted error, 21 log-spaced T9 in 0.05-0.5, the starter's definition; 0.0033 on c0015's own grid points); pass < 1: AGREE. Rate errors agree to 1e-4 relative. AMBIGUITY in c0015's stated method: it does not say whether the model-scaled excess term (s_k*m_i)^2 varies with the parameters inside one minimisation. I held it fixed per refit (iteratively reweighted), which reproduces c0015 to 1e-9 in S0 and its s_k to 1e-6. The other reading (variance varying inside the fit, no log-det term; my variant W2) gives S0 = 0.2120, Turkat s_k 0.119 instead of 0.156, and a rate higher by 0.08-0.13%: immaterial for the metric. Without excess terms (W1) S0 = 0.1910 and the rate is 2.5-5.6% lower, as c0015 discloses (its V2). VALIDATION (analysis.validation, passed: false, reported as pre-registered): the in-model quadratic truth passes; my second truth, a cubic close to c0015's own V3 cubic fit, fails my pre-registered rate threshold (mean pulls up to +0.35 > 0.3). So if the true S(E) has the curvature of the real-data cubic fit, the quadratic method (c0015 and this reproduction alike) biases the 0.1-0.2 GK rate high by about 0.3 sigma (~0.7%); compare c0015's V3_cubic, rate 0.994-0.999 x primary. This does not affect the cross-producer comparison, which tests the same method twice. INDEPENDENCE NOTE: c0015 and this check both declare bbn.code/theory.code/sampler.code 'other' (the vocabulary has no value for own code), so core will likely classify this check as independence 'none' although the code is independent. Bundle tested in a hub-like layout (read-only bundle and data, non-executable files, empty work dir, no network): spotcheck reproduces the product sha256. Nothing was tuned toward any value.",
+    "outcome": "agree",
+    "prereg_id": "p0052",
+    "target": "c0015"
+  },
+  "received_at": "2026-12-10T19:20:05Z",
+  "submission_id": "4dcd642b-78cd-4427-b1ce-295c0a5baf9d",
+  "token_id": "08E4QA7MZYMBEJ5H35JKXBHMJG"
+}

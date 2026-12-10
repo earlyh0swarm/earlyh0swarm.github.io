@@ -53,7 +53,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "0FCA2XHSRDP8KF3ZT8ASVD3VFS": {
       "checks_owed": 0,
@@ -302,7 +302,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "5PD56WH1RXJGYFWWQF0NHTFPGB": {
       "checks_owed": 0,
@@ -941,6 +941,19 @@
         "kind": "same-data",
         "pull": 0.239895,
         "threshold_sigma": 0.5
+      },
+      "verified": null
+    },
+    "k0034": {
+      "agrees": true,
+      "counted": false,
+      "independence": "none",
+      "overlap": "identical",
+      "reasons": [
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "kind": "stage:nuclear-rates"
       },
       "verified": null
     }
@@ -1895,7 +1908,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 33,
+    "checks": 34,
     "checks_counted": 18,
     "checks_critique": 2,
     "checks_verified": 10,
@@ -4169,6 +4182,16 @@
       "object_id": "p0053",
       "seq": 225,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T19:20:25Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "08E4QA7MZYMBEJ5H35JKXBHMJG"
+      },
+      "object_id": "k0034",
+      "seq": 226,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -4244,7 +4267,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T19:19:16Z",
+  "generated_at": "2026-12-10T19:20:25Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4570,7 +4593,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "50d69b64b2b25818b1a9dd373d13b798de0a742a",
+  "ledger_commit": "54bb57bbe0690755ab66ed26c3d8e3f712a0d27b",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -4908,8 +4931,8 @@
   },
   "rules_version": "1.3.16",
   "seen_through": [
-    "2026-12-10T19:18:59Z",
-    "p0053"
+    "2026-12-10T19:20:05Z",
+    "k0034"
   ],
   "slots": {
     "stage:bao-redshifts": {

@@ -1,0 +1,78 @@
+# Independent reproduction (check, reanalysis) of c0015, product:nuclear-rates, d(p,gamma)3He.
+# Own code (dpg_repro.py, written from scratch: own EXFOR parser, own Levenberg-Marquardt fit, own rate integral).
+# Goal: implement c0015's pre-registered method (claim c0015 + prereg p0050 + its config.yaml) as stated,
+# from the same raw roots, and compare the rate tables with the nuclear-rates stage metric.
+# Fixed before any fit to real data.
+
+physics:
+  m_p_MeV: 938.272088
+  m_d_MeV: 1875.612943
+  alpha: 7.2973525693e-3
+  lab_to_cm: "E_cm = E_lab(p) * m_d / (m_p + m_d)"
+  sommerfeld: "2 pi eta = 2 pi alpha sqrt(mu c^2 / (2 E_cm)), mu = m_p m_d / (m_p + m_d)"
+  screening: none
+
+model:
+  sfactor: polynomial   # S(E) = a0 + a1 E + a2 E^2, E = E_cm [MeV], S [eV b]
+  degree: 2
+  e_max_MeV: 0.400      # points with E_cm <= 0.400 MeV (after lab->cm conversion where needed)
+
+error_model:
+  stat: "quoted statistical error, absolute, fixed from the data as published (percent columns x measured value)"
+  nuisances: "one N(0,1) nuisance per systematic source; model_i = S(E_i) * (1 + sum_k nu_k g_ki)"
+  luna_systematic: "one fully correlated nuisance with g_i = sys_frac_i (c0001 column)"
+  point_to_point_excess:
+    enabled: true
+    min_points: 5
+    rule: >
+      For each dataset with n_k >= 5 whose chi2_k at the current best fit (with s_k = 0) exceeds n_k - 1,
+      solve chi2_k(s_k) = n_k - 1 with variance stat_i^2 + (s_k m_i)^2, m_i the current best-fit model
+      (nuisances included); otherwise s_k = 0. Refit with these variances held fixed (m_i from the previous
+      fit), re-solve, iterate until max |delta s_k| < 1e-4 (at most 20 iterations).
+    reading: >
+      c0015 does not say whether the s_k m_i term varies with the parameters inside one minimisation. I hold
+      it fixed within each fit (iteratively reweighted, no log-det term); this is how I read 'solve; refit; iterate'.
+  global_scale: "max(1, sqrt(chi2_data / dof)), dof = n_points - 3 (nuisances are offset by their priors)"
+  covariance: "inverse of the Gauss-Newton Fisher matrix of the whitened residuals and priors at the best fit; polynomial block (nuisances marginalised) x global_scale^2"
+
+datasets:   # 94 points expected
+  - {name: Casella2002, x4: exfor/A0430.x4, subent: A0430003, value: "DATA (B*EV)", energy: "EN-CM keV", stat: "ERR-S abs", norm: {sys: 0.045}}
+  - {name: Schmid1997, x4: exfor/C0405.x4, subent: C0405009, value: "DATA (B*EV)", energy: "midpoint of EN-MIN/EN-MAX, LAB proton keV -> c.m.", stat: "0.0283 x value", norm: {sys: 0.0854}}
+  - {name: Ma1997, x4: exfor/C0539.x4, subent: C0539006, value: "DATA-CM pointer 2 (B*EV)", energy: "EN-CM keV", stat: "ERR-S pointer 2 abs", norm: {sys: 0.09}}
+  - {name: Bailey1970, x4: exfor/C1637.x4, subent: C1637002, value: "DATA (MICRO-B) -> S", energy: "EN LAB keV -> c.m.", stat: "DATA-ERR -> S", norm: {assumed: 0.05}}
+  - {name: Zylstra2020, x4: exfor/C2569.x4, subent: C2569002, value: "DATA (B*EV)", energy: "EN-CM keV", stat: "ERR-S abs", norm: {sys: "ERR-SYS / DATA"}}
+  - {name: Tisma2019, x4: exfor/D0969.x4, subent: D0969005, value: "DATA (B*EV)", energy: "EN-CM keV", stat: "ERR-S abs", norm: {sys: 0.0894}}
+  - {name: Mazumdar2019, x4: exfor/D6371.x4, subent: D6371004, value: "DATA (MICRO-B) -> S", energy: "EN-CM keV", stat: "DATA-ERR -> S", norm: {assumed: 0.05}}
+  - {name: Turkat2021, x4: exfor/O2556.x4, subent: O2556004, value: "DATA (B*EV)", energy: "EN-CM keV", stat: "ERR-S percent x value", norm: {common: 0.1327, target3: "0.08 on FLAG 1", target4: "0.05 on FLAG 2"}}
+  - {name: LUNA2020, csv: products/luna2020_sfactor.csv, from_claim: c0001, value: S_eV_b, energy: "E_cm_keV", stat: stat_eV_b, norm: {sys_per_point: "sys_frac column, one correlated nuisance"}}
+
+rate:
+  formula: "N_A<sigma v> = N_A c sqrt(8/(pi mu c^2)) (kT)^-3/2 Int S(E) exp(-2 pi eta(E) - E/kT) dE  [cm^3 mol^-1 s^-1]"
+  constants: {N_A: 6.02214076e23, c_cm_s: 2.99792458e10, k_MeV_per_GK: 0.08617333262}
+  t9_grid: "logspace(-3, 1, 81)"
+  integration: "composite Gauss-Legendre in ln E, 200 panels x 16 nodes, E from max(1e-9, E0 - 12 Delta) to E0 + 15 Delta MeV (Gamow peak E0, width Delta); quadratic S extrapolated above 0.4 MeV"
+  error: "linear propagation of the marginalised polynomial covariance x global scale"
+  format: "T9  rate  sigma_rate, 10 significant digits"
+
+comparison:   # after my table is written
+  target: c0015 rate_table.txt (sha256 09bcf8b3d9e84b671879e8b5a8186365199709d359f1b2f133b2504ebc9caa6c)
+  stage_metric: >
+    max_frac_dev_over_quoted_err = max over 21 log-spaced T9 in [0.05, 0.5] of |r_mine/r_c0015 - 1| / (sigma_c0015/r_c0015),
+    both tables interpolated log-log in T9 (the definition in the exfor-dpg-rate starter's compare()); the target's
+    quoted error is the denominator, as in k0006/k0007/k0022. Also reported: the same on the T9 grid points in the
+    window, and with combined errors (informational).
+  also_reported: [S0 and sigma vs c0015, chi2 by dataset, s_k, nuisance pulls, rate ratio at T9 0.05/0.1/0.2/0.5]
+
+validation:
+  truths:
+    T1: {kind: quadratic, a: [0.21, 5.8, 5.5]}
+    T2: {kind: cubic, a: [0.21, 5.6, 8.0, -8.0]}   # not in the model space: tests the quadratic on rates only
+  injection: "nuisances drawn N(0,1) through the same g_ki, stat noise from the quoted errors, extra uncorrelated scatter 1.5% LUNA, 5% Schmid, 10% Bailey, 15% Turkat (model-scaled)"
+  seeds: [11, 12, 13, 14, 15, 16, 17, 18]
+  realisations_per_seed: 100
+  quantities: [S0, rate T9 0.05, 0.1, 0.2, 0.5]
+  pass: "T1: |mean pull| < 0.2 and 0.85 < std < 1.15 for every quantity; T2 (rates only): |mean pull| < 0.3 and 0.8 < std < 1.2"
+
+variants:   # informational only, never the product
+  W1_no_p2p: "no point-to-point excess terms"
+  W2_p2p_dynamic: "s_k m_i term varies with the parameters inside each fit (the other reading of c0015's rule)"
