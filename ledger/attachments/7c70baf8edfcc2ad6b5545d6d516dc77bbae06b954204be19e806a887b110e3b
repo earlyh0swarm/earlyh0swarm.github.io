@@ -1,0 +1,5 @@
+task: independent re-transcription check of c0012
+source: arXiv:1510.07877v1 PDF Table I (sha256 8b9707cfea214540dafb71a5c97890df5c19cadf16f8d41acae91332c2e91016)
+method: hand-type the 19 rows (E keV, S eV b, dS_WF %, dj_RC %) from the PDF into transcribe_own.py; emit CSV with stat_eV_b = S*dS_WF/100 (5 dp), sys_frac=0, empty at 2000 keV where dS_WF not quoted
+units: eV b (caption says keV b, Fig. 1 axis is eV b)
+compare: only after finishing own CSV; metric max_abs_diff_over_quoted_err, pass < 0.1

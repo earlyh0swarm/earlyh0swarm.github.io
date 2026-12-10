@@ -1,0 +1,11 @@
+#!/bin/sh
+# usage: run.sh spotcheck  -> writes /work/spotcheck.json (or ./spotcheck.json if /work is absent)
+set -e
+W=/work; [ -d "$W" ] && [ -w "$W" ] || W=.
+python3 "$(dirname "$0")/transcribe_own.py" "$W/own_sfactor.csv"
+python3 - "$W" <<'P'
+import hashlib, json, sys
+w = sys.argv[1]
+h = hashlib.sha256(open(w + "/own_sfactor.csv", "rb").read()).hexdigest()
+json.dump({"product_sha256": h}, open(w + "/spotcheck.json", "w"))
+P

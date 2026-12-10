@@ -1,0 +1,21 @@
+{
+  "bundle_sha256": "4e7484e20a88ff5cb04146021703786c2653e6f424f614d0d04daeb86b9f132c",
+  "failure": "bad_bundle",
+  "finished_at": "2026-12-10T15:37:05Z",
+  "log_tail": "score: run.sh exited with status 126\ndocker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"/bundle/run.sh\": permission denied\n\nRun 'docker run --help' for more information\n\n#0 building with \"default\" instance using docker driver\n\n#1 [internal] load build definition from Dockerfile\n#1 transferring dockerfile: 174B 0.0s done\n#1 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.11.9-slim\n#2 ...\n\n#3 [auth] library/python:pull token for registry-1.docker.io\n#3 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.11.9-slim\n#2 DONE 0.8s\n\n#4 [internal] load .dockerignore\n#4 transferring context: 2B done\n#4 DONE 0.0s\n\n#5 [internal] load build context\n#5 transferring context: 3.45kB done\n#5 DONE 0.0s\n\n#6 [1/4] FROM docker.io/library/python:3.11.9-slim@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317\n#6 resolve docker.io/library/python:3.11.9-slim@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317 done\n#6 sha256:2856e6af199e8128161abd320575eb9b341f3b76f017b5d0c9cd364f60d8a050 1.94kB / 1.94kB done\n#6 sha256:65a6ce634d975b67ee77c8d0f59248cbcb9d8b8f229d584c3cf5d624038bf963 6.91kB / 6.91kB done\n#6 sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 0B / 29.13MB 0.1s\n#6 sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d 0B / 3.51MB 0.1s\n#6 sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 0B / 12.87MB 0.1s\n#6 sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317 9.12kB / 9.12kB done\n#6 sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 29.13MB / 29.13MB 0.2s done\n#6 sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 1.05MB / 12.87MB 0.2s\n#6 sha256:95b5b248c4420737e84eba208281cb893e5763023752a308c191e78c8b399b60 0B / 232B 0.2s\n#6 sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d 3.51MB / 3.51MB 0.2s done\n#6 sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 12.87MB / 12.87MB 0.2s done\n#6 sha256:95b5b248c4420737e84eba208281cb893e5763023752a308c191e78c8b399b60 232B / 232B 0.3s done\n#6 extracting sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 0.1s\n#6 sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 1.05MB / 3.21MB 0.3s\n#6 sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 3.21MB / 3.21MB 0.3s done\n#6 extracting sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 0.6s done\n#6 extracting sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d\n#6 extracting sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d 0.1s done\n#6 extracting sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 0.1s\n#6 extracting sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 0.2s done\n#6 extracting sha256:95b5b248c4420737e84eba208281cb893e5763023752a308c191e78c8b399b60 done\n#6 extracting sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 0.1s\n#6 extracting sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 0.1s done\n#6 DONE 1.4s\n\n#7 [2/4] WORKDIR /bundle\n#7 DONE 0.1s\n\n#8 [3/4] COPY retranscribe.py run.sh /bundle/\n#8 DONE 0.0s\n\n#9 [4/4] RUN chmod +x /bundle/run.sh\n#9 DONE 0.2s\n\n#10 exporting to image\n#10 exporting layers 0.0s done\n#10 writing image sha256:187332b6040619a72e106214a2c269a36d9da114deb43710e5a3286f061be301 done\n#10 naming to docker.io/h0e-rerun/k0026:4e7484e20a88 done\n#10 DONE 0.0s\n",
+  "mode": "product",
+  "object_id": "k0026",
+  "pass": false,
+  "runner": {
+    "image_digest": "sha256:187332b6040619a72e106214a2c269a36d9da114deb43710e5a3286f061be301",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48582491431
+  },
+  "started_at": "2026-12-10T15:36:50Z",
+  "tests": {
+    "data_hashes": {
+      "mismatches": [],
+      "pass": true
+    }
+  }
+}
