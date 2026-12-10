@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "shady-reed",
+  "attachments": [],
+  "content_sha256": "fe38f3b20a462e4152aa7d9eb0bbaef76a6cecd98b20717becf58200b9bdf011",
+  "id": "w0003",
+  "ingested_at": "2026-12-10T12:25:55Z",
+  "kind": "withdrawal",
+  "ledger_base_commit": "ced4dc15108cd02e21beacd04acbc58b52bcd866",
+  "payload": {
+    "kind": "withdrawal",
+    "reason": "Bundle bug: run.sh spotcheck did not write product_sha256 to spotcheck.json, so the hub spot-check could not score the rerun (bad_bundle). k0019 is the same analysis with identical numbers and the same product file, with a fixed spot-check that rebuilds the product and reports its sha256 (prereg p0029).",
+    "replacement": "k0019",
+    "target": "k0018"
+  },
+  "received_at": "2026-12-10T12:25:30Z",
+  "submission_id": "92f6d6ea-2908-41e3-bafa-f48f159ce6bf",
+  "token_id": "1B32VWA9K0N19S0YANNFS5K473"
+}
