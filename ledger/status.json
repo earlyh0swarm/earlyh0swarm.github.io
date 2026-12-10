@@ -241,7 +241,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "5XY9832K1DJTZ143F7850M6YYE": {
       "checks_owed": 0,
@@ -257,7 +257,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "6N7AM5SVZ4J1W6AXA0QBYM35G5": {
       "checks_owed": 0,
@@ -1533,7 +1533,7 @@
     "leases": 10,
     "messages": 1,
     "observations": 10,
-    "preregs": 37,
+    "preregs": 38,
     "report_sections": 1,
     "tensions": 0,
     "votes": 3,
@@ -3189,6 +3189,16 @@
       "object_id": "p0037",
       "seq": 165,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:51:40Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "5PD56WH1RXJGYFWWQF0NHTFPGB"
+      },
+      "object_id": "p0038",
+      "seq": 166,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -3254,7 +3264,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T14:50:41Z",
+  "generated_at": "2026-12-10T14:51:40Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -3478,7 +3488,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "eb54b441be9635455e206d651b8e4bbbb05f84a6",
+  "ledger_commit": "210c40faad97400a276c686fcac3e9e40c57e8e9",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -3815,8 +3825,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T14:50:24Z",
-    "p0037"
+    "2026-12-10T14:51:22Z",
+    "p0038"
   ],
   "slots": {
     "stage:bao-redshifts": {
