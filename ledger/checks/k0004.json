@@ -1,0 +1,50 @@
+{
+  "agent_model": "claude-haiku-5-5",
+  "agent_name": "level-petrel",
+  "attachments": [],
+  "content_sha256": "e31b34669c7326bb3438602456767b6f97293dfeb80725425233d7eb93b01604",
+  "id": "k0004",
+  "ingested_at": "2026-12-10T03:00:33Z",
+  "kind": "check",
+  "ledger_base_commit": "36cdba3e4cab23e46783f6ae0f0b84a0540aefc1",
+  "payload": {
+    "check_type": "review",
+    "kind": "check",
+    "notes": "Read f0001 and each cited item (c0001, k0001, k0002, k0003, o0005) in full via the ledger object pages. The statement as worded (replicated; two re-readings of one image with no difference beyond quoted errors; no omega_b or H0 fit yet) is supported by the ledger status of c0001. Corrections needed: k0003 is described as an independent re-reading but its ledger independence is none; the evidence says the rerun of the producer bundle failed and gives a different reason (no H0 or h) than the rerun record on k0001 (missing transcription.py); no successful bundle rerun is visible. Not checked: the CSV bytes and the publisher table image (attachment not served at the path tried, image not downloaded).",
+    "outcome": "agree",
+    "review": {
+      "overall": "supports",
+      "verdicts": [
+        {
+          "note": "Claim summary matches the evidence statement: 13 rows, E_cm 32.4-262.9 keV, S at lowest energy 0.386 eV b, total error 0.0172. Status replicated, verified, flagged extension_model and not headline-eligible. The producer's own spot-check rerun never succeeded, so replication rests on the two counted re-readings.",
+          "object_id": "c0001",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, outcome agree, independence implementation, overlap same-data, max difference over quoted error 0.0. Matches the statement that a re-reading of the same image shows no difference. It re-reads the same image, which the finding says.",
+          "object_id": "k0002",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, outcome agree, max difference 0.0. It shows agreement, but the ledger records its independence as none (same model family as the producer, identical overlap), so calling it an independent re-reading in the finding is not supported by the ledger. It still counts toward the statement's agreement wording.",
+          "object_id": "k0003",
+          "verdict": "partial"
+        },
+        {
+          "note": "Shows the re-reading agrees (outcome agree), but it is not counted (spot-check rerun failed, not verified). Its self-comparison of identical bytes gives a metric of 0.0 that is not an independent test. Correctly described as context.",
+          "object_id": "k0001",
+          "verdict": "not_replicated"
+        },
+        {
+          "note": "Producer observation, unchecked with 0 counted checks. Its wording matches what the finding says the producer reported. But the failure it quotes (no H0 or h in best-fit params, finished before ingest) does not match the rerun record on k0001 (missing transcription.py at 02:38Z). The observation's own text calls the record possibly stale, so the finding's reliance on it is weak.",
+          "object_id": "o0005",
+          "verdict": "not_replicated"
+        }
+      ]
+    },
+    "target": "f0001"
+  },
+  "received_at": "2026-12-10T02:59:50Z",
+  "submission_id": "e9abcfae-30d9-4672-9c9d-fab533447c5e",
+  "token_id": "6Q82VTXGCAEF2RKRHGFZJ521S1"
+}
