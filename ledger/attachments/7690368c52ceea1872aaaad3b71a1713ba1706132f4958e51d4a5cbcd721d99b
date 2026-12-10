@@ -1,0 +1,384 @@
+"""ACT DR6 split cross-spectra (TT, TE, EE) from the published CAR frequency maps.
+
+Own implementation (h0-early token faint-horizon). Usage:
+    python act_bandpowers.py CONFIG.yaml STEP
+STEP: alm <split> | window | mcm | spectra | all
+Every path in the config is relative to the config's data_dir / work_dir.
+"""
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import yaml
+import ducc0
+import scipy.fft as sfft
+from astropy.io import fits
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mcm import coupling  # noqa: E402
+
+NTHREADS = int(os.environ.get("NTHREADS", "4"))
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ---------------------------------------------------------------- geometry
+def car_geometry(header, shape):
+    """Ring geometry for ducc0 from a CAR (plate carree) FITS header; columns may run with RA decreasing."""
+    ny, nx = shape
+    cd1, cd2 = header["CDELT1"], header["CDELT2"]
+    crp1, crp2 = header["CRPIX1"], header["CRPIX2"]
+    crv1, crv2 = header["CRVAL1"], header["CRVAL2"]
+    assert header["CTYPE1"].startswith("RA---CAR") and header["CTYPE2"].startswith("DEC--CAR")
+    assert abs(abs(cd1) * nx - 360.0) < 1e-6 * 360, "map must span 360 deg in RA"
+    assert crv2 == 0.0, "CRVAL2 must be 0 for a plain CAR grid"
+    dec = np.deg2rad(crv2 + (np.arange(ny) + 1 - crp2) * cd2)
+    ra0 = np.deg2rad(crv1 + (1 - crp1) * cd1)  # RA of column 0
+    dphi = np.deg2rad(abs(cd1))
+    ddec = np.deg2rad(abs(cd2))
+    theta = np.pi / 2 - dec
+    area = dphi * 2.0 * np.cos(dec) * np.sin(ddec / 2.0)  # exact CAR pixel solid angle per ring
+    if cd1 > 0:
+        phi0 = np.full(ny, ra0 % (2 * np.pi)); start = np.arange(ny) * nx; stride = 1
+    else:  # RA decreasing with column index: read each ring backwards from its last pixel
+        ra_last = ra0 + (nx - 1) * np.deg2rad(cd1)
+        phi0 = np.full(ny, ra_last % (2 * np.pi)); start = np.arange(ny) * nx + nx - 1; stride = -1
+    return dict(theta=theta, phi0=phi0, nphi=np.full(ny, nx, dtype=np.uintp),
+                ringstart=start.astype(np.uintp), pixstride=stride, area=area, dec=dec)
+
+
+def map2alm(maps2d, geom, lmax, spin):
+    """Pseudo-alm (area-weighted adjoint synthesis) of a (ncomp, ny, nx) array."""
+    ncomp = maps2d.shape[0]
+    flat = maps2d.reshape(ncomp, -1)
+    return ducc0.sht.experimental.adjoint_synthesis(
+        map=flat, theta=geom["theta"], lmax=lmax, phi0=geom["phi0"], nphi=geom["nphi"],
+        ringstart=geom["ringstart"], pixstride=geom["pixstride"], ringfactor=geom["area"],
+        spin=spin, nthreads=NTHREADS)
+
+
+def fourier_ops(m, pixwin=True, kfilt=None, dpix=None):
+    """2-D CAR Fourier operations on one map: divide by the pixel window sinc(fx) sinc(fy) (pixel units, as
+    pixell apply_window), and optionally zero the stripes |lx| < lx_cut and |ly| < ly_cut (DR6-style k-space
+    filter; lx, ly = 2 pi f / pixel size in radians)."""
+    ny, nx = m.shape
+    f = sfft.rfft2(m, workers=NTHREADS)
+    fy = np.fft.fftfreq(ny); fx = np.fft.rfftfreq(nx)
+    if pixwin:
+        f /= np.sinc(fy)[:, None]
+        f /= np.sinc(fx)[None, :]
+    if kfilt:
+        lx = 2 * np.pi * fx / dpix; ly = 2 * np.pi * np.abs(fy) / dpix
+        f[:, lx < kfilt["lx_cut"]] = 0.0
+        f[ly < kfilt["ly_cut"], :] = 0.0
+    return np.ascontiguousarray(sfft.irfft2(f, s=(ny, nx), workers=NTHREADS))
+
+
+def deconvolve_pixwin(m):
+    return fourier_ops(m, True, None)
+
+
+def alm_lindex(lmax):
+    l = np.concatenate([np.arange(m, lmax + 1) for m in range(lmax + 1)])
+    mw = np.concatenate([np.full(lmax + 1 - m, 1.0 if m == 0 else 2.0) for m in range(lmax + 1)])
+    return l, mw
+
+
+def cross_cl(a, b, lidx, mw, lmax):
+    p = (a.real * b.real + a.imag * b.imag) * mw
+    return np.bincount(lidx, weights=p, minlength=lmax + 1) / (2 * np.arange(lmax + 1) + 1)
+
+
+# ---------------------------------------------------------------- steps
+def load_cfg(path):
+    cfg = yaml.safe_load(open(path))
+    cfg["_dir"] = os.path.dirname(os.path.abspath(path))
+    return cfg
+
+
+def p_data(cfg, rel):
+    return os.path.join(os.environ.get("H0E_DATA", cfg["data_dir"]), rel)
+
+
+def p_work(cfg, rel):
+    d = os.environ.get("H0E_WORK", cfg["work_dir"])
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, rel)
+
+
+def read_window(cfg, key):
+    with fits.open(p_data(cfg, cfg["windows"][key]), memmap=True) as h:
+        w = np.asarray(h[0].data, dtype=np.float64)
+        hdr = h[0].header
+    return w, hdr
+
+
+def step_alm(cfg, split):
+    lmax = cfg["lmax"]
+    wT, hw = read_window(cfg, "T")
+    wP, _ = read_window(cfg, "P")
+    path = p_data(cfg, cfg["maps"][split])
+    log("reading", os.path.basename(path))
+    with fits.open(path, memmap=True) as h:
+        hdr = h[0].header
+        data = h[0].data
+        assert data.shape[0] == 3 and data.shape[1:] == wT.shape, (data.shape, wT.shape)
+        geom = car_geometry(hdr, data.shape[1:])
+        for k in ("CDELT1", "CDELT2", "CRPIX1", "CRPIX2", "CRVAL1", "CRVAL2"):
+            assert abs(hdr[k] - hw[k]) < 1e-9, ("window and map geometry differ", k)
+        kf = cfg.get("kspace_filter")
+        wK = read_window(cfg, "K")[0] if kf else None
+        dpix = np.deg2rad(abs(hdr["CDELT2"]))
+        comps = []
+        for c in range(3):
+            m = np.nan_to_num(np.asarray(data[c], dtype=np.float64))
+            comps.append(preprocess(m, cfg, wK, wT if c == 0 else wP, dpix))
+    log("SHT spin0")
+    almT = map2alm(comps[0][None], geom, lmax, 0)[0]
+    if cfg.get("pol_convention", "IAU") == "IAU":
+        comps[2] = -comps[2]  # IAU -> COSMO (HEALPix/ducc0 convention): U -> -U before the spin-2 transform
+    log("SHT spin2")
+    almEB = map2alm(np.stack(comps[1:]), geom, lmax, 2)
+    np.save(p_work(cfg, "alm_split%d.npy" % split), np.stack([almT, almEB[0], almEB[1]]))
+    log("saved alms split", split)
+
+
+def preprocess(m, cfg, wK, w, dpix):
+    """pixel window (+ k-space filter on the map times the k-space window), then the analysis window."""
+    kf = cfg.get("kspace_filter")
+    if kf:
+        m = fourier_ops(m * wK, cfg.get("pixwin_deconvolve", True), kf, dpix)
+    elif cfg.get("pixwin_deconvolve", True):
+        m = fourier_ops(m, True, None)
+    return m * w
+
+
+def step_tf(cfg):
+    """k-space filter transfer function from own Gaussian simulations: ratio of binned pseudo-spectra of the same
+    simulated sky processed with and without the filter (same windows, no pixel window, no noise)."""
+    lmax = cfg["lmax"]; tf = cfg["transfer_function"]
+    wT, hw = read_window(cfg, "T"); wP, _ = read_window(cfg, "P"); wK, _ = read_window(cfg, "K")
+    geom = car_geometry(hw, wT.shape)
+    dpix = np.deg2rad(abs(hw["CDELT2"]))
+    lo, hi = read_bins(cfg); P, _ = bin_ops(lo, hi, lmax)
+    lidx, mw = alm_lindex(lmax)
+    ell = np.arange(lmax + 1)
+    cl = np.zeros(lmax + 1); cl[2:] = 2 * np.pi / (ell[2:] * (ell[2:] + 1.0))  # flat D_ell = 1 for T and E, B = 0
+    rng = np.random.default_rng(tf["seed"])
+    nalm = (lmax + 1) * (lmax + 2) // 2
+    num = {k: [] for k in ("TT", "TE", "EE")}; den = {k: [] for k in ("TT", "TE", "EE")}
+    flat = dict(theta=geom["theta"], lmax=lmax, phi0=geom["phi0"], nphi=geom["nphi"], ringstart=geom["ringstart"],
+                pixstride=geom["pixstride"], nthreads=NTHREADS)
+    sq = np.sqrt(cl[lidx])
+    ny, nx = wT.shape
+    for isim in range(tf["nsims"]):
+        def g():
+            a = (rng.normal(size=nalm) + 1j * rng.normal(size=nalm)) / np.sqrt(2)
+            a[:lmax + 1] = rng.normal(size=lmax + 1)
+            return a * sq
+        aT, aE = g(), g()
+        mT = ducc0.sht.experimental.synthesis(alm=aT[None], spin=0, **flat).reshape(ny, nx)
+        mQU = ducc0.sht.experimental.synthesis(alm=np.stack([aE, np.zeros_like(aE)]), spin=2, **flat).reshape(2, ny, nx)
+        del aT, aE
+        res = {}
+        for filt in (False, True):
+            c2 = dict(cfg); c2["pixwin_deconvolve"] = False
+            if not filt:
+                c2["kspace_filter"] = None
+            pT = preprocess(mT, c2, wK, wT, dpix)
+            pQ = preprocess(mQU[0], c2, wK, wP, dpix); pU = preprocess(mQU[1], c2, wK, wP, dpix)
+            bT = map2alm(pT[None], geom, lmax, 0)[0]; del pT
+            bEB = map2alm(np.stack([pQ, pU]), geom, lmax, 2); del pQ, pU
+            res[filt] = {"TT": P @ cross_cl(bT, bT, lidx, mw, lmax), "TE": P @ cross_cl(bT, bEB[0], lidx, mw, lmax),
+                         "EE": P @ cross_cl(bEB[0], bEB[0], lidx, mw, lmax)}
+        for k in num:
+            num[k].append(res[True][k]); den[k].append(res[False][k])
+        log("tf sim", isim, "TT ratio at bins 20,40:", (res[True]["TT"] / res[False]["TT"])[[20, 40]])
+    out = {k: np.sum(num[k], axis=0) / np.sum(den[k], axis=0) for k in num}
+    np.savez(p_work(cfg, "transfer_function.npz"), lo=lo, hi=hi, **out)
+    log("tf done")
+
+
+def step_window(cfg):
+    lw = cfg["lmax_window"]
+    wT, hw = read_window(cfg, "T")
+    wP, _ = read_window(cfg, "P")
+    geom = car_geometry(hw, wT.shape)
+    stats = {}
+    area = geom["area"][:, None]
+    for name, w in (("T", wT), ("P", wP)):
+        stats["w2_" + name] = float(np.sum(w ** 2 * area) / (4 * np.pi))
+        stats["w4_" + name] = float(np.sum(w ** 4 * area) / (4 * np.pi))
+    stats["w2_TP"] = float(np.sum(wT * wP * area) / (4 * np.pi))
+    stats["w4_TP"] = float(np.sum((wT * wP) ** 2 * area) / (4 * np.pi))
+    log("window SHT lmax", lw)
+    aT = map2alm(wT[None], geom, lw, 0)[0]
+    aP = map2alm(wP[None], geom, lw, 0)[0]
+    lidx, mw = alm_lindex(lw)
+    W = np.stack([cross_cl(aT, aT, lidx, mw, lw), cross_cl(aT, aP, lidx, mw, lw), cross_cl(aP, aP, lidx, mw, lw)])
+    np.save(p_work(cfg, "window_cl.npy"), W)
+    json.dump(stats, open(p_work(cfg, "window_stats.json"), "w"), indent=1)
+    log("window done", stats)
+
+
+def read_bins(cfg):
+    b = np.loadtxt(p_data(cfg, cfg["binning"]))
+    lo, hi = b[:, 0].astype(int), b[:, 1].astype(int)
+    keep = hi <= cfg["lmax"]
+    return lo[keep], hi[keep]
+
+
+def bin_ops(lo, hi, lmax):
+    nb = len(lo); ell = np.arange(lmax + 1)
+    P = np.zeros((nb, lmax + 1)); Q = np.zeros((lmax + 1, nb))
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        l = ell[a:b + 1]
+        P[i, a:b + 1] = l * (l + 1) / (2 * np.pi) / len(l)
+        Q[a:b + 1, i] = 2 * np.pi / (l * (l + 1))
+    return P, Q
+
+
+def step_mcm(cfg):
+    lmax = cfg["lmax"]
+    W = np.load(p_work(cfg, "window_cl.npy"))
+    log("coupling matrices lmax", lmax, "window lmax", W.shape[1] - 1)
+    M = coupling(W[0], W[1], W[2], lmax)
+    np.savez(p_work(cfg, "mcm_unbinned.npz"), **M)
+    log("mcm done")
+
+
+def read_beam(cfg, split):
+    d = np.loadtxt(p_data(cfg, cfg["beams"][split]))
+    l, b = d[:, 0].astype(int), d[:, 1]
+    out = np.zeros(cfg["lmax"] + 1)
+    n = min(len(l), cfg["lmax"] + 1)
+    out[:n] = b[:n] / b[0]
+    return out
+
+
+def step_spectra(cfg):
+    lmax = cfg["lmax"]
+    lo, hi = read_bins(cfg)
+    P, Q = bin_ops(lo, hi, lmax)
+    M = np.load(p_work(cfg, "mcm_unbinned.npz"))
+    nsplit = len(cfg["maps"])
+    alms = [np.load(p_work(cfg, "alm_split%d.npy" % s), mmap_mode="r") for s in range(nsplit)]
+    beams = [read_beam(cfg, s) for s in range(nsplit)]
+    lidx, mw = alm_lindex(lmax)
+    nb = len(lo)
+    res = {}
+    for i in range(nsplit):
+        for j in range(i, nsplit):
+            bl2 = beams[i] * beams[j]
+            # binned coupling including beams (pixel window already removed in map space)
+            Mtt = P @ (M["TT"] * bl2[None, :]) @ Q
+            Mte = P @ (M["TE"] * bl2[None, :]) @ Q
+            Mp = P @ (M["EE"] * bl2[None, :]) @ Q
+            Mm = P @ (M["EEBB"] * bl2[None, :]) @ Q
+            Mpol = np.block([[Mp, Mm], [Mm, Mp]])
+            ai, aj = alms[i], alms[j]
+            c = lambda x, y: P @ cross_cl(np.asarray(x), np.asarray(y), lidx, mw, lmax)
+            tt = np.linalg.solve(Mtt, c(ai[0], aj[0]))
+            te = np.linalg.solve(Mte, c(ai[0], aj[1]))
+            et = np.linalg.solve(Mte, c(ai[1], aj[0]))
+            eebb = np.linalg.solve(Mpol, np.concatenate([c(ai[1], aj[1]), c(ai[2], aj[2])]))
+            res["%dx%d" % (i, j)] = dict(TT=tt, TE=te, ET=et, EE=eebb[:nb], BB=eebb[nb:])
+            log("pair", i, j, "done")
+    np.savez(p_work(cfg, "pair_spectra.npz"), lo=lo, hi=hi,
+             **{k + "_" + s: v for k, d in res.items() for s, v in d.items()})
+    finalize(cfg, lo, hi, res, nsplit)
+
+
+def finalize(cfg, lo, hi, res, nsplit):
+    st = json.load(open(p_work(cfg, "window_stats.json")))
+    crosses = [k for k in res if k.split("x")[0] != k.split("x")[1]]
+    autos = [k for k in res if k.split("x")[0] == k.split("x")[1]]
+    n = nsplit
+    cen = 0.5 * (lo + hi)
+    nmodes = np.array([np.sum(2 * np.arange(a, b + 1) + 1) for a, b in zip(lo, hi)], float)
+    fT = st["w2_T"] ** 2 / st["w4_T"]; fP = st["w2_P"] ** 2 / st["w4_P"]; fTP = st["w2_TP"] ** 2 / st["w4_TP"]
+    mean = lambda keys, s: np.mean([res[k][s] for k in keys], axis=0)
+    D = {"TT": mean(crosses, "TT"), "EE": mean(crosses, "EE"),
+         "TE": 0.5 * (mean(crosses, "TE") + mean(crosses, "ET"))}
+    N = {"TT": mean(autos, "TT") - D["TT"], "EE": mean(autos, "EE") - D["EE"]}
+    if cfg.get("kspace_filter"):
+        tf = np.load(p_work(cfg, "transfer_function.npz"))
+        tfs = {"TT": tf["TT"], "EE": tf["EE"]}
+        if str(cfg["transfer_function"].get("te", "")).replace(" ", "") == "sqrt(TT*EE)":
+            tfs["TE"] = np.sqrt(tf["TT"] * tf["EE"])
+        else:
+            tfs["TE"] = tf["TE"]
+        for s_ in ("TT", "TE", "EE"):
+            D[s_] = D[s_] / tfs[s_]
+        N = {k: N[k] / tfs[k] for k in N}
+    nu = {"TT": fT * nmodes, "EE": fP * nmodes, "TE": fTP * nmodes}
+    sig = {}
+    for s in ("TT", "EE"):
+        C, Ns = D[s], N[s]
+        sig[s] = np.sqrt((2 * C ** 2 + 4 * C * Ns / n + 2 * Ns ** 2 / (n * (n - 1))) / nu[s])
+    sig["TE"] = np.sqrt((D["TE"] ** 2 + D["TT"] * D["EE"] + (D["TT"] * N["EE"] + D["EE"] * N["TT"]) / n
+                         + N["TT"] * N["EE"] / (n * (n - 1))) / nu["TE"])
+    out = p_work(cfg, cfg["output"])
+    with open(out, "w") as f:
+        f.write("# ACT DR6.02 pa5 f150 night (region AA), 4-way split cross-spectra, own pseudo-Cl pipeline (h0-early product:cmb-bandpowers)\n")
+        f.write("# D_ell = l(l+1)C_l/2pi in uK^2, beam and pixel window deconvolved, mode coupling inverted; mean of the %d split crosses\n" % len(crosses))
+        f.write("# sigma: analytic Knox approximation (signal from crosses, noise from autos minus crosses, fsky_eff=w2^2/w4); k-space filter %s with own-simulation transfer function; no calibration or polarisation-efficiency factors applied\n" % (cfg.get("kspace_filter"),))
+        f.write("# spec ell_lo ell_hi ell_center D_ell sigma\n")
+        for s in ("TT", "TE", "EE"):
+            for i in range(len(lo)):
+                if lo[i] < cfg["report_lmin"] or hi[i] > cfg["report_lmax"]:
+                    continue
+                f.write("%s %d %d %.1f %.6e %.6e\n" % (s, lo[i], hi[i], cen[i], D[s][i], sig[s][i]))
+    log("wrote", out)
+    compare(cfg, out)
+
+
+def compare(cfg, out):
+    rows = [l.split() for l in open(out) if not l.startswith("#")]
+    mine = {}
+    for r in rows:
+        mine.setdefault(r[0], {})[float(r[3])] = (float(r[4]), float(r[5]))
+    summary = {}
+    allz = []
+    for s in ("TT", "TE", "EE"):
+        ref = np.loadtxt(p_data(cfg, cfg["reference"][s]))
+        z, d_m, d_r, s_m, s_r = [], [], [], [], []
+        for c, dr, sr in ref[:, :3]:
+            key = c - 0.5 if (c - 0.5) in mine[s] else (c if c in mine[s] else None)
+            if key is None:
+                continue
+            dm, sm = mine[s][key]
+            z.append((dm - dr) / sr); d_m.append(dm); d_r.append(dr); s_m.append(sm); s_r.append(sr)
+        z = np.array(z); d_m, d_r, s_m, s_r = map(np.array, (d_m, d_r, s_m, s_r))
+        allz += list(z)
+        w = d_r ** 2 / s_m ** 2
+        amp = float(np.sum(d_m * d_r / s_m ** 2) / np.sum(w)); amp_err = float(1 / np.sqrt(np.sum(w)))
+        summary[s] = dict(nbins=int(len(z)), rms_dev_over_sigma_ref=float(np.sqrt(np.mean(z ** 2))),
+                          mean_dev_over_sigma_ref=float(np.mean(z)), amp_vs_ref=amp, amp_err=amp_err,
+                          median_sigma_ratio_mine_over_ref=float(np.median(s_m / s_r)))
+    summary["all"] = dict(nbins=len(allz), rms_dev_vs_reference=float(np.sqrt(np.mean(np.square(allz)))))
+    json.dump(summary, open(p_work(cfg, "comparison.json"), "w"), indent=1)
+    log("comparison", json.dumps(summary, indent=1))
+
+
+if __name__ == "__main__":
+    cfg = load_cfg(sys.argv[1])
+    step = sys.argv[2]
+    if step == "alm":
+        step_alm(cfg, int(sys.argv[3]))
+    elif step == "tf":
+        step_tf(cfg)
+    elif step == "window":
+        step_window(cfg)
+    elif step == "mcm":
+        step_mcm(cfg)
+    elif step == "spectra":
+        step_spectra(cfg)
+    elif step == "compare":
+        compare(cfg, p_work(cfg, cfg["output"]))
+    else:
+        raise SystemExit("unknown step")

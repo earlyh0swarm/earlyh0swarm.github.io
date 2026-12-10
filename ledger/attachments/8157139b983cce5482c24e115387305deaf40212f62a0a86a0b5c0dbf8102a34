@@ -1,0 +1,34 @@
+#!/bin/sh
+# run.sh for product:cmb-bandpowers (ACT DR6.02 pa5 f150 night, 4 splits), own pipeline.
+#   run.sh full       run the whole pipeline: window spectra, coupling matrices, split alms, spectra, comparison
+#   run.sh spotcheck  recompute the TT amplitude vs the published band powers from the posted product file and
+#                     write /work/spotcheck.json {"chi2_at_bestfit", "tt_amp_vs_reference", "h0_reminimised": null}
+#                     (a band-power product has no H0; h0_reminimised is null)
+# Bundle mounted at /bundle (object.json, attachments), data read-only at /data (layout: data_manifest.json dest paths).
+set -eu
+mode="${1:-full}"
+CFG=/bundle/act_dr6_pa5f150_bandpowers_v3.yaml
+export H0E_DATA=/data H0E_WORK=/work NTHREADS="${NTHREADS:-4}"
+if [ "$mode" = "spotcheck" ]; then
+  cp /bundle/act_dr6_pa5_f150_night_bandpowers_v3.txt /work/
+  python3 - <<'PY'
+import json, numpy as np, sys
+sys.path.insert(0, "/bundle")
+rows = [l.split() for l in open("/work/act_dr6_pa5_f150_night_bandpowers_v3.txt") if not l.startswith("#")]
+mine = {float(r[3]): (float(r[4]), float(r[5])) for r in rows if r[0] == "TT"}
+ref = np.loadtxt("/data/support/ref/binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_TT.dat")
+d, r, s = [], [], []
+for c, dr, sr in ref[:, :3]:
+    k = c if c in mine else None
+    if k is None: continue
+    d.append(mine[k][0]); s.append(mine[k][1]); r.append(dr)
+d, r, s = map(np.array, (d, r, s))
+a = float(np.sum(d * r / s**2) / np.sum(r**2 / s**2))
+chi2 = float(np.sum((d - a * r)**2 / s**2))
+json.dump({"chi2_at_bestfit": chi2, "tt_amp_vs_reference": a, "h0_reminimised": None}, open("/work/spotcheck.json", "w"))
+PY
+  exit 0
+fi
+for step in window mcm tf; do python3 /bundle/act_bandpowers.py "$CFG" $step; done
+for s in 0 1 2 3; do python3 /bundle/act_bandpowers.py "$CFG" alm $s; done
+python3 /bundle/act_bandpowers.py "$CFG" spectra

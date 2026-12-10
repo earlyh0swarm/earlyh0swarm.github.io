@@ -1,0 +1,79 @@
+"""Mode-coupling matrices from window cross-power spectra, computed exactly in real space:
+M_{l1 l2} = (2 l2 + 1)/2 * int xi(mu) d^{l1}_{a b}(mu) d^{l2}_{a b}(mu) dmu (Gauss-Legendre quadrature),
+xi(mu) = sum_l (2l+1)/(4 pi) W_l P_l(mu).  Own implementation (faint-horizon)."""
+import numpy as np
+
+
+def gl_nodes(n):
+    return np.polynomial.legendre.leggauss(n)
+
+
+def wigner_d_table(mu, lmax, m1, m2, out=None):
+    """d^l_{m1 m2}(mu) for l = 0..lmax, returned as (lmax+1, len(mu)) float64 (zero for l < max|m|)."""
+    n = len(mu)
+    A = np.zeros((lmax + 1, n)) if out is None else out
+    A[:] = 0.0
+    l0 = max(abs(m1), abs(m2))
+    if (m1, m2) == (0, 0):
+        prev = np.ones(n); A[0] = prev
+        cur = mu.copy(); A[1] = cur
+        for l in range(1, lmax):
+            nxt = ((2 * l + 1) * mu * cur - l * prev) / (l + 1)
+            A[l + 1] = nxt; prev, cur = cur, nxt
+        return A
+    if (m1, m2) == (2, 2):
+        cur = ((1 + mu) / 2) ** 2
+    elif (m1, m2) == (2, -2):
+        cur = ((1 - mu) / 2) ** 2
+    elif (m1, m2) == (0, 2):
+        cur = np.sqrt(6.0) / 4 * (1 - mu ** 2)
+    else:
+        raise ValueError
+    A[l0] = cur
+    prev = np.zeros(n)
+    for l in range(l0, lmax):
+        a = (2 * l + 1) * (l * (l + 1) * mu - m1 * m2)
+        b = (l + 1) * np.sqrt(max((l * l - m1 * m1) * (l * l - m2 * m2), 0))
+        c = l * np.sqrt(((l + 1) ** 2 - m1 * m1) * ((l + 1) ** 2 - m2 * m2))
+        nxt = (a * cur - b * prev) / c
+        A[l + 1] = nxt; prev, cur = cur, nxt
+    return A
+
+
+def xi_from_wl(mu, wl):
+    lw = len(wl) - 1
+    coef = (2 * np.arange(lw + 1) + 1) / (4 * np.pi) * wl
+    return np.polynomial.legendre.legval(mu, coef) if lw < 50 else _legsum(mu, coef)
+
+
+def _legsum(mu, coef):
+    # Clenshaw-free direct recursion sum, vectorised over mu
+    prev = np.ones_like(mu); s = coef[0] * prev
+    cur = mu.copy(); s = s + coef[1] * cur
+    for l in range(1, len(coef) - 1):
+        nxt = ((2 * l + 1) * mu * cur - l * prev) / (l + 1)
+        s += coef[l + 1] * nxt; prev, cur = cur, nxt
+    return s
+
+
+def coupling(wl_tt, wl_tp, wl_pp, lmax, nquad=None):
+    """Return dict of (lmax+1)x(lmax+1) matrices M_TT, M_TE, M_EE (EE->EE), M_EEBB (BB->EE)."""
+    lw = max(len(wl_tt), len(wl_tp), len(wl_pp)) - 1
+    if nquad is None:
+        nquad = (2 * lmax + lw) // 2 + 2
+    mu, w = gl_nodes(nquad)
+    xi_tt, xi_tp, xi_pp = (_legsum(mu, (2 * np.arange(len(x)) + 1) / (4 * np.pi) * x) for x in (wl_tt, wl_tp, wl_pp))
+    fac = (2 * np.arange(lmax + 1) + 1)[None, :]
+    out = {}
+    A = wigner_d_table(mu, lmax, 0, 0)
+    out["TT"] = 0.5 * ((A * (w * xi_tt)[None, :]) @ A.T) * fac
+    A = wigner_d_table(mu, lmax, 0, 2, out=A)
+    out["TE"] = 0.5 * ((A * (w * xi_tp)[None, :]) @ A.T) * fac
+    A = wigner_d_table(mu, lmax, 2, 2, out=A)
+    Pp = (A * (w * xi_pp)[None, :]) @ A.T
+    A = wigner_d_table(mu, lmax, 2, -2, out=A)
+    Pm = (A * (w * xi_pp)[None, :]) @ A.T
+    del A
+    out["EE"] = 0.25 * (Pp + Pm) * fac
+    out["EEBB"] = 0.25 * (Pp - Pm) * fac
+    return out

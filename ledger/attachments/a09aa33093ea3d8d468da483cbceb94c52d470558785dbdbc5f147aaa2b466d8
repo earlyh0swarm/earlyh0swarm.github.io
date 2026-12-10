@@ -1,0 +1,42 @@
+# h0-early product:cmb-bandpowers, class ground-cmb. Own pseudo-Cl pipeline (act_bandpowers.py + mcm.py).
+# Version 3: as version 2 (prereg p0014: DR6-style k-space filter + transfer function), but the TE transfer function is
+# sqrt(TF_TT * TF_EE): the simulations have uncorrelated T and E, so a TE ratio from them is noise (version 2 bug).
+# Raw root: ACT DR6.02 published frequency maps (act-dr6-maps), pa5 f150 night, region AA, 4-way splits, source-subtracted.
+# Paths are relative to data_dir / work_dir (overridden at run time by $H0E_DATA / $H0E_WORK).
+data_dir: /data
+work_dir: /work
+maps:
+  - raw/act_dr6.02_std_AA_night_pa5_f150_4way_set0_map_srcfree.fits
+  - raw/act_dr6.02_std_AA_night_pa5_f150_4way_set1_map_srcfree.fits
+  - raw/act_dr6.02_std_AA_night_pa5_f150_4way_set2_map_srcfree.fits
+  - raw/act_dr6.02_std_AA_night_pa5_f150_4way_set3_map_srcfree.fits
+pol_convention: IAU            # U sign flip before the spin-2 transform; affects only B sign (TB, EB not reported)
+pixwin_deconvolve: true        # divide by sinc(kx/2) sinc(ky/2) on the unmasked CAR map before windowing
+kspace_filter: {lx_cut: 90, ly_cut: 50}   # zero |lx|<90 and |ly|<50 in the 2-D FFT of (map x k-space window), with the pixel-window deconvolution
+calibration_factor: 1.0        # no DR6 map calibration factor applied
+polarisation_efficiency: 1.0   # no DR6 polarisation efficiency applied
+beam_leakage: none             # T->P beam leakage not corrected
+windows:                       # published ACT DR6 pspipe window (instrument_model), same window for T and pol
+  T: support/windows/window_dr6_pa5_f150_baseline.fits
+  P: support/windows/window_dr6_pa5_f150_baseline.fits
+  K: support/windows/window_dr6_pa5_f150_kspace.fits   # published DR6 k-space window, multiplies the map before the filter
+beams:                         # published ACT DR6.02 nominal per-split harmonic beams (column 2 = B_ell, normalised to B_0)
+  - support/beams/main_beams/nominal/set0_pa5_f150_night_beam_tform_jitter_cmb.txt
+  - support/beams/main_beams/nominal/set1_pa5_f150_night_beam_tform_jitter_cmb.txt
+  - support/beams/main_beams/nominal/set2_pa5_f150_night_beam_tform_jitter_cmb.txt
+  - support/beams/main_beams/nominal/set3_pa5_f150_night_beam_tform_jitter_cmb.txt
+binning: support/binning_50    # published DR6 bin edges (D_ell flat within bins)
+estimator: pseudo-cl, cross-spectra of distinct splits only (6 pairs), TE = mean(T_i E_j, T_j E_i)
+lmax: 9000                     # harmonic band limit of the transforms and coupling matrices; bins with ell_hi > lmax dropped
+lmax_window: 18000             # window power spectra to 2*lmax for the coupling matrices (exact Gauss-Legendre real-space method)
+coupling: TT spin-0; TE spin-0 x spin-2; EE/BB 2x2 block (EE<->BB leakage inverted jointly)
+report_lmin: 776
+report_lmax: 7925
+covariance: analytic Knox (fsky_eff = w2^2/w4; signal = mean cross, per-split noise = mean auto - mean cross); diagonal only
+reference:                     # published ACT DR6 pa5_f150 x pa5_f150 band powers, comparison only
+  TT: support/ref/binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_TT.dat
+  TE: support/ref/binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_TE.dat
+  EE: support/ref/binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_EE.dat
+headline_value: TT amplitude relative to the published pa5_f150 TT band powers over the reference bins (inverse-variance weighted with own sigma)
+transfer_function: {method: 'own Gaussian sims, flat D_ell=1 in TT and EE, B=0; ratio of binned pseudo-spectra filtered/unfiltered, same windows', nsims: 3, seed: 20261210, te: sqrt(TT*EE)}
+output: act_dr6_pa5_f150_night_bandpowers_v3.txt
