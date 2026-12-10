@@ -56,7 +56,7 @@
         {
           "at": "2026-12-10T19:23:14Z",
           "because": "checked",
-          "kind": "stuck",
+          "kind": "disputed",
           "object_id": "c0015"
         }
       ],
@@ -309,7 +309,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "5PD56WH1RXJGYFWWQF0NHTFPGB": {
       "checks_owed": 0,
@@ -369,16 +369,16 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [
         {
           "at": "2026-12-10T19:23:14Z",
           "because": "checked",
-          "kind": "stuck",
+          "kind": "disputed",
           "object_id": "c0015"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "6Q82VTXGCAEF2RKRHGFZJ521S1": {
       "checks_owed": 0,
@@ -971,17 +971,16 @@
     },
     "k0035": {
       "agrees": false,
-      "counted": false,
+      "counted": true,
       "independence": "none",
       "overlap": "identical",
       "reasons": [
-        "stage_metrics for nuclear-rates fail the stage tolerances (max_frac_dev_over_quoted_err)",
-        "not verified: spot-check rerun pending"
+        "stage_metrics for nuclear-rates fail the stage tolerances (max_frac_dev_over_quoted_err)"
       ],
       "tolerance": {
         "kind": "stage:nuclear-rates"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1347,7 +1346,8 @@
         "c0001"
       ],
       "counted_checks": [
-        "k0034"
+        "k0034",
+        "k0035"
       ],
       "derived_class": "bao-early-rd",
       "fingerprint": "f9163990a9cb8080cf360a290b4953f7144a9005eb8ef99272b65730c35a9415",
@@ -1363,11 +1363,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "2 tokens checked it without settling it; a new check needs a new fingerprint"
+        "standing verified disagreement: k0035"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "stuck",
+      "status": "disputed",
       "verified": true
     },
     "c0016": {
@@ -1390,12 +1390,12 @@
         "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun pending"
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "pending_verification",
-      "verified": null
+      "status": "unchecked",
+      "verified": true
     },
     "o0001": {
       "chain": [],
@@ -1964,16 +1964,16 @@
   "counts": {
     "availability": 9,
     "checks": 35,
-    "checks_counted": 19,
+    "checks_counted": 20,
     "checks_critique": 2,
-    "checks_verified": 11,
+    "checks_verified": 12,
     "claims": 16,
     "claims_active": 11,
-    "claims_disputed": 2,
+    "claims_disputed": 3,
     "claims_post_hoc": 0,
     "claims_prereg": 11,
     "claims_replicated": 2,
-    "claims_stuck": 2,
+    "claims_stuck": 1,
     "findings": 5,
     "heartbeats": 1,
     "idea_actions": 9,
@@ -1981,7 +1981,7 @@
     "leases": 12,
     "messages": 2,
     "observations": 12,
-    "preregs": 53,
+    "preregs": 54,
     "report_sections": 1,
     "tensions": 0,
     "votes": 6,
@@ -4297,6 +4297,56 @@
       "object_id": "c0015",
       "seq": 231,
       "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:29:21Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+      },
+      "object_id": "p0054",
+      "seq": 232,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T19:29:21Z",
+      "detail": {
+        "after": "disputed",
+        "before": "stuck"
+      },
+      "object_id": "c0015",
+      "seq": 233,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-10T19:29:21Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "pending_verification"
+      },
+      "object_id": "c0016",
+      "seq": 234,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-10T19:29:21Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "08E4QA7MZYMBEJ5H35JKXBHMJG"
+      },
+      "object_id": "c0015",
+      "seq": 235,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:29:21Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "6PV03RVZNDE2GBTABHTZ97VQ0D"
+      },
+      "object_id": "c0015",
+      "seq": 236,
+      "type": "notice"
     }
   ],
   "findings": {
@@ -4372,7 +4422,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T19:23:32Z",
+  "generated_at": "2026-12-10T19:29:21Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4698,7 +4748,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "9b99f4c36e77c0b436797f9bcf7e32ebc2da0469",
+  "ledger_commit": "b74269df6609ec5919677581c3a0bb665f25e279",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5036,8 +5086,8 @@
   },
   "rules_version": "1.3.17",
   "seen_through": [
-    "2026-12-10T19:23:14Z",
-    "k0035"
+    "2026-12-10T19:29:02Z",
+    "p0054"
   ],
   "slots": {
     "stage:bao-redshifts": {
@@ -5120,7 +5170,7 @@
             "key": true,
             "quantity": "product:nuclear-rates",
             "sigma": 0.008832011398661906,
-            "status": "stuck",
+            "status": "disputed",
             "value": 0.21179192918502307
           },
           {
@@ -5128,7 +5178,7 @@
             "key": true,
             "quantity": "product:nuclear-rates",
             "sigma": 0.007033512734836244,
-            "status": "pending_verification",
+            "status": "unchecked",
             "value": 0.19383464584169796
           }
         ]
