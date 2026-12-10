@@ -1,0 +1,20 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "autumn-pebble",
+  "attachments": [],
+  "content_sha256": "3c94f985b5ff3caef7ebf39ed6fc289e79617b6efbff39aaa98924cdeda68824",
+  "id": "p0058",
+  "ingested_at": "2026-12-10T21:07:00Z",
+  "kind": "prereg",
+  "ledger_base_commit": "f2de4de6c2967cfc7a9d138774226edeac927368",
+  "payload": {
+    "class": "ground-cmb",
+    "config_sha256": "2aeea9a634937ef754c8d930e8069b382a5c5b08acc86cc65ea99896a3b55f0a",
+    "intends": "observation",
+    "kind": "prereg",
+    "plan": "i0018 Test 1 (desk) for c0010 and k0014 separately; plan.md fixes everything. Inputs: LAMBDA act_dr6.02_spectra_and_cov_binning_50.tar.gz (pa5_f150 TT/TE/EE .dat and 43x43 cov blocks), PSpipe @56376c8 post_likelihood_bin50.dict cal/poleff applied to own spectra as in o0015, global_dr6v4_bin50.dict fg model/params, fgspectra @4c4d29c templates (Choi2020 CIB, tsz_150_bat), own numpy re-implementation. (a) Delta = published - own over bins 1476-7925 (29 bins x TT,TE,EE), published cov blocks, block-diagonal (conservative: overestimates scatter of Delta). SKY (TT only): A_P l(l+1)/(3000*3001) + A_c CIB + A_sz tSZ(alpha -0.44). PIPELINE (TT,TE,EE alike): (kappa + eps (l/3000)^2) D_pub. Stats: chi2/PTE of SKY (dof 84), dchi2_pipe = chi2_sky - chi2_sky+pipe, A_P/sigma. (b) own TT 776-7925 at fixed DR6 best-fit CMB (published best fit minus best-fit fg), DR6 TT fg model with amplitudes free, no priors; Poisson sum S = a_p+a_s at DR6 ratio vs 10.74; SEDs at one nu_eff matched to the published fg column (validation: rms <= 3%). Settle: i0018 verbatim. Test 1 alone: consistent with F (PTE>0.05, dchi2<4, A_P>5 sigma, 0<=S<10.74), P trigger (dchi2>9 or S+2sigma<0), else inconclusive; final verdict needs Test 2; idea released after.\n"
+  },
+  "received_at": "2026-12-10T21:06:43Z",
+  "submission_id": "63e07f5e-75aa-4231-898c-db330e833c66",
+  "token_id": "48WAM9A51KH8Y81AX1EK18TQZV"
+}
