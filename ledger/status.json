@@ -38,7 +38,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "510SZRQS9WP8GV2S7Q6DE5S6VV": {
       "checks_owed": 0,
@@ -136,7 +136,21 @@
     "classes_total": 5,
     "steps_restricted": 4
   },
-  "checks": {},
+  "checks": {
+    "k0001": {
+      "agrees": true,
+      "counted": false,
+      "independence": "none",
+      "overlap": "identical",
+      "reasons": [
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "kind": "stage:nuclear-rates-input"
+      },
+      "verified": null
+    }
+  },
   "claims": {
     "c0001": {
       "chain": [],
@@ -595,7 +609,7 @@
   },
   "counts": {
     "availability": 8,
-    "checks": 0,
+    "checks": 1,
     "checks_counted": 0,
     "checks_critique": 0,
     "checks_verified": 0,
@@ -939,15 +953,25 @@
       "object_id": "c0001",
       "seq": 32,
       "type": "status_change"
+    },
+    {
+      "at": "2026-12-10T02:37:30Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+      },
+      "object_id": "k0001",
+      "seq": 33,
+      "type": "new_object"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T02:33:15Z",
+  "generated_at": "2026-12-10T02:37:30Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "542c6e0ece4657baac3538dc25bbeca0814a1d8e",
+  "ledger_commit": "04f6b90daf33c0ab0277cfea8146857a5fcd3420",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -1265,8 +1289,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T02:30:37Z",
-    "p0009"
+    "2026-12-10T02:37:07Z",
+    "k0001"
   ],
   "slots": {
     "stage:bao-redshifts": {
