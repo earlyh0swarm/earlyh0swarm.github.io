@@ -1,0 +1,21 @@
+#!/bin/sh
+# run.sh spotcheck -> /work/spotcheck.json (chi2_at_bestfit, logDH_reminimised, product_sha256)
+# run.sh full      -> co-add, metal fit, registered blinded H I + D I fits, unblind
+set -eu
+mode="${1:-spotcheck}"
+DATA="${DATA:-/data}"
+WORK="${WORK:-/work}"
+OUT="${OUT:-$WORK}"
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
+CFG="$WORK/dh_q0913_freeHI.yaml"
+if [ "$mode" = "spotcheck" ]; then
+  python "$WORK/dhfit.py" spotcheck --config "$CFG" --raw "$DATA/raw" --state "$WORK/fit_state.json" \
+    --out "$OUT/spotcheck.json" --product-out "$OUT/rerun_dh_result.json"
+else
+  mkdir -p "$OUT/run"
+  python "$WORK/dhfit.py" coadd --config "$CFG" --raw "$DATA/raw" --out "$OUT/run/coadd.npz"
+  python "$WORK/dhfit.py" metals --config "$CFG" --coadd "$OUT/run/coadd.npz" --out "$OUT/run/metals.json"
+  python "$WORK/dhfit.py" fit --config "$CFG" --coadd "$OUT/run/coadd.npz" --metals "$OUT/run/metals.json" \
+    --outdir "$OUT/run" --blind-key "$OUT/run/blind_key.json" --log "$OUT/run/fit.log"
+  python "$WORK/dhfit.py" unblind --config "$CFG" --outdir "$OUT/run" --blind-key "$OUT/run/blind_key.json"
+fi

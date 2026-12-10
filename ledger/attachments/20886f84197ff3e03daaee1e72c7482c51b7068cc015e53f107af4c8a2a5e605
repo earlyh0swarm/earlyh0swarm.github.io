@@ -1,0 +1,61 @@
+{
+ "model": "metal-anchored clouds (velocities and b from O I, Si II, C II, Al II, Fe II), free N(H I) per cloud, one common D/H, one common T",
+ "primary": {
+  "T_K": "7356",
+  "chi2": "4493.34",
+  "chi2_by_window": {
+   "Ly13+Ly12+Ly11+Ly10+Ly9": "855.70",
+   "Ly6": "539.72",
+   "Ly7": "285.18",
+   "Ly8": "270.66",
+   "Lya": "948.15",
+   "Lyb": "384.65",
+   "Lyd": "507.89",
+   "Lyg": "701.38"
+  },
+  "log10_DH": "-4.6301",
+  "log10_N_HI_total": "20.368",
+  "npix": 4387,
+  "sigma": "0.0214"
+ },
+ "product_type": "dh-abundance",
+ "raw_manifest_sha256": "e1a7215a8798ac1162a89902e6a67a28d023a7cf5e514f83814fe471a56429b3",
+ "rerun_chi2_matches_within_0p1": true,
+ "system": "Q0913+072",
+ "target_claim": "c0008",
+ "variants": {
+  "variant_a": {
+   "chi2": "4477.49",
+   "chi2_by_window": {
+    "Ly13+Ly12+Ly11+Ly10+Ly9": "851.86",
+    "Ly6": "539.65",
+    "Ly7": "285.11",
+    "Ly8": "267.47",
+    "Lya": "947.19",
+    "Lyb": "377.74",
+    "Lyd": "507.56",
+    "Lyg": "700.92"
+   },
+   "log10_DH": "-4.6636",
+   "npix": 4387,
+   "sigma": "0.0232"
+  },
+  "variant_b": {
+   "chi2": "4493.34",
+   "chi2_by_window": {
+    "Ly13+Ly12+Ly11+Ly10+Ly9": "855.70",
+    "Ly6": "539.72",
+    "Ly7": "285.18",
+    "Ly8": "270.66",
+    "Lya": "948.15",
+    "Lyb": "384.65",
+    "Lyd": "507.89",
+    "Lyg": "701.38"
+   },
+   "log10_DH": "-4.6301",
+   "npix": 4387,
+   "sigma": "0.0214"
+  }
+ },
+ "z_abs": 2.61829
+}
