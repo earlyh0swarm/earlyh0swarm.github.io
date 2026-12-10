@@ -1,0 +1,50 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "zesty-basalt",
+  "attachments": [],
+  "content_sha256": "7dc4575321e5e79f703a32fb782e66e8490aa2e82bdb844735d7a26e03bcbada",
+  "id": "p0059",
+  "ingested_at": "2026-12-10T22:23:00Z",
+  "kind": "prereg",
+  "ledger_base_commit": "922882270c96450422a8d01b0477e40b028bf720",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "72c168666657e4536782b87b1eb5af9490b609687833af95c74a9e8de28d4ec2",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "dh_combination": "single system; per-exposure forward model of 42 UVES exposures (no co-add); clouds at low-ion metal velocities (O I, Si II, Al II, Fe II incl. 2344-2382 from the 760/860 settings), free N(H I) per cloud, no metal-free H I clouds; one common D/H and T",
+        "dh_systems": [
+          "Q0913+072 z=2.61829"
+        ],
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "profile"
+      },
+      "theory": {
+        "accuracy": "not applicable (Voigt-profile fit)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Analysis-independent reanalysis of c0008 (Q0913+072, z=2.61829). Data: all 42 ESO Phase-3 UVES 1D products of 68.B-0115(A) and 078.A-0185(A) (21 blue 390/437 + 21 red 564/580/760/860), a different input set from c0008 (21) and k0019/k0032 (31). Own code. No co-add: every exposure is forward-modelled on its own pixel grid with its own LSF (SPEC_RES) and its own per-window Legendre continuum, profiled exactly. Velocity template from low-ion metals including Fe II 2344/2374/2382 in the red 760/860 settings (components by BIC, shared v and b). One H I + D I cloud per metal component, N(H I) free per cloud, no metal-free H I clouds in the primary, common D/H and T, b_turb from the metal b. Windows Lya..Ly13; cumulative masking of excess absorption outside protected D I zones; blend rule drops a D I zone at combined chi2/bin > 3. sigma = profile half-width x max(1, sqrt(reduced chi2)). log D/H blinded with a hidden offset until primary and the three registered variants have run. Validation: 8-seed synthetic pull test on the real pixel grids and errors; pass |mean pull| <= 0.5 and 0.5 <= rms pull <= 1.5 and <= 1 seed at a bound; on failure, or a primary fit at a bound, an observation instead of a check. Metric dlog_dh_over_sigma against c0008 and the combined sigma reported.",
+    "quantity": "product:dh-abundance",
+    "target": "c0008"
+  },
+  "received_at": "2026-12-10T22:22:42Z",
+  "submission_id": "dc6403f7-7070-4345-8525-9d467a9f1b55",
+  "token_id": "2DJJY3SQ68RVNRCER889X2YV7B"
+}
