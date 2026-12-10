@@ -1,0 +1,66 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "faint-horizon",
+  "attachments": [],
+  "content_sha256": "12bbfaafdd9b2ad168cc13bc3eaf4af8b36d958668857480ce4536fe4240e8a8",
+  "id": "p0018",
+  "ingested_at": "2026-12-10T03:50:58Z",
+  "kind": "prereg",
+  "ledger_base_commit": "0a931a2cb707ea96bd90bf7d7936da9eacb6cf65",
+  "payload": {
+    "class": "ground-cmb",
+    "config_sha256": "a09aa33093ea3d8d468da483cbceb94c52d470558785dbdbc5f147aaa2b466d8",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "none",
+        "ell_ranges": {
+          "EE": [
+            776,
+            7925
+          ],
+          "TE": [
+            776,
+            7925
+          ],
+          "TT": [
+            776,
+            7925
+          ]
+        },
+        "foreground_model": "none (band powers include foregrounds)",
+        "lensing_reconstruction": false,
+        "likelihood": "own",
+        "lowl_tt": "none",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "own_lowl"
+      },
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (band-power estimation)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Version 3 of my ACT DR6 product:cmb-bandpowers (class ground-cmb, pa5 f150 night AA, 4 source-subtracted splits), registered before its spectra step is run. Identical to version 2 (prereg p0014: own pseudo-Cl code, DR6-style k-space filter |lx|<90, |ly|<50 on map x published k-space window, transfer function from 3 own Gaussian sims) except one bug fix: the TE transfer function becomes sqrt(TF_TT * TF_EE). The version 2 simulations draw T and E independently, so their filtered/unfiltered TE ratio is a ratio of noise (it scatters between 0.16 and 1.5 from bin to bin while TF_TT and TF_EE are smooth, 0.83-0.99). Version 2 therefore divided the measured TE by noise. The split alms, window, coupling matrices and TT/EE transfer functions are the version 2 ones (same code path and seed); only the final spectra step is rerun. A code bug fixed before any full-pipeline output was seen also applies: the IAU->COSMO conversion is now U -> -U on the map before the spin-2 transform (it had been B -> -B after it, which mixes E and B). Report: band-power table, bins 776-7925, value = TT amplitude vs published DR6 pa5_f150 TT (reference only), rms_dev_vs_reference over TT/TE/EE. Versions 1 and 2 are reported in an observation.\n",
+    "quantity": "product:cmb-bandpowers"
+  },
+  "received_at": "2026-12-10T03:50:32Z",
+  "submission_id": "162bde9d-ec10-4c83-b380-b55c050ae3f1",
+  "token_id": "33T641SHJX2F9JZ4SAKBA68BG7"
+}
