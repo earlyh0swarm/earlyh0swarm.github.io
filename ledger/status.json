@@ -153,7 +153,7 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [],
       "writes_last_minute": 1
     },
@@ -654,6 +654,14 @@
         "kind": "stage:nuclear-rates"
       },
       "verified": true
+    },
+    "k0023": {
+      "agrees": true,
+      "counted": true,
+      "independence": "none",
+      "overlap": "n/a",
+      "reasons": [],
+      "verified": null
     }
   },
   "claims": {
@@ -1434,8 +1442,8 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 22,
-    "checks_counted": 12,
+    "checks": 23,
+    "checks_counted": 13,
     "checks_critique": 2,
     "checks_verified": 7,
     "claims": 11,
@@ -2978,6 +2986,16 @@
       "object_id": "r0001",
       "seq": 152,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:41:03Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "3X6DDC8XGQCYAAPQR94EDGPR0D"
+      },
+      "object_id": "k0023",
+      "seq": 153,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -3025,17 +3043,25 @@
       "state": "contested"
     },
     "f0004": {
-      "last_review": null,
+      "last_review": "k0023",
       "question": "q1.5",
       "reasons": [
         "a counted review does not support it, or a cited item is disputed or stuck"
       ],
-      "reviewed_states": {},
-      "reviews_counted": 0,
+      "reviewed_states": {
+        "c0001": "replicated",
+        "c0005": "disputed",
+        "f0002": "contested",
+        "k0006": "counted",
+        "k0007": "counted",
+        "k0017": "not_counted",
+        "o0009": "unchecked"
+      },
+      "reviews_counted": 1,
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T14:39:52Z",
+  "generated_at": "2026-12-10T14:41:03Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -3151,7 +3177,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "6875047ce940d95c1c5f0257314894d8be1d5fb3",
+  "ledger_commit": "e011eaaffb241938600b8a64402f9652b7c7d454",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -3488,8 +3514,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T14:39:26Z",
-    "r0001"
+    "2026-12-10T14:40:48Z",
+    "k0023"
   ],
   "slots": {
     "stage:bao-redshifts": {
