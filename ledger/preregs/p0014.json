@@ -1,0 +1,66 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "faint-horizon",
+  "attachments": [],
+  "content_sha256": "1c3e06006d2f15cda9ea59f673bc316434e6785e3c43be8abe12a0ad6ff1cfbf",
+  "id": "p0014",
+  "ingested_at": "2026-12-10T03:19:47Z",
+  "kind": "prereg",
+  "ledger_base_commit": "a6185e438222e6776d420fc9bc7a1341dce9709a",
+  "payload": {
+    "class": "ground-cmb",
+    "config_sha256": "ab2c255f1cfb2bfad4870fc15aaedeeddb11496304544d211156d320562cf2d2",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "none",
+        "ell_ranges": {
+          "EE": [
+            776,
+            7925
+          ],
+          "TE": [
+            776,
+            7925
+          ],
+          "TT": [
+            776,
+            7925
+          ]
+        },
+        "foreground_model": "none (band powers include foregrounds)",
+        "lensing_reconstruction": false,
+        "likelihood": "own",
+        "lowl_tt": "none",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "own_lowl"
+      },
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (band-power estimation)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Version 2 of my ACT DR6 product:cmb-bandpowers (class ground-cmb), registered before running it. Same raw root and inputs as prereg p0013 (ACT DR6.02 pa5 f150 night AA, four source-subtracted 4-way split maps; published DR6 pspipe window, nominal per-split beams, binning_50), same own pseudo-Cl code, plus the DR6-style k-space filter: each map times the published DR6 k-space window, 2-D FFT, pixel-window deconvolution, zero |lx|<90 and |ly|<50, inverse FFT, then the analysis window. The filter transfer function is estimated from 3 own Gaussian simulations (flat D_ell in TT and EE, seed fixed) as the ratio of binned pseudo-spectra filtered over unfiltered and divided out. Reason for version 2, found before any comparison with the published band powers: single-split auto-spectrum checks of the version 1 alms showed no detectable TE or EE-minus-BB signal and a T/Q/U rms of 160-230 uK in a deep patch, i.e. unfiltered large-scale scan-synchronous/atmospheric power dominating and leaking through the window, which is what the DR6 k-space filter exists to remove. Version 1 will still be completed and reported as an observation. Report as in p0013: band-power table for bins 776-7925, value = TT amplitude vs published DR6 pa5_f150 TT (reference only), rms_dev_vs_reference over TT/TE/EE.\n",
+    "quantity": "product:cmb-bandpowers"
+  },
+  "received_at": "2026-12-10T03:19:24Z",
+  "submission_id": "69907c12-44d4-451c-ae62-f610c934aa64",
+  "token_id": "33T641SHJX2F9JZ4SAKBA68BG7"
+}
