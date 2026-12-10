@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Joint H I + D I Voigt-profile fit for product:dh-abundance (own code).
+
+usage:
+  fit_dh.py fit       --config dh.yaml --coadd coadd.npz --out DIR [--nproc 4] [--steps N]
+  fit_dh.py spotcheck --config dh.yaml --coadd coadd.npz --result result.json --out spotcheck.json
+"""
+import argparse, json, os, sys, time
+import numpy as np
+import yaml
+from scipy.special import wofz
+from scipy.optimize import least_squares
+from numpy.polynomial import legendre
+
+C = 299792.458
+MASS_RATIO_D = 0.99972798          # lambda_D / lambda_H (reduced-mass shift)
+K_B = 1.380649e-16; M_H = 1.6735575e-24; M_D = 3.3444946e-24
+# Morton (2003) H I Lyman series n=2..12: lambda (A, vacuum), f, Gamma (s^-1)
+LYMAN = [
+    (1215.6701, 0.4164, 6.265e8), (1025.7223, 0.07912, 1.897e8), (972.5368, 0.02901, 8.127e7),
+    (949.7431, 0.01394, 4.204e7), (937.8035, 0.007799, 2.450e7), (930.7483, 0.004814, 1.236e7),
+    (926.2257, 0.003183, 8.255e6), (923.1504, 0.002216, 5.785e6), (920.9631, 0.001605, 4.209e6),
+    (919.3514, 0.001201, 3.159e6), (918.1294, 0.0009214, 2.431e6), (917.1806, 0.0007227, 1.91e6),
+]
+LAMBDA_INF = 911.7526  # 1215.6701 * 3/4
+for n in range(14, 41):  # hydrogenic f-values, Gamma scaled ~ n^-3 (negligible here)
+    lam = LAMBDA_INF / (1 - 1.0 / n**2)
+    f = 2**8 * n**5 * (n - 1)**(2 * n - 4) / (3 * (n + 1)**(2 * n + 4))
+    LYMAN.append((lam, f, 1.91e6 * (13.0 / n)**3))
+LYMAN = np.array(LYMAN)
+
+
+def voigt_tau(lam_obs, z, logN, b, lam0, f, gam):
+    """optical depth of one transition at observed wavelengths lam_obs (A)."""
+    lc = lam0 * (1 + z)
+    u = (lam_obs / lc - 1) * C / b
+    a = gam * lam0 * 1e-8 / (4 * np.pi * b * 1e5)
+    H = wofz(u + 1j * a).real
+    return 1.4974e-15 * 10**logN * f * lam0 / b * H
+
+
+class Model:
+    def __init__(self, cfg, coadd, K, mask=None):
+        self.cfg = cfg
+        m = cfg['model']
+        self.zref = cfg['system']['z_ref']
+        self.K = K
+        self.os = int(m['oversample'])
+        self.fwhm = C / float(m['lsf']['R'])
+        d = np.load(coadd)
+        w, fl, er = d['wave'], d['flux'], d['err']
+        self.win = []
+        drop = set(cfg.get('_dropped_windows', []))
+        for i, W in enumerate(cfg['windows_kms']):
+            if i in drop:
+                continue
+            lc = W['line'] * (1 + self.zref)
+            v = (w / lc - 1) * C
+            s = (v >= W['v'][0]) & (v <= W['v'][1]) & np.isfinite(fl) & np.isfinite(er) & (er > 0)
+            idx = np.where(s)[0]
+            lw = w[idx]
+            # fine grid: os sub-pixels per pixel, padded by 5 FWHM
+            npad = int(np.ceil(5 * self.fwhm / cfg['coadd']['pixel_kms']))
+            lo = lw[0] * (1 + cfg['coadd']['pixel_kms'] / C) ** (-npad - 0.5)
+            nf = (idx[-1] - idx[0] + 1 + 2 * npad) * self.os
+            step = (1 + cfg['coadd']['pixel_kms'] / C) ** (1.0 / self.os)
+            fine = lo * step ** (np.arange(nf) + 0.5)
+            # which lines matter: centres within window +- 1500 km/s (Lya/Lyb: +-4000)
+            vlo, vhi = W['v']
+            marg = 4000 if W['line'] > 1000 else 1500
+            sel = []
+            for j, (l0, f0, g0) in enumerate(LYMAN):
+                vv = (l0 / W['line'] - 1) * C
+                if vlo - marg < vv < vhi + marg:
+                    sel.append(j)
+            # gaussian kernel on fine grid
+            sig_pix = self.fwhm / 2.3548 / (cfg['coadd']['pixel_kms'] / self.os)
+            hk = int(np.ceil(4 * sig_pix))
+            kx = np.arange(-hk, hk + 1)
+            ker = np.exp(-0.5 * (kx / sig_pix) ** 2); ker /= ker.sum()
+            # map pixels: pixel p covers fine indices (npad+p)*os ... +os  (pixels are contiguous 2 km/s bins)
+            contig = np.all(np.diff(idx) == 1)
+            pix_fine = np.searchsorted(fine, lw)  # nearest fine index for each pixel centre
+            x = 2 * (v[idx] - vlo) / (vhi - vlo) - 1
+            self.win.append(dict(i=i, line=W['line'], idx=idx, wave=lw, flux=fl[idx], err=er[idx],
+                                 fine=fine, lines=LYMAN[sel], ker=ker, pix_fine=pix_fine,
+                                 x=x, order=int(W['cont_order']), v=v[idx], contig=contig))
+        self.set_mask(mask)
+        self.build_params()
+
+    def set_mask(self, mask):
+        for wd in self.win:
+            if mask is None:
+                wd['use'] = np.ones(len(wd['idx']), bool)
+            else:
+                wd['use'] = ~np.isin(wd['idx'], mask)
+        self.npix = sum(wd['use'].sum() for wd in self.win)
+
+    def build_params(self):
+        b = self.cfg['model']['bounds']
+        names, lo, hi, p0 = [], [], [], []
+        def add(n, l, h, v):
+            names.append(n); lo.append(l); hi.append(h); p0.append(v)
+        add('v_main', -30.0, 30.0, 0.0)
+        add('logN_HI', 19.5, 21.0, 20.3)
+        add('logDH', b['logDH'][0], b['logDH'][1], -4.8)
+        add('T_K', b['T_K'][0], b['T_K'][1], 10000.0)
+        add('b_turb', b['b_turb_kms'][0], b['b_turb_kms'][1], 3.0)
+        vinit = self.cfg['model']['satellite_init_kms']
+        for k in range(self.K):
+            add(f'v_sat{k}', -40.0, 300.0, float(vinit[k]))
+            add(f'logN_sat{k}', b['logN_sat'][0], b['logN_sat'][1], 14.5)
+            add(f'b_sat{k}', b['b_sat_kms'][0], b['b_sat_kms'][1], 15.0)
+        add('zero', -0.1, 0.1, 0.0)
+        for wd in self.win:
+            top = np.nanpercentile(wd['flux'], 90)
+            for o in range(wd['order'] + 1):
+                add(f'c{wd["i"]}_{o}', -10 * abs(top) - 1, 10 * abs(top) + 1, top if o == 0 else 0.0)
+        self.names = names; self.lo = np.array(lo); self.hi = np.array(hi); self.p0 = np.array(p0)
+        self.npar = len(names)
+
+    def comps(self, p):
+        """list of (z, logN, b, isD)"""
+        zr = self.zref
+        v, lN, ldh, T, bt = p[:5]
+        z = (1 + zr) * (1 + v / C) - 1
+        bH = np.sqrt(bt**2 + 2 * K_B * T / M_H / 1e10)
+        bD = np.sqrt(bt**2 + 2 * K_B * T / M_D / 1e10)
+        out = [(z, lN, bH, False), (z, lN + ldh, bD, True)]
+        for k in range(self.K):
+            vs, lNs, bs = p[5 + 3 * k: 8 + 3 * k]
+            out.append(((1 + zr) * (1 + vs / C) - 1, lNs, bs, False))
+        return out
+
+    def window_model(self, p, wd, comps=None):
+        if comps is None:
+            comps = self.comps(p)
+        fine = wd['fine']
+        tau = np.zeros_like(fine)
+        for (z, lN, b, isD) in comps:
+            for (l0, f0, g0) in wd['lines']:
+                lam0 = l0 * MASS_RATIO_D if isD else l0
+                # only evaluate within +-3000 km/s of line centre (Lya: whole grid)
+                tau += voigt_tau(fine, z, lN, b, lam0, f0, g0)
+        trans = np.exp(-tau)
+        conv = np.convolve(trans, wd['ker'], mode='same')
+        # average fine grid over each pixel (os sub-pixels centred on pixel centre)
+        os_ = self.os
+        csum = np.concatenate([[0.0], np.cumsum(conv)])
+        c = wd['pix_fine']
+        lo = np.clip(c - os_ // 2, 0, len(conv)); hi = np.clip(lo + os_, 0, len(conv))
+        pix = (csum[hi] - csum[lo]) / (hi - lo)
+        zero = p[5 + 3 * self.K]
+        pix = (pix + zero) / (1 + zero)
+        return pix
+
+    def continuum(self, p, wd):
+        j = self.names.index(f'c{wd["i"]}_0')
+        coef = p[j: j + wd['order'] + 1]
+        return legendre.legval(wd['x'], coef)
+
+    def resid(self, p):
+        comps = self.comps(p)
+        r = []
+        for wd in self.win:
+            m = self.continuum(p, wd) * self.window_model(p, wd, comps)
+            rr = (wd['flux'] - m) / wd['err']
+            r.append(rr[wd['use']])
+        return np.concatenate(r)
+
+    def chi2(self, p):
+        r = self.resid(p)
+        return float(r @ r)
+
+
+def lnprob(p, model):
+    if np.any(p < model.lo) or np.any(p > model.hi):
+        return -np.inf
+    return -0.5 * model.chi2(p)
+
+
+_GM = None
+def _lnp(p):
+    return lnprob(p, _GM)
+
+
+def optimise(model, starts):
+    best = None
+    for s in starts:
+        p0 = np.clip(model.p0.copy(), model.lo + 1e-6, model.hi - 1e-6)
+        for k, v in s.items():
+            p0[model.names.index(k)] = v
+        # first fit continua only, then everything
+        res = least_squares(model.resid, p0, bounds=(model.lo, model.hi), method='trf', x_scale='jac', max_nfev=4000)
+        if best is None or res.cost < best.cost:
+            best = res
+    return best
+
+
+def laplace_errors(model, res):
+    J = res.jac
+    try:
+        cov = np.linalg.pinv(J.T @ J)
+        return np.sqrt(np.diag(cov)), cov
+    except Exception:
+        return np.full(model.npar, np.nan), None
+
+
+def find_mask(model, p):
+    """runs of >=min_run contiguous pixels with (data-model)/err < -thr, grown by grow, excluding the D I region.
+    v1 defaults: thr 4, min_run 3, grow 2."""
+    mc = model.cfg.get('mask_params', {})
+    thr = mc.get('threshold_sigma', 4.0); min_run = mc.get('min_run', 3); grow = mc.get('grow', 2)
+    comps = model.comps(p)
+    masked = []
+    for wd in model.win:
+        m = model.continuum(p, wd) * model.window_model(p, wd, comps)
+        r = (wd['flux'] - m) / wd['err']
+        bad = r < -thr
+        n = len(r); i = 0
+        flag = np.zeros(n, bool)
+        while i < n:
+            if bad[i]:
+                j = i
+                while j < n and bad[j]:
+                    j += 1
+                if j - i >= min_run:
+                    flag[max(0, i - grow): min(n, j + grow)] = True
+                i = j
+            else:
+                i += 1
+        # D I region (velocity relative to z_ref in this transition) is never auto-masked
+        dreg = (wd['v'] >= -110) & (wd['v'] <= -50)
+        flag &= ~dreg
+        masked.extend(wd['idx'][flag].tolist())
+    return np.array(sorted(set(masked)), int)
+
+
+def starts_for(model):
+    base = []
+    for ldh in (-5.0, -4.6, -4.2):
+        base.append({'logDH': ldh})
+    return base
+
+
+def do_fit(a):
+    cfg = yaml.safe_load(open(a.config))
+    os.makedirs(a.out, exist_ok=True)
+    log = open(os.path.join(a.out, 'fit_log.txt'), 'a')
+    def say(*x):
+        s = ' '.join(str(y) for y in x); print(s, flush=True); log.write(s + '\n'); log.flush()
+    t0 = time.time()
+    # pass 1: K=4, all pixels
+    m1 = Model(cfg, a.coadd, K=4)
+    say('pass1 npar', m1.npar, 'npix', m1.npix)
+    r1 = optimise(m1, starts_for(m1))
+    say('pass1 chi2', 2 * r1.cost, 'logDH', r1.x[2], 't', round(time.time() - t0))
+    mask = find_mask(m1, r1.x)
+    for it in range(int(cfg.get('mask_params', {}).get('iterations', 1)) - 1):
+        m1 = Model(cfg, a.coadd, K=4, mask=mask)
+        r1 = optimise(m1, starts_for(m1))
+        say('pass1 iter', it + 2, 'chi2', 2 * r1.cost, 'logDH', r1.x[2])
+        mask = np.array(sorted(set(mask.tolist()) | set(find_mask(m1, r1.x).tolist())), int)
+    dmax = cfg.get('drop_blended_DI', {}).get('max_chi2_per_pixel')
+    if dmax is not None:
+        comps = m1.comps(r1.x); dropped = []
+        for wd in m1.win:
+            mm = m1.continuum(r1.x, wd) * m1.window_model(r1.x, wd, comps)
+            rr = (wd['flux'] - mm) / wd['err']
+            d = (wd['v'] >= -110) & (wd['v'] <= -50)
+            c2 = float((rr[d] ** 2).mean())
+            say('D I region chi2/pix', wd['line'], round(c2, 2))
+            if c2 > dmax:
+                dropped.append(wd['i'])
+        cfg['_dropped_windows'] = dropped
+        say('dropped windows', [cfg['windows_kms'][i]['line'] for i in dropped])
+    say('masked pixels', len(mask))
+    np.save(os.path.join(a.out, 'mask.npy'), mask)
+    # pass 2: K in 1..4, BIC
+    fits = {}
+    for K in (1, 2, 3, 4):
+        m = Model(cfg, a.coadd, K=K, mask=mask)
+        r = optimise(m, starts_for(m))
+        chi2 = 2 * r.cost
+        bic = chi2 + m.npar * np.log(m.npix)
+        fits[K] = (m, r, chi2, bic)
+        say(f'K={K} npar={m.npar} npix={m.npix} chi2={chi2:.1f} bic={bic:.1f} logDH={r.x[2]:.4f} logNHI={r.x[1]:.4f} t={round(time.time()-t0)}')
+    Kb = min(fits, key=lambda k: fits[k][3])
+    m, r, chi2, bic = fits[Kb]
+    dof = m.npix - m.npar
+    rchi2 = chi2 / dof
+    err, cov = laplace_errors(m, r)
+    say('chosen K', Kb, 'rchi2', rchi2)
+    best = dict(zip(m.names, r.x.tolist()))
+    out = dict(K=Kb, chi2=chi2, dof=dof, rchi2=rchi2, npix=int(m.npix), bestfit=best,
+               laplace_err=dict(zip(m.names, err.tolist())),
+               bic={str(k): float(fits[k][3]) for k in fits}, chi2_by_K={str(k): float(fits[k][2]) for k in fits},
+               logDH_by_K={str(k): float(fits[k][1].x[2]) for k in fits}, n_masked=int(len(mask)),
+               mask=[int(i) for i in mask], dropped_windows=cfg.get('_dropped_windows', []), pass1=dict(zip(m1.names, r1.x.tolist())), pass1_chi2=float(2 * r1.cost))
+    out['K'] = int(Kb); out['chi2'] = float(chi2); out['dof'] = int(dof); out['rchi2'] = float(rchi2)
+    json.dump(out, open(os.path.join(a.out, 'optimum.json'), 'w'), indent=1)
+    if a.steps <= 0:
+        return
+    # emcee
+    import emcee
+    from multiprocessing import Pool
+    global _GM
+    _GM = m
+    nw = 4 * m.npar
+    rng = np.random.default_rng(12345)
+    sc = np.where(np.isfinite(err) & (err > 0), err, 1e-3)
+    p0 = r.x + 0.1 * sc * rng.standard_normal((nw, m.npar))
+    p0 = np.clip(p0, m.lo + 1e-9, m.hi - 1e-9)
+    steps = a.steps
+    backend = emcee.backends.HDFBackend(os.path.join(a.out, 'chain.h5')) if a.h5 else None
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(a.nproc) as pool:
+        sampler = emcee.EnsembleSampler(nw, m.npar, _lnp, pool=pool)
+        sampler._random = np.random.mtrand.RandomState(int(a.seed))  # deterministic chain
+        for i, _ in enumerate(sampler.sample(p0, iterations=steps)):
+            if (i + 1) % 100 == 0:
+                say('emcee step', i + 1, 't', round(time.time() - t0))
+                np.save(os.path.join(a.out, 'chain_partial.npy'), sampler.get_chain()[:, :, :5])
+    chain = sampler.get_chain()
+    np.save(os.path.join(a.out, 'chain_main.npy'), chain[:, :, :5])
+    burn = steps // 2
+    flat = chain[burn:].reshape(-1, m.npar)
+    try:
+        tau = sampler.get_autocorr_time(discard=burn, quiet=True)
+    except Exception as e:
+        tau = np.full(m.npar, np.nan)
+    q = np.percentile(flat[:, 2], [16, 50, 84])
+    say('emcee logDH 16/50/84', q, 'tau_max', np.nanmax(tau), 'acc', np.mean(sampler.acceptance_fraction))
+    out['emcee'] = dict(steps=steps, burn=burn, walkers=nw, tau=dict(zip(m.names, [float(t) for t in tau])),
+                        tau_max=float(np.nanmax(tau)), acceptance=float(np.mean(sampler.acceptance_fraction)),
+                        logDH_q16_50_84=q.tolist(),
+                        logNHI_q16_50_84=np.percentile(flat[:, 1], [16, 50, 84]).tolist(),
+                        T_q16_50_84=np.percentile(flat[:, 3], [16, 50, 84]).tolist(),
+                        bturb_q16_50_84=np.percentile(flat[:, 4], [16, 50, 84]).tolist())
+    converged = np.nanmax(tau) < steps / 30
+    if converged:
+        val = q[1]; sig = 0.5 * (q[2] - q[0]); src = 'emcee'
+    else:
+        val = r.x[2]; sig = err[2]; src = 'laplace (emcee not converged: tau_max > steps/30)'
+    if rchi2 > 1:
+        sig *= np.sqrt(rchi2)
+    out['result'] = dict(logDH=float(val), sigma=float(sig), source=src, inflated_by_sqrt_rchi2=bool(rchi2 > 1))
+    json.dump(out, open(os.path.join(a.out, 'result.json'), 'w'), indent=1)
+    say('RESULT', out['result'], 'wall s', round(time.time() - t0))
+
+
+def do_spotcheck(a):
+    cfg = yaml.safe_load(open(a.config))
+    res = json.load(open(a.result))
+    mask = np.array(res['mask'], int) if 'mask' in res else None
+    cfg['_dropped_windows'] = res.get('dropped_windows', [])
+    m = Model(cfg, a.coadd, K=res['K'], mask=mask)
+    p = np.array([res['bestfit'][n] for n in m.names])
+    chi2 = m.chi2(p)
+    # re-minimise everything starting from the posted best fit
+    r = least_squares(m.resid, np.clip(p, m.lo + 1e-9, m.hi - 1e-9), bounds=(m.lo, m.hi), method='trf', x_scale='jac')
+    import hashlib
+    psha = hashlib.sha256(open(a.result, 'rb').read()).hexdigest()
+    json.dump(dict(product_sha256=psha, chi2_at_bestfit=chi2, chi2_posted=res['chi2'], logDH_reminimised=float(r.x[2]),
+                   logDH_posted=res['result']['logDH'], sigma_posted=res['result']['sigma']),
+              open(a.out, 'w'), indent=1)
+    print(open(a.out).read())
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('mode', choices=['fit', 'spotcheck'])
+    ap.add_argument('--config', required=True); ap.add_argument('--coadd', required=True)
+    ap.add_argument('--out', required=True); ap.add_argument('--result')
+    ap.add_argument('--nproc', type=int, default=4); ap.add_argument('--steps', type=int, default=4000)
+    ap.add_argument('--h5', action='store_true')
+    ap.add_argument("--seed", type=int, default=20261210)
+    a = ap.parse_args()
+    do_fit(a) if a.mode == 'fit' else do_spotcheck(a)

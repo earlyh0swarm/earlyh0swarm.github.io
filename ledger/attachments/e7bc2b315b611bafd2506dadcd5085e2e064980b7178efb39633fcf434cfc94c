@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Co-add ESO Phase-3 UVES 1D spectra (air, topocentric) onto a vacuum,
+barycentric log-lambda grid. Own code; numpy + astropy only.
+usage: prep.py --config dh.yaml --data DIR --out coadd.npz
+"""
+import argparse, json, os, glob
+import numpy as np
+from astropy.io import fits
+import yaml
+
+C = 299792.458
+
+def air_to_vac(w):
+    # Ciddor (1996) / VALD conversion, w in Angstrom (air) -> vacuum
+    s = 1e4 / w
+    n = 1 + 0.0000834254 + 0.02406147 / (130 - s**2) + 0.00015998 / (38.9 - s**2)
+    return w * n
+
+def load(f):
+    h = fits.open(f)
+    H = h[0].header
+    d = h[1].data
+    w = np.array(d['WAVE'][0], float)
+    fl = np.array(d['FLUX'][0], float)
+    er = np.array(d['ERR'][0], float)
+    bary = float(H['HIERARCH ESO QC VRAD BARYCOR'])
+    w = air_to_vac(w) * (1 + bary / C)
+    good = np.isfinite(fl) & np.isfinite(er) & (er > 0)
+    return w, fl, er, good, H
+
+def rebin(w, fl, er, good, edges):
+    """Flux-conserving rebin: each output bin is the overlap-weighted mean of the
+    input pixels it covers; variance propagated exactly (sum o^2 s^2 / (sum o)^2).
+    Output bins touching a bad input pixel or the spectrum ends are NaN."""
+    we = np.empty(len(w) + 1)
+    we[1:-1] = 0.5 * (w[1:] + w[:-1])
+    we[0] = w[0] - (we[1] - w[0]); we[-1] = w[-1] + (w[-1] - we[-2])
+    nb = len(edges) - 1
+    num = np.zeros(nb); var = np.zeros(nb); cov = np.zeros(nb); badc = np.zeros(nb)
+    k0 = np.searchsorted(edges, we[:-1], side='right') - 1
+    for off in range(4):
+        k = k0 + off
+        valid = (k >= 0) & (k < nb)
+        kk = np.clip(k, 0, nb - 1)
+        o = np.minimum(we[1:], edges[kk + 1]) - np.maximum(we[:-1], edges[kk])
+        o = np.where(valid & (o > 0), o, 0.0)
+        g = good & (o > 0)
+        np.add.at(num, kk, np.where(g, fl * o, 0.0))
+        np.add.at(var, kk, np.where(g, (er * o) ** 2, 0.0))
+        np.add.at(cov, kk, np.where(g, o, 0.0))
+        np.add.at(badc, kk, np.where(~good & (o > 0), 1.0, 0.0))
+    width = np.diff(edges)
+    ok = (cov > 0.999 * width) & (badc == 0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        f = num / cov; v = var / cov ** 2
+    f[~ok] = np.nan; v[~ok] = np.nan
+    return f, v
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--config', required=True); ap.add_argument('--data', required=True); ap.add_argument('--out', required=True)
+    a = ap.parse_args()
+    cfg = yaml.safe_load(open(a.config))
+    pc = cfg['coadd']
+    files = [os.path.join(a.data, x) for x in cfg['data']['files']]
+    dv = pc['pixel_kms']
+    lo, hi = pc['wave_range']
+    n = int(np.log(hi / lo) / np.log(1 + dv / C))
+    edges = lo * (1 + dv / C) ** np.arange(n + 1)
+    wc = np.sqrt(edges[1:] * edges[:-1])
+    stack_f = []; stack_v = []; names = []
+    for f in files:
+        w, fl, er, good, H = load(f)
+        rf, rv = rebin(w, fl, er, good, edges)
+        if np.all(~np.isfinite(rf)):
+            continue
+        stack_f.append(rf); stack_v.append(rv); names.append(os.path.basename(f))
+    SF = np.array(stack_f); SV = np.array(stack_v)
+    # scale each exposure to the inverse-variance median of all, in overlapping bins of 50 A
+    ref = np.nanmedian(SF, axis=0)
+    scales = []
+    for i in range(len(SF)):
+        m = np.isfinite(SF[i]) & np.isfinite(ref) & (ref > 0)
+        # smooth ratio in 50A chunks -> low-order poly in wavelength (flux-cal mismatch)
+        r = SF[i][m] / ref[m]; x = wc[m]
+        chunks = np.arange(x.min(), x.max() + 50, 50)
+        cx = []; cy = []
+        for c0 in chunks:
+            s = (x >= c0) & (x < c0 + 50)
+            if s.sum() > 200:
+                cx.append(np.median(x[s])); cy.append(np.median(r[s]))
+        p = np.polyfit(np.array(cx) - 4000, np.array(cy), min(pc['scale_poly_order'], len(cx) - 1))
+        sc = np.polyval(p, wc - 4000)
+        SF[i] /= sc; SV[i] /= sc**2; scales.append(p.tolist())
+    # inverse-variance co-add with iterative sigma clipping
+    W = np.where(np.isfinite(SV) & (SV > 0), 1 / SV, 0.0)
+    Fz = np.where(np.isfinite(SF), SF, 0.0)
+    for it in range(3):
+        wsum = W.sum(0)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            mean = (W * Fz).sum(0) / wsum
+            resid = (Fz - mean) * np.sqrt(W)
+        clip = np.abs(resid) > pc['clip_sigma']
+        W = np.where(clip, 0.0, W)
+    wsum = W.sum(0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        mean = (W * Fz).sum(0) / wsum
+        err = 1 / np.sqrt(wsum)
+        # empirical error rescale: chi2 of exposures about mean
+        nexp = (W > 0).sum(0)
+        chi = ((Fz - mean) ** 2 * W).sum(0) / np.maximum(nexp - 1, 1)
+    ok = wsum > 0
+    mean[~ok] = np.nan; err[~ok] = np.nan
+    np.savez(a.out, wave=wc, flux=mean, err=err, nexp=nexp, chi=chi)
+    json.dump({'files_used': names, 'scale_polys': scales, 'n_pix': int(ok.sum())},
+              open(os.path.splitext(a.out)[0] + '_meta.json', 'w'), indent=1)
+    print('coadd', len(names), 'exposures;', ok.sum(), 'pixels')
+
+if __name__ == '__main__':
+    main()

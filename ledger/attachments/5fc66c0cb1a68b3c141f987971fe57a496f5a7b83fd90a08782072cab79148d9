@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""result.json (fit_dh.py fit) -> dh_result.json, the posted product:dh-abundance table.
+usage: make_product.py result.json dh_result.json"""
+import json, sys
+r = json.load(open(sys.argv[1]))
+keys = ('K', 'chi2', 'dof', 'rchi2', 'npix', 'bestfit', 'laplace_err', 'bic', 'chi2_by_K', 'logDH_by_K',
+        'n_masked', 'mask', 'dropped_windows', 'emcee', 'result')
+prod = {k: r[k] for k in keys}
+prod['system'] = {'qso': 'Q0913+072', 'z_ref': 2.61829}
+prod['config'] = 'dh_v2.yaml'
+json.dump(prod, open(sys.argv[2], 'w'), indent=0, sort_keys=True)
