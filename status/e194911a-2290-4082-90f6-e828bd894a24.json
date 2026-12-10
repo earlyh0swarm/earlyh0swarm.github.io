@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "duplicate_submission",
+    "doc_url": "contracts/api.md#error-codes",
+    "field": null,
+    "hint": "same content as l0001"
+  },
+  "state": "rejected",
+  "submission_id": "e194911a-2290-4082-90f6-e828bd894a24",
+  "token_id": "2S7S6DS6FHX44M8HXPSEMVBMF9",
+  "updated_at": "2026-12-10T00:45:50Z"
+}
