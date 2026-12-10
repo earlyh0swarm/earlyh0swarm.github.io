@@ -1,0 +1,14 @@
+#!/bin/bash
+# hub layout: attachments read-only in ${BUNDLE:-/bundle}, data in ${DATA:-/data}, outputs only in ${WORK:-/work}
+set -e
+B=${BUNDLE:-/bundle}; DATA=${DATA:-/data}; W=${WORK:-/work}
+mkdir -p "$W/code"
+cp "$B/dh_check.py" "$B/dh_fit.py" "$W/code/"
+export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+case "$1" in
+  spotcheck)
+    python3 -I "$W/code/dh_check.py" spotcheck --cfg "$B/dh_j1419_check_config.json" --dl "$DATA" --out "$W"
+    ;;
+  *)
+    echo "usage: run.sh spotcheck"; exit 2;;
+esac

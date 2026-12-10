@@ -1,0 +1,453 @@
+import os
+for _v in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'): os.environ[_v] = '1'
+import numpy as np, copy, json, sys
+"""Own Voigt-profile D/H fitter for the z=3.04973 DLA towards J1419+0829 (UVES co-add).
+Joint fit of metal windows and H I + D I Lyman windows.
+Model: K components (shared v_k, b_turb_k, T_k); N per ion; N(HI)_k; one D/H; H/D-vs-metal
+velocity offset dv_HD (free, shared); per-window Legendre continuum (profiled exactly by variable
+projection); per-arm zero level; per-arm LSF scale with Gaussian prior; per-window Lya-form
+interloper lines chosen by a Delta-chi2 rule; correlated pixel noise (lag-1) handled by whitening.
+"""
+import numpy as np, json, os, sys
+from scipy.special import wofz
+from scipy.ndimage import gaussian_filter1d
+from scipy.optimize import least_squares
+from numpy.polynomial import legendre as L
+
+C = 299792.458
+Z_REF = 3.04973
+NSUB = 4
+KB = 0.12895  # b_th[km/s] = KB*sqrt(T/m_amu)
+MASS = {'H': 1.00794, 'D': 2.01410, 'O': 15.9994, 'Si': 28.0855, 'C': 12.0107, 'Fe': 55.845}
+# hydrogenic Lyman series n=2..13: vacuum wavelength (A), oscillator strength, damping (s^-1)
+LYW = [1215.6701, 1025.7223, 972.5368, 949.7431, 937.8035, 930.7483, 926.2257, 923.1504, 920.9631, 919.3514, 918.1294, 917.1806]
+LYF = [0.41641, 0.079142, 0.029000, 0.013940, 0.007799, 0.004814, 0.003183, 0.002216, 0.001605, 0.001201, 0.000921, 0.000722]
+LYG = [6.265e8, 1.897e8] + [1.897e8 * (3.0 / n) ** 3 for n in range(4, 14)]
+# D I minus H I: constant fractional shift from the reduced mass
+_me = 1.0; _mp = 1836.15267; _md = 3670.48297
+_muH = _mp / (1 + _mp); _muD = _md / (1 + _md)
+DV_DH = -C * (1 - _muH / _muD)  # about -81.6 km/s
+METAL = {  # key: (ion, element, lam0, f, gamma)
+    'SiII1260': ('SiII', 'Si', 1260.4221, 1.007, 2.57e9),
+    'OI1302': ('OI', 'O', 1302.1685, 0.04887, 3.41e8),
+    'SiII1304': ('SiII', 'Si', 1304.3702, 0.0928, 3.64e8),
+    'CII1334': ('CII', 'C', 1334.5323, 0.1278, 2.88e8),
+    'SiII1526': ('SiII', 'Si', 1526.7070, 0.1270, 1.12e9 / 6),
+    'FeII1608': ('FeII', 'Fe', 1608.4511, 0.0577, 2.74e8),
+}
+IONS = ['OI', 'SiII', 'CII', 'FeII']
+ION_EL = {'OI': 'O', 'SiII': 'Si', 'CII': 'C', 'FeII': 'Fe'}
+LYA_LAM, LYA_F, LYA_G = LYW[0], LYF[0], LYG[0]
+RSPEC = {'BLUE': 36840.0, 'RED': 34540.0}
+RHO1 = {'BLUE': 0.17, 'RED': 0.12}
+
+
+def tau_line(v, N, b, f, lam0, gam):
+    a = gam * lam0 * 1e-8 / (4 * np.pi * b * 1e5)
+    H = wofz(v / b + 1j * a).real
+    return N * 0.02654 * f * lam0 * 1e-8 / (b * 1e5) * H / np.sqrt(np.pi)
+
+
+class Window:
+    pass
+
+
+def make_windows(arms, cfg):
+    """arms: dict arm-> dict(lg, flux, err, nuse, chi). cfg: windows/orders etc."""
+    W = []
+    specs = []
+    for n in cfg['lyman_n']:
+        half = cfg['half_lya'] if n == 2 else (cfg['half_ly3'] if n == 3 else cfg['half_lyn'])
+        specs.append(('H', n, half))
+    for k in cfg['metal_lines']:
+        specs.append(('M', k, cfg['half_metal']))
+    for kind, key, half in specs:
+        w = Window(); w.kind = kind; w.key = key
+        if kind == 'H':
+            lam_c = LYW[key - 2] * (1 + Z_REF); w.name = 'Ly%d' % key
+            w.order = cfg['order_lya'] if key == 2 else cfg['order_ly']
+        else:
+            lam_c = METAL[key][2] * (1 + Z_REF); w.name = key
+            w.order = cfg['order_metal']
+        arm = 'RED' if lam_c > 4586 else 'BLUE'
+        A = arms[arm]; w.arm = arm; w.lam_c = lam_c
+        lgc = np.log(lam_c)
+        v = C * (A['lg'] - lgc)
+        sel = np.where(np.abs(v) <= half)[0]
+        i0, i1 = sel[0], sel[-1]
+        w.i0, w.i1 = i0, i1
+        w.v = v[i0:i1 + 1]
+        w.d = A['flux'][i0:i1 + 1].copy()
+        w.s = A['err'][i0:i1 + 1].copy()
+        nus = A['nuse'][i0:i1 + 1]
+        chi = A['chi'][i0:i1 + 1]
+        good = np.isfinite(w.d) & np.isfinite(w.s) & (w.s > 0) & (nus >= 4)
+        w.good = good
+        # empirical variance scale of the co-add from exposure scatter (reduced chi2 about the mean)
+        gg = good & (nus >= 6)
+        w.vscale = float(np.sum(chi[gg]) / max(np.sum(nus[gg] - 1), 1)) if gg.sum() > 20 else 1.0
+        w.s = w.s * np.sqrt(w.vscale)
+        # whitening matrix from lag-1 correlation
+        gi = np.where(good)[0]
+        rho = RHO1[arm]
+        Cm = np.eye(len(gi))
+        adj = (np.abs(gi[:, None] - gi[None, :]) == 1)
+        Cm[adj] = rho
+        Ci = np.linalg.inv(Cm)
+        U = np.linalg.cholesky(Ci).T  # Ci = U^T U
+        w.gi = gi
+        w.Uw = U / w.s[gi][None, :]
+        x = np.linspace(-1, 1, len(w.v))
+        w.P = np.stack([L.legval(x, np.eye(w.order + 1)[j]) for j in range(w.order + 1)], 1)
+        # fine grid
+        npad = 10
+        j0, j1 = i0 - npad, i1 + npad
+        pe = A['lg_edges'][j0:j1 + 2]
+        w.npad = npad
+        fe = np.linspace(0, 1, NSUB + 1)
+        # fine sample centres inside each pixel
+        c = (np.arange(NSUB) + 0.5) / NSUB
+        lgf = (pe[:-1, None] + (pe[1:, None] - pe[:-1, None]) * c[None, :]).ravel()
+        w.vf = C * (lgf - lgc)
+        w.fine_step = float(np.mean(np.diff(w.vf)))
+        w.interl = []  # list of [v, logb, logN]
+        # transitions included for tau
+        w.trans = []
+        if kind == 'H':
+            lo, hi = w.vf.min() - 1500, w.vf.max() + 1500
+            for j, lam in enumerate(LYW):
+                dvl = C * np.log(lam / LYW[key - 2])
+                if lo <= dvl + 0 <= hi:
+                    w.trans.append((j, dvl))
+        W.append(w)
+    return W
+
+
+def unpack(x, K, names):
+    return dict(zip(names, x))
+
+
+def param_names(K, with_T=True):
+    nm = []
+    for k in range(K):
+        nm += ['v%d' % k, 'bt%d' % k, 'logT%d' % k]
+        nm += ['logN_%s_%d' % (i, k) for i in IONS]
+        nm += ['logNHI_%d' % k]
+    nm += ['dv_HD', 'logDH', 'zero_BLUE', 'zero_RED', 'lsf_BLUE', 'lsf_RED']
+    return nm
+
+
+def window_model(w, p, K, hmode=True):
+    """returns pixel-binned model transmission (before continuum) for window"""
+    vf = w.vf
+    tau = np.zeros_like(vf)
+    for k in range(K):
+        vk = p['v%d' % k]; bt = p['bt%d' % k]; T = 10 ** p['logT%d' % k]
+        if w.kind == 'H':
+            bH = np.sqrt(bt ** 2 + KB ** 2 * T / MASS['H'])
+            bD = np.sqrt(bt ** 2 + KB ** 2 * T / MASS['D'])
+            NH = 10 ** p['logNHI_%d' % k]
+            ND = NH * 10 ** p['logDH']
+            vc = vk + p['dv_HD']
+            for (j, dvl) in w.trans:
+                tau += tau_line(vf - (vc + dvl), NH, bH, LYF[j], LYW[j], LYG[j])
+                tau += tau_line(vf - (vc + dvl + DV_DH), ND, bD, LYF[j], LYW[j], LYG[j])
+        else:
+            ion, el, lam0, f, g = METAL[w.key]
+            b = np.sqrt(bt ** 2 + KB ** 2 * T / MASS[el])
+            tau += tau_line(vf - vk, 10 ** p['logN_%s_%d' % (ion, k)], b, f, lam0, g)
+    for (vi, lb, lN) in w.interl:
+        tau += tau_line(vf - vi, 10 ** lN, 10 ** lb, LYA_F, LYA_LAM, LYA_G)
+    T_ = np.exp(-np.minimum(tau, 60))
+    fwhm_kms = C / RSPEC[w.arm] * p['lsf_' + w.arm]
+    sig = fwhm_kms / 2.3548 / abs(w.fine_step)
+    T_ = gaussian_filter1d(T_, sig, mode='nearest', truncate=5.0)
+    T_ = T_.reshape(-1, NSUB).mean(1)
+    return T_[w.npad:len(T_) - w.npad]
+
+
+def window_resid(w, p, K, return_model=False):
+    Tm = window_model(w, p, K)
+    z = p['zero_' + w.arm]
+    d = w.d - z
+    M = (Tm[:, None] * w.P)[w.gi]
+    Mw = w.Uw @ M
+    yw = w.Uw @ d[w.gi]
+    a, *_ = np.linalg.lstsq(Mw, yw, rcond=None)
+    r = yw - Mw @ a
+    if return_model:
+        cont = w.P @ a
+        return r, Tm, cont, a
+    return r
+
+
+class Fitter:
+    def __init__(self, windows, K, free_T=True, dv_range=15.0, lsf_prior=None, fixed=None, bounds_extra=None, metal_only=False, logT_range=(3.7, 4.5), tie_lsf=True, lsf_range=(0.5, 1.3), tie_T=True):
+        self.W = windows; self.K = K
+        self.names = param_names(K)
+        self.fixed = dict(fixed or {})
+        self.dv_range = dv_range; self.lsf_prior = lsf_prior
+        self.logT_range = logT_range
+        self.tie_lsf = tie_lsf; self.lsf_range = lsf_range; self.tie_T = tie_T
+        self.free = [n for n in self.names if n not in self.fixed and not (tie_lsf and n == 'lsf_BLUE' and 'lsf_RED' not in self.fixed) and not (tie_T and n.startswith('logT') and n != 'logT0' and n not in self.fixed)]
+        self.metal_only = metal_only
+
+    def bounds(self):
+        lo, hi = [], []
+        for n in self.free:
+            if n.startswith('v') and n[1:].isdigit(): b = (-60, 60)
+            elif n.startswith('bt'): b = (0.5, 25)
+            elif n.startswith('logT'): b = self.logT_range
+            elif n.startswith('logN_') and 'HI' not in n: b = (9.0, 17.5)
+            elif n.startswith('logNHI'): b = (14.0, 21.2)
+            elif n == 'dv_HD': b = (-self.dv_range, self.dv_range)
+            elif n == 'logDH': b = (-6.5, -3.0)
+            elif n.startswith('zero'): b = (-0.2, 0.2)
+            elif n.startswith('lsf'): b = self.lsf_range
+            lo.append(b[0]); hi.append(b[1])
+        return np.array(lo), np.array(hi)
+
+    def full(self, x):
+        p = dict(self.fixed)
+        p.update(dict(zip(self.free, x)))
+        if self.tie_lsf and 'lsf_BLUE' not in p: p['lsf_BLUE'] = p['lsf_RED']
+        if self.tie_T:
+            for k in range(1, self.K):
+                if 'logT%d' % k not in p: p['logT%d' % k] = p['logT0']
+        return p
+
+    def n_interl(self):
+        return sum(len(w.interl) for w in self.W)
+
+    def pack_interl(self):
+        v = []
+        for w in self.W:
+            for it in w.interl: v += list(it)
+        return np.array(v)
+
+    def set_interl(self, vec):
+        i = 0
+        for w in self.W:
+            for t in range(len(w.interl)):
+                w.interl[t] = list(vec[i:i + 3]); i += 3
+
+    def interl_bounds(self):
+        lo, hi = [], []
+        for w in self.W:
+            for it in w.interl:
+                lo += [w.v.min() - 50, np.log10(10.0), 11.0]; hi += [w.v.max() + 50, np.log10(90.0), 16.8]
+        return np.array(lo), np.array(hi)
+
+    def resid(self, xx):
+        nf = len(self.free)
+        p = self.full(xx[:nf])
+        if len(xx) > nf: self.set_interl(xx[nf:])
+        rs = []
+        for w in self.W:
+            if self.metal_only and w.kind == 'H': continue
+            rs.append(window_resid(w, p, self.K))
+        for a in ('BLUE', 'RED'):
+            if self.lsf_prior is not None and 'lsf_' + a in self.free:
+                rs.append(np.array([(p['lsf_' + a] - self.lsf_prior[0]) / self.lsf_prior[1]]))
+        return np.concatenate(rs)
+
+    def fit(self, x0, max_nfev=200, verbose=0):
+        nf = len(self.free)
+        lo, hi = self.bounds()
+        xi = np.array(x0, float)
+        if self.n_interl():
+            ilo, ihi = self.interl_bounds()
+            lo = np.concatenate([lo, ilo]); hi = np.concatenate([hi, ihi])
+            xi = np.concatenate([xi[:nf], self.pack_interl()])
+        xi = np.clip(xi, lo + 1e-9, hi - 1e-9)
+        res = least_squares(self.resid, xi, bounds=(lo, hi), x_scale='jac', method='trf', diff_step=1e-6, max_nfev=max_nfev, verbose=verbose, xtol=1e-10, ftol=1e-10, gtol=1e-10)
+        self.res = res
+        return res
+
+    def errors(self, res):
+        J = res.jac
+        try:
+            cov = np.linalg.pinv(J.T @ J)
+        except Exception:
+            return None
+        nf = len(self.free)
+        n = len(res.x)
+        err = np.sqrt(np.clip(np.diag(cov), 0, None))
+        return err, cov
+
+    def chi2_by_window(self, p):
+        out = {}
+        for w in self.W:
+            if self.metal_only and w.kind == 'H': continue
+            r = window_resid(w, p, self.K)
+            out[w.name] = (float(r @ r), int(len(w.gi) - w.order - 1))
+        return out
+
+CFG = dict(lyman_n=list(range(2, 14)), half_lya=1600., half_ly3=450., half_lyn=320.,
+           metal_lines=['SiII1260', 'OI1302', 'SiII1304', 'CII1334', 'SiII1526', 'FeII1608'], half_metal=110.,
+           order_lya=5, order_ly=3, order_metal=2)
+from scipy.ndimage import uniform_filter1d
+
+def theta_ma(rho):
+    return (1 - np.sqrt(1 - 4 * rho ** 2)) / (2 * rho)
+
+def start_params(stageA, K, logNHI_main=20.3):
+    sA = stageA[str(K)]['params']
+    p = {}
+    for n, v in sA.items():
+        if n == 'lsf_RED': p['lsf_RED'] = v
+        else: p[n] = v
+    # N(HI): put the bulk on the component with the largest O I column
+    oi = [p['logN_OI_%d' % k] for k in range(K)]
+    kmain = int(np.argmax(oi))
+    for k in range(K):
+        p['logNHI_%d' % k] = logNHI_main if k == kmain else 18.0
+        p['logT%d' % k] = 4.0
+    p.update(dict(dv_HD=0.0, logDH=-4.6, zero_BLUE=0.0, zero_RED=0.0))
+    p['lsf_BLUE'] = p['lsf_RED']
+    return p
+
+def make_fitter(W, K, mode):
+    """mode: dict with dv_range, tie_T, tie_lsf, lsf_range, logT_range, lsf_fixed(None or value), fix_dv(None or value)"""
+    fixed = {}
+    if mode.get('fix_dv') is not None: fixed['dv_HD'] = mode['fix_dv']
+    if mode.get('lsf_fixed') is not None:
+        fixed['lsf_RED'] = mode['lsf_fixed']; fixed['lsf_BLUE'] = mode['lsf_fixed']
+    F = Fitter(W, K, fixed=fixed, dv_range=mode.get('dv_range', 15.0), tie_T=mode.get('tie_T', True),
+                     tie_lsf=mode.get('tie_lsf', True), lsf_range=tuple(mode.get('lsf_range', (0.5, 1.3))),
+                     logT_range=tuple(mode.get('logT_range', (3.7, 4.5))))
+    return F
+
+def vec(F, p):
+    return np.array([p[n] for n in F.free], float)
+
+def joint_fit(F, p0, nfev=150):
+    r = F.fit(vec(F, p0), max_nfev=nfev)
+    return r
+
+def find_interloper(F, p, w, thr, rng_starts=((20., 13.5), (30., 14.5), (15., 13.0))):
+    K = F.K
+    r, Tm, cont, a = window_resid(w, p, K, True)
+    model = cont * Tm + p['zero_' + w.arm]
+    rr = np.zeros(len(w.v)); rr[w.gi] = ((w.d - model) / w.s)[w.gi]
+    S = uniform_filter1d(rr, 5, mode='constant') * np.sqrt(5)
+    if S.min() > -3.5: return None
+    i = int(np.argmin(S)); v0 = w.v[i]
+    base = float(r @ r)
+    best = None
+    for b0, n0 in rng_starts:
+        for dv in (0.0,):
+            w.interl.append([v0 + dv, np.log10(b0), n0])
+            def f(q):
+                w.interl[-1] = list(q)
+                return window_resid(w, p, K)
+            lo = [w.v.min() - 50, np.log10(10.), 11.0]; hi = [w.v.max() + 50, np.log10(90.), 16.8]
+            try:
+                res = least_squares(f, [v0 + dv, np.log10(b0), n0], bounds=(lo, hi), x_scale='jac', diff_step=1e-5, max_nfev=60)
+                d = base - 2 * res.cost
+                if best is None or d > best[0]: best = (d, list(res.x))
+            except Exception:
+                pass
+            w.interl.pop()
+    if best is not None and best[0] > thr:
+        return best
+    return None
+
+def stage0_fit(F, p, cfg, log=print):
+    """find the forest interlopers with D/H and the H/D-metal offset held at their start values"""
+    F0 = Fitter(F.W, F.K, fixed=dict(F.fixed, logDH=p['logDH'], dv_HD=p['dv_HD']), dv_range=F.dv_range, tie_T=F.tie_T, tie_lsf=F.tie_lsf, lsf_range=F.lsf_range, logT_range=F.logT_range)
+    r = F0.fit(vec(F0, p), max_nfev=cfg.get('nfev', 120)); p = F0.full(r.x[:len(F0.free)])
+    for cyc in range(cfg.get('stage0_cycles', 3)):
+        added = 0
+        for w in F.W:
+            if w.kind != 'H' or len(w.interl) >= (cfg['max_interl_lya'] if w.key == 2 else cfg['max_interl']): continue
+            c = find_interloper(F0, p, w, cfg['interl_dchi2'])
+            if c is not None: w.interl.append(c[1]); added += 1
+        if added == 0: break
+        r = F0.fit(vec(F0, p), max_nfev=cfg.get('nfev', 120)); p = F0.full(r.x[:len(F0.free)])
+        log('  stage0 cycle %d chi2 %.1f n_interl %d' % (cyc, 2 * r.cost, F.n_interl()))
+    return p
+
+def full_fit(F, p0, cfg, log=print, max_cycles=8, record=None):
+    p = dict(p0)
+    p = stage0_fit(F, p, cfg, log=log)
+    r = joint_fit(F, p, nfev=cfg.get('nfev', 120)); p = F.full(r.x[:len(F.free)])
+    log('  initial chi2 %.1f' % (2 * r.cost))
+    for cyc in range(max_cycles):
+        added = 0
+        if cfg.get('interlopers', True):
+            for w in F.W:
+                if w.kind != 'H' or len(w.interl) >= (cfg['max_interl_lya'] if w.key == 2 else cfg['max_interl']): continue
+                c = find_interloper(F, p, w, cfg['interl_dchi2'])
+                if c is not None:
+                    w.interl.append(c[1]); added += 1
+                    log('   +interloper in %s dchi2=%.1f v=%.1f b=%.1f logN=%.2f' % (w.name, c[0], c[1][0], 10 ** c[1][1], c[1][2]))
+        if added == 0: break
+        r = joint_fit(F, p, nfev=cfg.get('nfev', 120)); p = F.full(r.x[:len(F.free)])
+        log('  cycle %d chi2 %.1f n_interl %d' % (cyc, 2 * r.cost, F.n_interl()))
+    return r, p
+
+def multi_start(F, p0, cfg, starts, log=print):
+    best = None
+    save = [copy.deepcopy(w.interl) for w in F.W]
+    for (dv, ldh) in starts:
+        for w, s in zip(F.W, save): w.interl = copy.deepcopy(s)
+        pp = dict(p0); pp['dv_HD'] = dv if F.fixed.get('dv_HD') is None else F.fixed['dv_HD']; pp['logDH'] = ldh
+        r, p = full_fit(F, pp, cfg, log=log)
+        log(' start dv=%+.1f ldh=%.2f -> chi2 %.1f' % (dv, ldh, 2 * r.cost))
+        if best is None or r.cost < best[0].cost: best = (r, p, copy.deepcopy([w.interl for w in F.W]))
+    r, p, inter = best
+    for w, it in zip(F.W, inter): w.interl = it
+    return r, p
+
+def summarize(F, r, p):
+    nf = len(F.free)
+    npts = sum(len(w.gi) for w in F.W) + (1 if F.lsf_prior else 0)
+    npar = len(r.x)
+    chi2 = 2 * r.cost
+    dof = npts - npar
+    err, cov = F.errors(r)
+    out = dict(chi2=chi2, dof=int(dof), chi2_red=chi2 / dof, n_interl=F.n_interl())
+    for i, n in enumerate(F.free):
+        out['err_' + n] = float(err[i])
+    return out, err, cov
+
+def truth_params(stageA, K, logDH, dv):
+    p = start_params(stageA, K)
+    oi = [p['logN_OI_%d' % k] for k in range(K)]
+    order = np.argsort(oi)[::-1]
+    # N(HI): bulk on the strongest O I component, a secondary one, a small third
+    lN = [20.30, 19.55, 17.5][:K]
+    for rank, k in enumerate(order): p['logNHI_%d' % k] = lN[rank]
+    for k in range(K): p['logT%d' % k] = 4.0
+    p.update(dict(dv_HD=dv, logDH=logDH, zero_BLUE=-0.015, zero_RED=-0.01))
+    p['lsf_BLUE'] = p['lsf_RED']
+    return p
+
+def synthesize(W, p, K, rng, n_interl_mean=1.5, noise=True):
+    W2 = []
+    for w0 in W:
+        w = copy.copy(w0)
+        w.interl = []
+        if w.kind == 'H':
+            n = rng.poisson(n_interl_mean * (6 if w.key == 2 else 1))
+            for _ in range(n):
+                w.interl.append([rng.uniform(w.v.min() + 10, w.v.max() - 10), np.log10(rng.uniform(15, 40)), rng.uniform(12.6, 14.8)])
+        Tm = window_model(w, p, K)
+        # continuum: level from real data upper envelope, gentle slope
+        lvl = np.nanpercentile(w0.d[w0.good], 90) if w.key != 2 or w.kind != 'H' else 1.5
+        x = np.linspace(-1, 1, len(w.v))
+        cont = lvl * (1 + 0.05 * x + 0.03 * x ** 2)
+        m = cont * Tm + p['zero_' + w.arm]
+        e = w.s.copy()
+        if noise:
+            rho = RHO1[w.arm]
+            th = theta_ma(rho)
+            ee = rng.standard_normal(len(m) + 1)
+            nz = (ee[1:] + th * ee[:-1]) / np.sqrt(1 + th ** 2)
+            m = m + nz * e
+        w.d = m
+        w.truth_interl = copy.deepcopy(w.interl)
+        w.interl = []
+        W2.append(w)
+    return W2

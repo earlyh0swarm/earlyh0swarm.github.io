@@ -1,0 +1,13 @@
+{
+ "K": 3,
+ "chi2": 3332.9,
+ "dof": 2811,
+ "dv_HD_kms": -0.032,
+ "logN_HI_total": 20.405,
+ "lsf_scale": 0.647,
+ "n_interlopers": 39,
+ "quantity": "log10(D/H)",
+ "sigma": 0.016,
+ "value": -4.6636,
+ "z_abs": 3.04973
+}

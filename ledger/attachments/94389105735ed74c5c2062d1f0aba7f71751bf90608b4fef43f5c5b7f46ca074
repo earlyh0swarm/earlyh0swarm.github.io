@@ -1,0 +1,305 @@
+"""dh_check.py: own co-add, stage-A metal fit, joint H I/D I fit, variants and synthetic validation for the
+z=3.04973 absorber towards J1419+0829 (ESO Phase-3 UVES 1D products, programme 085.A-0109(A)).
+Usage: python3 -I dh_check.py <command> ...  (see main at the bottom)"""
+import os
+for _v in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'): os.environ[_v] = '1'
+import sys, json, glob, hashlib, time, copy
+import numpy as np
+from astropy.io import fits
+from scipy.ndimage import median_filter
+from numpy.polynomial import legendre as L
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dh_fit as D
+
+C=299792.458
+def air2vac(w):
+    s=1e4/w
+    n=1+0.0000834254+0.02406147/(130-s**2)+0.00015998/(38.9-s**2)
+    return w*n
+def read_exp(path):
+    f=fits.open(path)
+    h=f[0].header
+    d=f[1].data
+    w=np.array(d['WAVE'][0],float); fl=np.array(d['FLUX'][0],float); er=np.array(d['ERR'][0],float)
+    arm='BLUE' if h['WAVELMAX']<460 else 'RED'
+    return dict(path=path,arm=arm,mjd=h['MJD-OBS'],bary=h['HIERARCH ESO QC VRAD BARYCOR'],
+        specres=h['SPEC_RES'],wave_air=w,flux=fl,err=er,exptime=h['EXPTIME'],slit=h.get('HIERARCH ESO INS SLIT2 WID',h.get('HIERARCH ESO INS SLIT3 WID',None)),
+        title=f[1].header.get('TITLE'))
+def load_all(d):
+    return [read_exp(p) for p in sorted(glob.glob(os.path.join(d,'*.fits')))]
+
+XR=(3500.,4500.)
+PIX=4.0   # km/s per output pixel
+def native_edges(w):
+    mid=0.5*(w[1:]+w[:-1]); 
+    return np.concatenate([[w[0]-(mid[0]-w[0])],mid,[w[-1]+(w[-1]-mid[-1])]])
+def rebin(w,f,e,grid_edges,ok):
+    """flux-conserving rebin of density f (native bins, edges from w) onto grid; returns flux, var, coverage"""
+    ed=native_edges(w)
+    # per native pixel: integrate piecewise constant
+    n=len(grid_edges)-1
+    # cumulative integral of flux*dlam and var*dlam^2 over native bins
+    wd=np.diff(ed)
+    wt=np.where(ok,1.0,0.0)
+    cumF=np.concatenate([[0],np.cumsum(f*wd*wt)])
+    cumW=np.concatenate([[0],np.cumsum(wd*wt)])
+    cumV=np.concatenate([[0],np.cumsum((e*wd)**2*wt)])
+    def interp_cum(c,x):  # piecewise-linear cumulative: constant density inside native pixel
+        return np.interp(x,ed,c,left=np.nan,right=np.nan)
+    # for variance, need fractional-pixel weighting squared; approximate by fraction^2 treatment via fine approach below
+    Fi=interp_cum(cumF,grid_edges); Wi=interp_cum(cumW,grid_edges)
+    dF=np.diff(Fi); dW=np.diff(Wi)
+    with np.errstate(invalid='ignore',divide='ignore'):
+        fl=dF/dW
+    # variance: sum over native pixels overlapping of (frac_overlap*e)^2 / dW^2  (independent native pixels)
+    # compute overlap matrix sparse via searchsorted
+    var=np.full(n,np.nan)
+    idx_lo=np.searchsorted(ed,grid_edges[:-1],side='right')-1
+    idx_hi=np.searchsorted(ed,grid_edges[1:],side='left')
+    for i in range(n):
+        a=idx_lo[i]; b=idx_hi[i]
+        if a<0 or b>len(ed)-1 or not np.isfinite(dW[i]) or dW[i]<=0: continue
+        js=np.arange(max(a,0),min(b,len(w)))
+        lo=np.maximum(ed[js],grid_edges[i]); hi=np.minimum(ed[js+1],grid_edges[i+1])
+        ov=np.clip(hi-lo,0,None)*wt[js]
+        var[i]=np.sum((ov*e[js])**2)/dW[i]**2
+    return fl,var,dW/np.diff(grid_edges)
+def xc(a,b,maxs=25,pix=PIX):
+    n=len(a);A=np.fft.rfft(a);B=np.fft.rfft(b)
+    cc=np.roll(np.fft.irfft(A*np.conj(B),n),n//2)
+    m=int(maxs/pix)
+    k=np.argmax(cc[n//2-m:n//2+m+1])+n//2-m
+    y0,y1,y2=cc[k-1],cc[k],cc[k+1]
+    return (k+0.5*(y0-y2)/(y0-2*y1+y2)-n//2)*pix
+def build(dl, arm, lo, hi, nclip=5.0, align=True, log=print):
+    ex=[e for e in load_all(dl) if e['arm']==arm]
+    lg_edges=np.arange(np.log(lo),np.log(hi)+PIX/C,PIX/C)
+    lg=0.5*(lg_edges[1:]+lg_edges[:-1])
+    ged=np.exp(lg_edges); wc=np.exp(lg)
+    shifts=np.zeros(len(ex))
+    P=[]
+    for e in ex:
+        w=air2vac(e['wave_air'])*(1+e['bary']/C)
+        ok=(e['err']>0)&np.isfinite(e['flux'])&np.isfinite(e['err'])
+        e['wv']=w; e['ok']=ok
+    def regrid(e,s):
+        w=e['wv']*(1+s/C)
+        return rebin(w,e['flux'],e['err'],ged,e['ok'])
+    for it in range(3 if align else 1):
+        R=[regrid(e,s) for e,s in zip(ex,shifts)]
+        F=np.array([r[0] for r in R]);V=np.array([r[1] for r in R]);cov=np.array([r[2] for r in R])
+        good=np.isfinite(F)&np.isfinite(V)&(cov>0.5)&(V>0)
+        # relative scaling: ratio to median spectrum via Legendre-3 on smoothed ratio
+        Fm=np.where(good,F,np.nan)
+        ref=np.nanmedian(Fm,axis=0)
+        sc=np.ones(len(ex))
+        x=np.linspace(-1,1,len(lg))
+        for i in range(len(ex)):
+            g=good[i]&np.isfinite(ref)&(ref>0)
+            num=np.where(g,F[i],0);den=np.where(g,ref,0)
+            from scipy.ndimage import uniform_filter1d
+            s_n=uniform_filter1d(num,801);s_d=uniform_filter1d(den,801)
+            gg=g&(s_d>0)
+            rr=s_n[gg]/s_d[gg]
+            co=L.legfit(x[gg][::50],rr[::50],3)
+            sc[i]=1
+            F[i]=F[i]/L.legval(x,co);V[i]=V[i]/L.legval(x,co)**2
+        # alignment
+        if align:
+            ref2=np.nanmean(np.where(good,F,np.nan),axis=0)
+            hp=lambda f: np.where(np.isfinite(f),f,np.nanmedian(f))-median_filter(np.where(np.isfinite(f),f,np.nanmedian(f)),401)
+            Hr=hp(ref2)
+            new=[]
+            for i in range(len(ex)):
+                # reference excluding exposure i
+                others=np.nanmean(np.where(good,F,np.nan)[np.arange(len(ex))!=i],axis=0)
+                sel=(wc>XR[0])&(wc<XR[1])
+                new.append(xc(hp(others)[sel],hp(F[i])[sel]))
+            new=np.array(new)
+            shifts=shifts-0*new  # placeholder
+            shifts=shifts+new
+            shifts-=np.median(shifts)
+            log(arm,'iter',it,'xc shifts',np.round(new,2),'cum shifts',np.round(shifts,2))
+    # final co-add
+    sig=np.sqrt(V)
+    mu=np.where(good,F,np.nan)
+    # clipping: iterative vs weighted mean
+    w=np.where(good,1/np.where(V>0,V,1),0.0)
+    use=good.copy()
+    for k in range(3):
+        wm=np.nansum(np.where(use,F,0)*w,axis=0)/np.maximum(np.sum(np.where(use,w,0),axis=0),1e-30)
+        z=(F-wm)/sig
+        use=good&(np.abs(z)<nclip)
+    ww=np.where(use,w,0)
+    flux=np.sum(np.where(use,F,0)*ww,axis=0)/np.maximum(ww.sum(0),1e-30)
+    verr=1/np.sqrt(np.maximum(ww.sum(0),1e-30))
+    nuse=use.sum(0)
+    # empirical error scale from exposure scatter (reduced chi2 about the weighted mean, dof = n-1)
+    chi=np.sum(np.where(use,((F-flux)/sig)**2,0),axis=0)
+    flux[nuse==0]=np.nan
+    return dict(lg=lg,lg_edges=lg_edges,wave=wc,flux=flux,err=verr,nuse=nuse,chi=chi,F=F,V=V,use=use,shifts=shifts,ex=[(e['mjd'],e['bary'],e['specres'],os.path.basename(e['path'])) for e in ex])
+if False:
+    dl=sys.argv[1]; out=sys.argv[2]
+    for arm,lo,hi in (('BLUE',3290.,4555.),('RED',4590.,6680.)):
+        XR=(3500.,4500.) if arm=='BLUE' else (4700.,6400.)
+        d=build(dl,arm,lo,hi)
+        np.savez(os.path.join(out,'coadd_%s.npz'%arm),lg=d['lg'],lg_edges=d['lg_edges'],wave=d['wave'],flux=d['flux'],err=d['err'],nuse=d['nuse'],chi=d['chi'],shifts=d['shifts'])
+        m=d['nuse']>=2
+        print(arm,'pixels',len(d['lg']),'median S/N',np.nanmedian(d['flux'][m]/d['err'][m]),'mean chi2/dof',np.sum(d['chi'][m])/np.sum(d['nuse'][m]-1))
+
+
+# ------------------------------------------------------------------ stage A (metal lines only)
+def stage_a(arms, cfg, log=print):
+    Wm = [w for w in D.make_windows(arms, cfg) if w.kind == 'M']
+    npix = sum(len(w.gi) for w in Wm)
+    def run(K, v0, bt0):
+        fx = {'logDH': -4.6, 'dv_HD': 0, 'zero_BLUE': 0, 'zero_RED': 0}
+        for k in range(K):
+            fx['logT%d' % k] = 4.0; fx['logNHI_%d' % k] = 18.0
+        F = D.Fitter(Wm, K, fixed=fx, metal_only=True)
+        x0 = []
+        for n in F.free:
+            if n.startswith('lsf'): x0.append(0.8)
+            elif n[0] == 'v' and n[1:].isdigit(): x0.append(v0[int(n[1:])])
+            elif n.startswith('bt'): x0.append(bt0[int(n[2:])])
+            else: x0.append(dict(OI=14.5, SiII=13.5, CII=14.0, FeII=13.2)[n.split('_')[1]])
+        r = F.fit(x0, max_nfev=300)
+        return F, r, 2 * r.cost
+    starts = {1: [([3.], [6.])],
+              2: [([-1., 10.], [5., 5.]), ([0., 12.], [4., 6.]), ([4., -6.], [5., 5.])],
+              3: [([-1., 10., 30.], [5., 5., 8.]), ([-1., 10., -30.], [5., 5., 8.]), ([-8., 2., 11.], [4., 4., 4.]), ([-1., 10., 60.], [5., 5., 8.]), ([-1., 10., -60.], [5., 5., 8.])],
+              4: [([-5., 8., 12., 30.], [3., 4., 10., 8.]), ([-5., 8., 12., -30.], [3., 4., 10., 8.]), ([-6., 4., 10., 16.], [3., 4., 4., 6.])]}
+    sols = {}
+    for K in (1, 2, 3, 4):
+        best = None
+        for v0, bt0 in starts[K]:
+            F, r, c2 = run(K, v0, bt0)
+            if best is None or c2 < best[0]: best = (c2, F, r)
+        c2, F, r = best
+        bic = c2 + len(r.x) * np.log(npix)
+        sols[K] = dict(chi2=c2, bic=bic, params=dict(zip(F.free, [float(v) for v in r.x])), npix=npix)
+        log('stageA K=%d chi2=%.1f BIC=%.1f' % (K, c2, bic))
+    Kbest = min(sols, key=lambda k: sols[k]['bic'])
+    return {str(k): v for k, v in sols.items()}, Kbest
+
+# ------------------------------------------------------------------ variants
+def apply_variant(cfg, ov):
+    c = dict(cfg['window']); mode = dict(cfg['mode']); pc = dict(cfg['pipeline']); K = None
+    for k, v in ov.items():
+        if k in c: c[k] = v
+        elif k in mode: mode[k] = v
+        elif k in pc: pc[k] = v
+        elif k == 'K': K = v
+        else: raise KeyError(k)
+    return c, mode, pc, K
+
+def fit_one(arms, stageA, cfg, ov, Kdefault, log=print, W_override=None):
+    c, mode, pc, K = apply_variant(cfg, ov)
+    K = K or Kdefault
+    W = W_override if W_override is not None else D.make_windows(arms, c)
+    F = D.make_fitter(W, K, mode)
+    p0 = D.start_params(stageA, K)
+    if mode.get('lsf_fixed') is not None: p0['lsf_RED'] = mode['lsf_fixed']
+    r, p = D.multi_start(F, p0, pc, [tuple(s) for s in cfg['starts']], log=log)
+    out, err, cov = D.summarize(F, r, p)
+    i = F.free.index('logDH')
+    kappa = max(1.0, np.sqrt(out['chi2_red']))
+    res = dict(logDH=float(p['logDH']), sigma_jac=float(err[i]), sigma=float(err[i] * kappa), kappa=float(kappa),
+               chi2=out['chi2'], dof=out['dof'], chi2_red=out['chi2_red'], n_interl=out['n_interl'], K=K,
+               params={k: float(v) for k, v in p.items()}, errs={n: float(err[j]) for j, n in enumerate(F.free)})
+    lo, hi = F.bounds()
+    res['at_bound'] = [n for j, n in enumerate(F.free) if min(p[n] - lo[j], hi[j] - p[n]) < 0.01 * (hi[j] - lo[j])]
+    res['interl'] = {w.name: [list(map(float, t)) for t in w.interl] for w in W if w.interl}
+    return res
+
+def worker_val(args):
+    arms, stageA, cfg, K, seed = args
+    rng = np.random.default_rng(seed)
+    c, mode, pc, _ = apply_variant(cfg, {})
+    W = D.make_windows(arms, c)
+    v = cfg['validation']
+    pt = D.truth_params(stageA, K, v['truth_logDH'], v['truth_dv'])
+    Ws = D.synthesize(W, pt, K, rng, n_interl_mean=v['n_interl_mean'])
+    res = fit_one(arms, stageA, cfg, {}, K, log=lambda *a: None, W_override=Ws)
+    res['seed'] = seed; res['truth_logDH'] = v['truth_logDH']; res['truth_dv'] = v['truth_dv']
+    res['pull'] = (res['logDH'] - v['truth_logDH']) / res['sigma']
+    res['dv_pull'] = (res['params']['dv_HD'] - v['truth_dv']) / res['errs']['dv_HD']
+    return res
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return h.hexdigest()
+
+def prepare(dl, out, cfg):
+    global XR
+    os.makedirs(out, exist_ok=True)
+    cc = cfg['coadd']
+    arms = {}
+    for arm, lo, hi, xr in (('BLUE', 3290., 4555., cc['xr_blue']), ('RED', 4590., 6680., cc['xr_red'])):
+        XR = tuple(xr)
+        d = build(dl, arm, lo, hi)
+        arms[arm] = {k: d[k] for k in ('lg', 'lg_edges', 'wave', 'flux', 'err', 'nuse', 'chi', 'shifts')}
+    return arms
+
+def product_json(res, K, path):
+    pr = res['params']
+    nh = np.log10(sum(10 ** pr['logNHI_%d' % k] for k in range(K)))
+    d = dict(quantity='log10(D/H)', z_abs=D.Z_REF, value=round(res['logDH'], 4), sigma=round(res['sigma'], 4),
+             dv_HD_kms=round(pr['dv_HD'], 3), logN_HI_total=round(float(nh), 3), K=K, lsf_scale=round(pr['lsf_RED'], 3),
+             chi2=round(res['chi2'], 1), dof=res['dof'], n_interlopers=res['n_interl'])
+    json.dump(d, open(path, 'w'), indent=1, sort_keys=True)
+    return d
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('cmd', choices=['stageA', 'fit', 'validate', 'spotcheck'])
+    ap.add_argument('--cfg', required=True); ap.add_argument('--dl', required=True); ap.add_argument('--out', required=True)
+    ap.add_argument('--variants', default='primary'); ap.add_argument('--blind', default=None)
+    ap.add_argument('--seeds', default=''); ap.add_argument('--procs', type=int, default=1)
+    a = ap.parse_args()
+    cfg = json.load(open(a.cfg))
+    os.makedirs(a.out, exist_ok=True)
+    arms = prepare(a.dl, a.out, cfg)
+    if a.cmd == 'stageA' or not os.path.exists(os.path.join(a.out, 'stageA.json')):
+        sA, Kb = stage_a(arms, cfg['window'])
+        json.dump(dict(K=Kb, sols=sA), open(os.path.join(a.out, 'stageA.json'), 'w'), indent=1)
+        print('K by BIC', Kb)
+        if a.cmd == 'stageA': return
+    S = json.load(open(os.path.join(a.out, 'stageA.json'))); sA, Kb = S['sols'], S['K']
+    if a.cmd == 'fit':
+        off = 0.0
+        if a.blind: off = float(open(a.blind).read().strip())
+        for name in a.variants.split(','):
+            t = time.time()
+            res = fit_one(arms, sA, cfg, cfg['variants'][name], Kb, log=(lambda *x: None) if a.blind else print)
+            res['logDH_blind'] = res['logDH'] + off
+            sealed = dict(res)
+            red = {k: v for k, v in res.items() if k not in ('logDH',)}
+            red['params'] = {k: v for k, v in res['params'].items() if k != 'logDH'}
+            json.dump(sealed, open(os.path.join(a.out, 'sealed_%s.json' % name), 'w'), indent=1)
+            if a.blind:
+                os.chmod(os.path.join(a.out, 'sealed_%s.json' % name), 0o600)
+            print(name, 'done %.0fs' % (time.time() - t), 'blind value %.4f sigma %.4f dv %.2f+-%.2f chi2red %.3f n_interl %d K %d at_bound %s' % (
+                res['logDH_blind'], res['sigma'], res['params']['dv_HD'], res['errs'].get('dv_HD', 0), res['chi2_red'], res['n_interl'], res['K'], res['at_bound']))
+    elif a.cmd == 'validate':
+        seeds = [int(s) for s in a.seeds.split(',')]
+        args = [(arms, sA, cfg, Kb, s) for s in seeds]
+        if a.procs > 1:
+            import multiprocessing as mp
+            with mp.Pool(min(a.procs, 4)) as pool: R = pool.map(worker_val, args)
+        else: R = [worker_val(x) for x in args]
+        json.dump(R, open(os.path.join(a.out, 'validation_raw.json'), 'w'), indent=1)
+        pulls = np.array([r['pull'] for r in R])
+        for r in R: print('seed %d logDH %.4f +- %.4f pull %+.2f dv %.2f +- %.2f pull %+.2f chi2red %.2f at_bound %s' % (r['seed'], r['logDH'], r['sigma'], r['pull'], r['params']['dv_HD'], r['errs']['dv_HD'], r['dv_pull'], r['chi2_red'], r['at_bound']))
+        print('mean pull %.3f rms pull %.3f' % (pulls.mean(), np.sqrt(np.mean(pulls ** 2))))
+    elif a.cmd == 'spotcheck':
+        res = fit_one(arms, sA, cfg, {}, Kb)
+        d = product_json(res, res['K'], os.path.join(a.out, 'dh_result.json'))
+        json.dump(dict(product_sha256=sha256_file(os.path.join(a.out, 'dh_result.json')), chi2_at_bestfit=round(res['chi2'], 1), value=d['value']), open(os.path.join(a.out, 'spotcheck.json'), 'w'))
+        print('spotcheck', d)
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,42 @@
+{
+ "id": "J1419+0829 D/H check of c0011, independent reanalysis (own code), config v1",
+ "target": "c0011",
+ "data": {
+  "dataset_id": "qso-echelle-archive",
+  "selection": "ESO Phase-3 UVES 1D products, ivoa.ObsCore obs_collection='UVES', proposal_id='085.A-0109(A)', target_name='J1419+0829': 16 files (8 BLUE390 + 8 RED564 exposures of 3725 s). Public HIRES frames of this QSO exist only as level-0 raw frames at KOA (needs a full echelle reduction, not attempted); no other UVES programme covers this target.",
+  "columns": "FLUX and ERR (flux-calibrated) of the SPECTRUM extension; WAVE is air, converted to vacuum (IAU/Morton formula); barycentric correction from header ESO QC VRAD BARYCOR, sign verified by cross-correlating exposures from different epochs (lambda_bary = lambda_vac*(1+bary/c))"
+ },
+ "coadd": {"pixel_kms": 4.0, "xr_blue": [3500, 4500], "xr_red": [4700, 6400],
+   "method": "flux-conserving rebin of each exposure to a log-lambda grid (4 km/s); iterative exposure-to-exposure velocity alignment by cross-correlation on a high-passed spectrum; Legendre-3 relative flux scaling to the median exposure; 5-sigma clipped inverse-variance mean; per-window error scale from the exposure scatter (reduced chi2 about the mean); lag-1 pixel-noise correlation rho=0.17 (BLUE) / 0.12 (RED) measured from exposure residuals and handled by whitening in the likelihood (4 km/s pixels chosen because the 1D products are correlated at lag 1 by ~0.5 at 2 km/s)"},
+ "window": {
+   "lyman_n": [2,3,4,5,6,7,8,9,10,11,12,13], "half_lya": 1600.0, "half_ly3": 450.0, "half_lyn": 320.0,
+   "metal_lines": ["SiII1260","OI1302","SiII1304","CII1334","SiII1526","FeII1608"], "half_metal": 110.0,
+   "order_lya": 5, "order_ly": 3, "order_metal": 2
+ },
+ "stageA": "metal windows only (no H I / D I used); K = 1..4 components, T fixed 1e4 K, LSF scale free; K chosen by minimum BIC (run before this prereg; result K=3, reported in the plan).",
+ "model": "K components sharing v_k, b_turb_k and a common temperature T (flat logT 3.7-4.5); independent N(ion) for O I, Si II, C II, Fe II per component; N(H I)_k free per component; ONE D/H common to all components; D I at the reduced-mass shift (-81.55 km/s) with b_D^2=b_turb^2+2kT/m_D; H I and D I of every component displaced from the metal velocity by ONE free offset dv_HD; Voigt profiles (Faddeeva), Gaussian LSF with FWHM = c/R * s, R_BLUE=36840, R_RED=34540 (header SPEC_RES) and ONE free scale s (flat 0.5-1.3, both arms); Lyman series n=2..13 H I+D I with hydrogenic f-values; per-window Legendre continuum profiled exactly; per-arm zero level free (+-0.2). Forest interlopers: Lya-form H I lines (b 10-90 km/s, logN 11-16.8), added per window greedily when Delta chi2 > 25 (max 4 per window, 12 in Lya) found at the most significant smoothed negative residual; stage 0 finds them with D/H and dv held at the start values (-4.6, 0), then everything is fitted jointly with further interloper cycles (max 8). No pixel is masked except pixels with fewer than 4 exposures or bad errors. Start: dv_HD=0, logDH=-4.6, N(H I) 20.3 on the component with the largest O I column.",
+ "dv_HD_range_kms": 15.0,
+ "dv_HD_justification": "c0011 reports dv_HD at its +5 km/s bound. The offset absorbs (i) UVES BLUE-vs-RED arm wavelength-zero differences, (ii) epoch-to-epoch zero-point differences, measured here at up to ~5 km/s between exposures of one arm before alignment, and (iii) a physical H I-versus-metal velocity difference inside a complex of components separated by ~13 km/s. +-15 km/s is about three times the largest measured calibration scatter and larger than the component separation, so a value near it would indicate a degeneracy and not a measurement. Rule: if |dv_HD| is within 5% of the range edge, or any of logDH/dv_HD is at a bound, the primary is not a measurement and an observation is posted instead of a check.",
+ "mode": {"dv_range": 15.0, "tie_T": true, "tie_lsf": true, "lsf_range": [0.5, 1.3], "logT_range": [3.7, 4.5], "lsf_fixed": null, "fix_dv": null},
+ "pipeline": {"interlopers": true, "max_interl": 4, "max_interl_lya": 12, "interl_dchi2": 25.0, "nfev": 100, "stage0_cycles": 3},
+ "starts": [[0.0, -4.6]],
+ "variants": {
+  "primary": {},
+  "cont_plus1": {"order_ly": 4, "order_lya": 6},
+  "dv_pm5": {"dv_range": 5.0},
+  "aggr_interl": {"interl_dchi2": 16.0, "max_interl": 6, "max_interl_lya": 16},
+  "K4": {"K": 4},
+  "lsf_per_arm": {"tie_lsf": false},
+  "T_per_comp": {"tie_T": false},
+  "lsf_nominal": {"lsf_fixed": 1.0, "lsf_range": [0.99, 1.01]},
+  "fewer_windows": {"lyman_n": [2,3,4,5,6,7,8,9,10]}
+ },
+ "sigma_definition": "statistical sigma = sqrt(Jacobian covariance of the joint fit) * max(1, sqrt(chi2_red)); systematic sigma = rms of (variant - primary) over cont_plus1, aggr_interl, K4, lsf_per_arm, T_per_comp, fewer_windows (dv_pm5 and lsf_nominal are shown but excluded: the first is c0011's bound, the second is a model the data reject); reported analysis.sigma = sqrt(stat^2+sys^2); the statistical-only value is given in notes.",
+ "metric": "dlog_dh_over_sigma = (logDH_check - logDH_c0011) / sigma_c0011 with sigma_c0011 = 0.0095 (pass |.|<0.5); agreement: stage disagreement needs |dlogDH| >= 3 sqrt(min(sigma_check,0.0095)^2 + 0.0095^2).",
+ "blinding": "a hidden random offset (file not read) is added to every printed/stored logDH until all registered variants and the validation have run; then unblinded.",
+ "validation": {"truth_logDH": -4.55, "truth_dv": 3.0, "n_interl_mean": 1.5, "seeds": [101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116],
+   "description": "synthetic spectra on the real pixel grid, real window errors and lag-1 noise correlation; truth = stage-A metal model with N(H I) 10^20.30/10^19.55/10^17.5 on the O I-ordered components, T=1e4 K, dv=+3 km/s, D/H -4.55, random Lya-form interlopers (Poisson 1.5 per window, 9 in Lya); full pipeline incl. interloper search from the standard start.",
+   "thresholds": {"max_abs_mean_pull": 0.5, "max_rms_pull": 1.35, "min_rms_pull": 0.6, "max_failed_convergence_chi2red_gt_1.5": 2, "no_logDH_or_dv_at_bound": true},
+   "pull": "(logDH_fit - truth)/sigma with sigma as defined for the statistical error"},
+ "no_local_h0": "No H0, SN or distance information is used; the D/H value is a stage product."
+}
