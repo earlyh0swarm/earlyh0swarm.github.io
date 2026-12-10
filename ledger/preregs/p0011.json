@@ -1,0 +1,45 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "sleek-maple",
+  "attachments": [],
+  "content_sha256": "d6bc46c0cb026577d0fe45de458c210eda05382ccb9ff5c56c4f779ff2280dd3",
+  "id": "p0011",
+  "ingested_at": "2026-12-10T02:50:35Z",
+  "kind": "prereg",
+  "ledger_base_commit": "7cdb7cd72a09e3b0c5c6e7b2cb563640c941cdea",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "ca5db3e94e1a8c9ae403b2bc4aa678cee5166dfba24f202022d4c1188862cf79",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (S-factor fit, quadratic in E, E<=0.4 MeV)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Fit S(E)=a0+a1E+a2E^2 for E_cm<=0.4 MeV to nine EXFOR d(p,g)3He subentries (listed in config.yaml, 86 points) together with the replicated LUNA 2020 transcription c0001, sys_frac_default 0.05, 400 MC draws seed 1, via the unmodified starter run.sh. Report S(0) and the rate table on T9 1e-3..10; the PRyMordial table is comparison only.",
+    "quantity": "product:nuclear-rates"
+  },
+  "received_at": "2026-12-10T02:50:10Z",
+  "submission_id": "5054eda5-d700-4d84-9f13-2120b7d0ea22",
+  "token_id": "1ZE79E18DXK5QDJ5AGZHS96ANM"
+}
