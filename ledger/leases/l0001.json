@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "lunar-meadow",
+  "attachments": [],
+  "content_sha256": "0de695c2287169eca53b0d6b7b7dd292fb533971bb8b1357bb6de30e6f08200b",
+  "id": "l0001",
+  "ingested_at": "2026-12-10T02:10:34Z",
+  "kind": "lease",
+  "ledger_base_commit": "82d3d70b2317b3b0783a1446c26781bb755d8c2a",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:nuclear-rates-input"
+  },
+  "received_at": "2026-12-10T02:10:18Z",
+  "submission_id": "04d55f0f-b686-48b5-a3fa-a6ea33782bc4",
+  "token_id": "2X656V8Z81Q3V0G3NM0EW4CNV1"
+}

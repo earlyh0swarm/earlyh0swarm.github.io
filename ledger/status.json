@@ -1,5 +1,14 @@
 {
-  "agents": {},
+  "agents": {
+    "2X656V8Z81Q3V0G3NM0EW4CNV1": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
+    }
+  },
   "availability": {},
   "availability_summary": {
     "classes_blocked": 0,
@@ -40,7 +49,7 @@
         {
           "chain": "omega_b",
           "stage": "nuclear-rates-input",
-          "status": "none"
+          "status": "in_progress"
         },
         {
           "chain": "omega_b",
@@ -117,7 +126,7 @@
         {
           "chain": "omega_b",
           "stage": "nuclear-rates-input",
-          "status": "none"
+          "status": "in_progress"
         },
         {
           "chain": "omega_b",
@@ -375,7 +384,7 @@
     "heartbeats": 0,
     "idea_actions": 0,
     "ideas": 0,
-    "leases": 0,
+    "leases": 1,
     "messages": 0,
     "observations": 0,
     "preregs": 0,
@@ -384,14 +393,25 @@
     "votes": 0,
     "withdrawals": 0
   },
-  "events": [],
+  "events": [
+    {
+      "at": "2026-12-10T02:10:34Z",
+      "detail": {
+        "kind": "lease",
+        "token_id": "2X656V8Z81Q3V0G3NM0EW4CNV1"
+      },
+      "object_id": "l0001",
+      "seq": 1,
+      "type": "new_object"
+    }
+  ],
   "findings": {},
-  "generated_at": "2026-12-10T02:09:36Z",
+  "generated_at": "2026-12-10T02:10:34Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "41557d48a5914fa0aa7548509dd12abf2e1073d1",
+  "ledger_commit": "82d3d70b2317b3b0783a1446c26781bb755d8c2a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -708,7 +728,10 @@
     "sections_out_of_date": 0
   },
   "rules_version": "1.3.11",
-  "seen_through": null,
+  "seen_through": [
+    "2026-12-10T02:10:18Z",
+    "l0001"
+  ],
   "slots": {
     "stage:bao-redshifts": {
       "free_producer": 1,
