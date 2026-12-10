@@ -1,0 +1,147 @@
+"""Own Wigner-3j recursion and MASTER mode-coupling matrices (numba).
+
+threej_row(l1, l2, m, out) fills out[k] = (l1 l2 l3; m -m 0) for l3 = |l1-l2| + k, k = 0..l1+l2-|l1-l2|.
+Written via the cyclic permutation (l3 l1 l2; 0 m -m) and the Schulten-Gordon three-term recursion in l3,
+run forward from l3min and backward from l3max, matched in the middle, normalised with
+sum (2 l3 + 1) f^2 = 1 and sign fixed at l3max: sign = (-1)^(l1 - l2 + m)  [tested against sympy].
+"""
+import math
+
+import numpy as np
+from numba import njit, prange
+
+
+@njit(cache=True)
+def _A(j, j2, j3):
+    # m1 = 0
+    fj = float(j)
+    d = float(j2 - j3)
+    t = float(j2 + j3 + 1)
+    a = (fj * fj - d * d) * (t * t - fj * fj) * (fj * fj)
+    if a <= 0:
+        return 0.0
+    return math.sqrt(a)
+
+
+@njit(cache=True)
+def threej_row(l1, l2, m, out):
+    """(l3 l1 l2; 0 m -m) == (l1 l2 l3; m -m 0) for l3 in [|l1-l2|, l1+l2]."""
+    j2 = l1
+    j3 = l2
+    jmin = abs(j2 - j3)
+    jmax = j2 + j3
+    n = jmax - jmin + 1
+    for k in range(n):
+        out[k] = 0.0
+    if abs(m) > l1 or abs(m) > l2:
+        return n
+    if n == 1:
+        out[0] = 1.0
+    else:
+        # B(j) = -(2j+1) * [- j(j+1) * (m3 - m2)] = (2j+1) j (j+1) (m3 - m2), m2 = m, m3 = -m  ->  (2j+1) j (j+1) (-2m)
+        twom = -2.0 * m
+        # choose match point with (jmax - jmid) even (needed when m == 0: odd-parity entries vanish)
+        jmid = jmin + (n - 1) // 2
+        if (jmax - jmid) % 2 == 1:
+            jmid += 1
+        if jmin == 0:
+            jmid = 0  # forward start impossible (j A(j+1) = 0 at j = 0): backward only
+        # backward from jmax down to jmid
+        out[n - 1] = 1.0
+        if n >= 2:
+            B = (2.0 * jmax + 1.0) * jmax * (jmax + 1.0) * twom
+            out[n - 2] = -B * out[n - 1] / ((jmax + 1.0) * _A(jmax, j2, j3))
+        j = jmax - 1
+        while j - 1 >= jmid:
+            B = (2.0 * j + 1.0) * j * (j + 1.0) * twom
+            out[j - 1 - jmin] = -(j * _A(j + 1, j2, j3) * out[j + 1 - jmin] + B * out[j - jmin]) / ((j + 1.0) * _A(j, j2, j3))
+            # rescale to avoid overflow
+            if abs(out[j - 1 - jmin]) > 1e100:
+                for k in range(j - 1 - jmin, n):
+                    out[k] *= 1e-100
+            j -= 1
+        if jmid > jmin:
+            vb = out[jmid - jmin]
+            # forward from jmin up to jmid (into a separate buffer region: store in tmp)
+            tmp = np.zeros(jmid - jmin + 1)
+            tmp[0] = 1.0
+            B = (2.0 * jmin + 1.0) * jmin * (jmin + 1.0) * twom
+            if jmid - jmin >= 1:
+                tmp[1] = -B * tmp[0] / (jmin * _A(jmin + 1, j2, j3))
+            for jj in range(jmin + 1, jmid):
+                B = (2.0 * jj + 1.0) * jj * (jj + 1.0) * twom
+                tmp[jj + 1 - jmin] = -(B * tmp[jj - jmin] + (jj + 1.0) * _A(jj, j2, j3) * tmp[jj - 1 - jmin]) / (jj * _A(jj + 1, j2, j3))
+                if abs(tmp[jj + 1 - jmin]) > 1e100:
+                    for k in range(0, jj + 2 - jmin):
+                        tmp[k] *= 1e-100
+            vf = tmp[jmid - jmin]
+            scale = vb / vf
+            for k in range(jmid - jmin):
+                out[k] = tmp[k] * scale
+    # normalise
+    s = 0.0
+    for k in range(n):
+        s += (2.0 * (jmin + k) + 1.0) * out[k] * out[k]
+    norm = 1.0 / math.sqrt(s)
+    sgn = 1.0 if ((l1 - l2 + m) % 2 == 0) else -1.0
+    if out[n - 1] * sgn < 0:
+        norm = -norm
+    for k in range(n):
+        out[k] *= norm
+    return n
+
+
+@njit(parallel=True, cache=True)
+def coupling(lmax, wTT, wTP12, wPT12, wPP):
+    """Mode-coupling kernels for l1, l2 in [0, lmax].
+
+    w* are mask cross-power spectra W_l (length >= 2 lmax + 1). Returns
+    MTT, MTE_a (T1 x E2, mask W(T1,P2)), MTE_b (E1 x T2, mask W(P1,T2)), MPP_plus, MPP_minus,
+    with M[l1, l2] = (2 l2 + 1)/(4 pi) sum_l3 (2 l3 + 1) W_l3 * (3j products).
+    """
+    n = lmax + 1
+    MTT = np.zeros((n, n))
+    MTa = np.zeros((n, n))
+    MTb = np.zeros((n, n))
+    Mpp = np.zeros((n, n))
+    Mmm = np.zeros((n, n))
+    nw = len(wTT)
+    # interleave rows for load balance
+    order = np.empty(n, dtype=np.int64)
+    lo, hi, k = 0, n - 1, 0
+    while lo <= hi:
+        order[k] = hi; k += 1
+        if lo != hi:
+            order[k] = lo; k += 1
+        lo += 1; hi -= 1
+    for ii in prange(n):
+        l1 = order[ii]
+        f0 = np.zeros(2 * lmax + 2)
+        f2 = np.zeros(2 * lmax + 2)
+        for l2 in range(l1, n):
+            nn = threej_row(l1, l2, 0, f0)
+            threej_row(l1, l2, 2, f2)
+            jmin = l2 - l1
+            stt = 0.0; sta = 0.0; stb = 0.0; spp = 0.0; smm = 0.0
+            for k in range(nn):
+                l3 = jmin + k
+                if l3 >= nw:
+                    break
+                g = 2.0 * l3 + 1.0
+                a0 = f0[k]
+                a2 = f2[k]
+                stt += g * wTT[l3] * a0 * a0
+                sta += g * wTP12[l3] * a0 * a2
+                stb += g * wPT12[l3] * a0 * a2
+                if (l1 + l2 + l3) % 2 == 0:
+                    spp += g * wPP[l3] * a2 * a2
+                else:
+                    smm += g * wPP[l3] * a2 * a2
+            c12 = (2.0 * l2 + 1.0) / (4.0 * math.pi)
+            c21 = (2.0 * l1 + 1.0) / (4.0 * math.pi)
+            MTT[l1, l2] = c12 * stt; MTT[l2, l1] = c21 * stt
+            MTa[l1, l2] = c12 * sta; MTa[l2, l1] = c21 * sta
+            MTb[l1, l2] = c12 * stb; MTb[l2, l1] = c21 * stb
+            Mpp[l1, l2] = c12 * spp; Mpp[l2, l1] = c21 * spp
+            Mmm[l1, l2] = c12 * smm; Mmm[l2, l1] = c21 * smm
+    return MTT, MTa, MTb, Mpp, Mmm

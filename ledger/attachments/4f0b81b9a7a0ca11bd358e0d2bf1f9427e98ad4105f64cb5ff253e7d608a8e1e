@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Independent reproduction of product:cmb-bandpowers (Planck PR3 143hm1 x 143hm2) with own MASTER code.
+#   run.sh run        writes $H0E_WORK/bandpowers_own_143x143.txt (+ meta.json, cl_unbinned.npy)
+#   run.sh spotcheck  recomputes and writes $H0E_WORK/spotcheck.json with the sha256 of the table
+#   run.sh synthetic  estimator test on a synthetic realisation (seed 1)
+# Data: $H0E_DATA laid out as in data_manifest.json (sha256 checked). plik_lite zip extracted to $H0E_SCRATCH.
+# Peak memory ~12 GB; about 10 min on 4 cores.
+set -euo pipefail
+MODE="${1:-run}"
+B="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA="${H0E_DATA:-/data}"; WORK="${H0E_WORK:-/work}"; PY="${PYTHON:-python3}"; SCR="${H0E_SCRATCH:-/tmp/h0e}"
+mkdir -p "$WORK" "$SCR"
+"$PY" - "$B/data_manifest.json" "$DATA" <<'PYEOF'
+import hashlib, json, os, sys
+for e in json.load(open(sys.argv[1])):
+    h = hashlib.sha256()
+    with open(os.path.join(sys.argv[2], e["dest"]), "rb") as f:
+        for c in iter(lambda: f.read(1 << 24), b""): h.update(c)
+    assert h.hexdigest() == e["sha256"], e["dest"]
+print("data sha256 ok")
+PYEOF
+mkdir -p "$SCR/plik_lite" && (cd "$SCR/plik_lite" && unzip -o -q "$DATA/plik_lite/plik_lite_2018_AL.zip")
+PL="$SCR/plik_lite"; [ -f "$PL/blmin.dat" ] || PL="$(dirname "$(find "$SCR/plik_lite" -name blmin.dat | head -1)")"
+case "$MODE" in
+  synthetic) "$PY" "$B/bandpowers_own.py" --config "$B/config.yaml" --data "$DATA" --bins-dir "$PL" --out "$WORK" --synthetic 1 ;;
+  run|spotcheck)
+    "$PY" "$B/bandpowers_own.py" --config "$B/config.yaml" --data "$DATA" --bins-dir "$PL" --out "$WORK"
+    "$PY" - "$WORK/bandpowers_own_143x143.txt" "$PL" > "$WORK/A_TT.json" <<'ATTIEOF'
+"""A_TT: inverse-variance LSQ amplitude of own TT C_b over plik_lite CMB-only TT C_b (diag sigma), bins lmax <= 999."""
+import sys, os, json, math, numpy as np
+own, d = sys.argv[1], sys.argv[2]
+dat = np.loadtxt(os.path.join(d, "cl_cmb_plik_v22.dat"))
+raw = open(os.path.join(d, "c_matrix_plik_v22.dat"), "rb").read()
+cov = np.frombuffer(raw[4:4 + 8 * 613 * 613], dtype="<f8").reshape(613, 613)
+blmin = np.loadtxt(os.path.join(d, "blmin.dat")).astype(int) + 30
+blmax = np.loadtxt(os.path.join(d, "blmax.dat")).astype(int) + 30
+o = {}
+for ln in open(own):
+    if ln.startswith("#"): continue
+    p = ln.split()
+    if p[0] == "TT": o[(int(p[1]), int(p[2]))] = float(p[4])
+m, y, s = [], [], []
+for i in range(215):
+    k = (int(blmin[i]), int(blmax[i]))
+    if k[1] <= 999 and k in o:
+        m.append(dat[i, 1]); y.append(o[k]); s.append(math.sqrt(cov[i, i]))
+m, y, s = map(np.array, (m, y, s))
+F = np.sum(m * m / s ** 2); A = np.sum(m * y / s ** 2) / F
+chi2 = float(np.sum((y - A * m) ** 2 / s ** 2))
+r = {"A_TT": float(A), "sigma": float(1 / math.sqrt(F)), "chi2": chi2, "n_bins": len(m), "plik_lite_col3_vs_diag_maxreldiff": float(np.max(np.abs(dat[:215, 2] / np.sqrt(np.diag(cov)[:215]) - 1)))}
+print(json.dumps(r))
+ATTIEOF
+    if [ "$MODE" = spotcheck ]; then
+      "$PY" -c 'import hashlib,json,sys; t=json.load(open(sys.argv[2])); json.dump({"product_sha256": hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(), "chi2_at_bestfit": t["chi2"], "A_TT": t["A_TT"]}, open(sys.argv[3],"w"))' "$WORK/bandpowers_own_143x143.txt" "$WORK/A_TT.json" "$WORK/spotcheck.json"
+    fi ;;
+  *) echo "unknown mode $MODE"; exit 2 ;;
+esac

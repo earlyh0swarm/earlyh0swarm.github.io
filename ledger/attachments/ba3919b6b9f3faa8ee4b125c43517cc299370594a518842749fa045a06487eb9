@@ -1,0 +1,40 @@
+# Independent reproduction (check of c0002) of product:cmb-bandpowers, Planck PR3 143hm1 x 143hm2.
+# Own code (bandpowers_own.py + wigner_mcm.py): healpy spherical transforms + own MASTER mode-coupling
+# matrices from own Wigner-3j recursion (numba). NaMaster is NOT used. All paths relative to H0E_DATA.
+maps:
+  hm1: planck/HFI_SkyMap_143_2048_R3.01_halfmission-1.fits     # I,Q,U fields 0,1,2, K_CMB -> x1e6 muK
+  hm2: planck/HFI_SkyMap_143_2048_R3.01_halfmission-2.fits
+masks:   # published plik likelihood masks, used as-is (no extra apodization)
+  T1: planck/COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits
+  T2: planck/COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits
+  P1: planck/COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits
+  P2: planck/COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits
+unseen_pixels: set to 0 (and verified to have mask weight 0; count reported)
+temperature_monopole_dipole: removed per half-mission map by mask-weighted least squares (weights = its T mask)
+transforms: {nside: 2048, lmax: 2508, map2alm_iter: 3, mask_lmax: 5016}
+mode_coupling:
+  method: own MASTER, unbinned (ell 2..2508), exact inversion with numpy.linalg.solve
+  TT: M00 with mask cross-power W(T1,T2)
+  TE: T1E2 with W(T1,P2), E1T2 with W(P1,T2), each decoupled with M0+ (TB->TE coupling is zero), then averaged
+  EE: full EE/BB 2x2 block (M++, M--) with W(P1,P2), BB solved jointly and discarded
+beam:
+  file: planck/HFI_RIMO_BEAMS_R3.01.tar.gz
+  member: BeamWf_HFI_R3.01/Wl_R3.01_plikmask_143hm1x143hm2.fits
+  TT: TT_2_TT      # window (not its sqrt) divides C_TT
+  EE: EE_2_EE
+  TE: TE_2_TE      # the QuickPol TE element itself (not sqrt(TT*EE)); leakage terms not applied
+pixel_window: healpy pixwin(2048, pol=True) T for T, P for E; applied in addition to the QuickPol window
+binning:
+  source: plik_lite_2018_AL.zip blmin.dat/blmax.dat (+30 offset) and bweight.dat (support input; PLA tarball unreachable)
+  estimator: C_b = sum_l w_l C_l (plik weights, l(l+1)-proportional, normalised per bin)
+  bins: all plik bins with lmax <= 1996 for TT, TE, EE (199 each, ell 30-1996)
+product: 'text table, one row per bin: spectrum lmin lmax ell_center C_b[muK^2] D_b[muK^2]=ell_c(ell_c+1)C_b/2pi sigma_b[muK^2]'
+sigma_b: 'analytic Gaussian (Knox) per-bin error of this cross from own half-mission auto pseudo-spectra / mean(w^2), beam-deconvolved, f_eff = mean(w1 w2)^2/mean(w1^2 w2^2); TE: [C_TT C_EE + C_TE^2]/(2 (2l+1) f_eff)'
+headline_value: A_TT = inverse-variance LSQ amplitude of own TT C_b over plik_lite CMB-only TT C_b (plik_lite diagonal sigma), bins with lmax <= 999
+cross_producer_metrics:
+  against: target c0002 product (C_b column), matched on (spectrum, bin lmin, bin lmax); compared only after own product is final
+  z: (own - target) / sigma_b (own analytic sigma above), all common bins TT+TE+EE
+  rms_dev_over_sigma: sqrt(mean(z^2))
+  slope: unit-weight LSQ z = a + b (ell_center - 1000)/1000; errors from residual scatter (as kit compare_bandpowers.py)
+  also_reported_not_decisive: same metrics with plik_lite diagonal sigma; per-spectrum breakdown
+validation_before_data: synthetic nside-2048 TQU realisation with known spectra through the same code (masks, beam, pixwin), recovered binned spectra vs input

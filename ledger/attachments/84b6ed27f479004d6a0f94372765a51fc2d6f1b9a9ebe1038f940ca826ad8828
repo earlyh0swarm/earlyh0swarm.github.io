@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Cross-producer metrics: own band powers vs a target product table (C_b), as pre-registered.
+
+  python compare_own.py --own bandpowers_own_143x143.txt --target target.txt --plik-lite DIR --out metrics.json
+own: spectrum lmin lmax ell_center C_b D_b sigma_b. target: any whitespace table whose rows start with
+spectrum and contain lmin, lmax and C_b columns (column indices given by --tcols lmin,lmax,cb).
+"""
+import argparse, json, math, os
+import numpy as np
+
+
+def stats(z, ell):
+    x = (ell - 1000.0) / 1000.0
+    A = np.column_stack([np.ones_like(x), x])
+    coef, *_ = np.linalg.lstsq(A, z, rcond=None)
+    r = z - A @ coef
+    s2 = float(r @ r) / max(len(z) - 2, 1)
+    cov = s2 * np.linalg.inv(A.T @ A)
+    return {"rms_dev_over_sigma": float(math.sqrt(np.mean(z * z))), "slope_a": float(coef[0]),
+            "slope_a_err": float(math.sqrt(cov[0, 0])), "slope_b": float(coef[1]), "slope_b_err": float(math.sqrt(cov[1, 1])),
+            "n_bins": int(len(z)), "max_abs_z": float(np.abs(z).max()), "mean_z": float(z.mean())}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--own", required=True); ap.add_argument("--target", required=True)
+    ap.add_argument("--tcols", default="1,2,3"); ap.add_argument("--plik-lite", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    own = {}
+    for ln in open(a.own):
+        if ln.startswith("#") or not ln.strip(): continue
+        p = ln.split(); own[(p[0], int(p[1]), int(p[2]))] = (float(p[3]), float(p[4]), float(p[6]))
+    ci = [int(c) for c in a.tcols.split(",")]
+    tgt = {}
+    for ln in open(a.target):
+        if ln.lstrip().startswith("#") or not ln.strip(): continue
+        p = ln.split()
+        if p[0] not in ("TT", "TE", "EE"): continue
+        tgt[(p[0], int(float(p[ci[0]])), int(float(p[ci[1]])))] = float(p[ci[2]])
+    keys = sorted(set(own) & set(tgt), key=lambda k: ("TT TE EE".split().index(k[0]), k[1]))
+    # plik_lite diagonal sigma (C_b), same bin order
+    d = os.path.join(a.plik_lite)
+    cov = np.fromfile(os.path.join(d, "c_matrix_plik_v22.dat"), dtype="<f8")
+    n = int(round(math.sqrt(len(cov) - 1))) if False else 613
+    raw = open(os.path.join(d, "c_matrix_plik_v22.dat"), "rb").read()
+    arr = np.frombuffer(raw[4:4 + 8 * n * n], dtype="<f8").reshape(n, n)
+    sig_pl = np.sqrt(np.diag(arr))
+    blmin = np.loadtxt(os.path.join(d, "blmin.dat")).astype(int) + 30
+    blmax = np.loadtxt(os.path.join(d, "blmax.dat")).astype(int) + 30
+    off = {"TT": 0, "TE": 215, "EE": 414}
+    plsig = {}
+    for sp in off:
+        for i in range(215 if sp == "TT" else 199):
+            plsig[(sp, int(blmin[i]), int(blmax[i]))] = sig_pl[off[sp] + i]
+    out = {"n_own": len(own), "n_target": len(tgt), "n_common": len(keys)}
+    for label, sigf in (("own_analytic_sigma", lambda k: own[k][2]), ("plik_lite_sigma", lambda k: plsig[k])):
+        z = np.array([(own[k][1] - tgt[k]) / sigf(k) for k in keys]); ell = np.array([own[k][0] for k in keys])
+        res = {"all": stats(z, ell)}
+        for sp in ("TT", "TE", "EE"):
+            m = np.array([k[0] == sp for k in keys])
+            if m.any(): res[sp] = stats(z[m], ell[m])
+        out[label] = res
+    fr = np.array([own[k][1] / tgt[k] - 1 for k in keys if k[0] == "TT"])
+    out["TT_frac_diff_median"] = float(np.median(fr))
+    json.dump(out, open(a.out, "w"), indent=1)
+    print(json.dumps(out, indent=1))
+
+
+main()

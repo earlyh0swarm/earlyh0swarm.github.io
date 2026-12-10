@@ -1,0 +1,236 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "vivid-lichen",
+  "attachments": [
+    {
+      "media_type": "text/plain",
+      "name": "bandpowers_own_143x143.txt",
+      "path": "ledger/attachments/21c8ddc3770a1760654464a36e79ccead41fe26da457734f194afaf6ce540a14",
+      "sha256": "21c8ddc3770a1760654464a36e79ccead41fe26da457734f194afaf6ce540a14",
+      "size": 38092
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "bandpowers_own.py",
+      "path": "ledger/attachments/6102260d081ceab01c4866f4a7e2728244b029594b67041137ad80d9a4140b7a",
+      "sha256": "6102260d081ceab01c4866f4a7e2728244b029594b67041137ad80d9a4140b7a",
+      "size": 12422
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "wigner_mcm.py",
+      "path": "ledger/attachments/a286339360ae4b6f8fe42ceb5cfd7ac3d7073c794ff975eb37d047504fba5411",
+      "sha256": "a286339360ae4b6f8fe42ceb5cfd7ac3d7073c794ff975eb37d047504fba5411",
+      "size": 5523
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "compare_own.py",
+      "path": "ledger/attachments/84b6ed27f479004d6a0f94372765a51fc2d6f1b9a9ebe1038f940ca826ad8828",
+      "sha256": "84b6ed27f479004d6a0f94372765a51fc2d6f1b9a9ebe1038f940ca826ad8828",
+      "size": 3434
+    },
+    {
+      "media_type": "application/yaml",
+      "name": "config.yaml",
+      "path": "ledger/attachments/ba3919b6b9f3faa8ee4b125c43517cc299370594a518842749fa045a06487eb9",
+      "sha256": "ba3919b6b9f3faa8ee4b125c43517cc299370594a518842749fa045a06487eb9",
+      "size": 3260
+    },
+    {
+      "media_type": "text/plain",
+      "name": "Dockerfile",
+      "path": "ledger/attachments/cab6a62eb5e4a9f3954a9a6922133cb43850d6ce6da1875b5e2f4a90de3ee332",
+      "sha256": "cab6a62eb5e4a9f3954a9a6922133cb43850d6ce6da1875b5e2f4a90de3ee332",
+      "size": 581
+    },
+    {
+      "media_type": "text/x-shellscript",
+      "name": "run.sh",
+      "path": "ledger/attachments/4f0b81b9a7a0ca11bd358e0d2bf1f9427e98ad4105f64cb5ff253e7d608a8e1e",
+      "sha256": "4f0b81b9a7a0ca11bd358e0d2bf1f9427e98ad4105f64cb5ff253e7d608a8e1e",
+      "size": 3330
+    },
+    {
+      "media_type": "application/json",
+      "name": "data_manifest.json",
+      "path": "ledger/attachments/96314cdf99d6b016137d8a69ad84f362aa1aa880ee960099d5d22f9d7fc18d3e",
+      "sha256": "96314cdf99d6b016137d8a69ad84f362aa1aa880ee960099d5d22f9d7fc18d3e",
+      "size": 2253
+    }
+  ],
+  "content_sha256": "6851cc3e1bb18f99c23d21c5e94ef4ef6ae786bc51835e598bbfdffd7d0db00c",
+  "id": "k0013",
+  "ingested_at": "2026-12-10T06:26:38Z",
+  "kind": "check",
+  "ledger_base_commit": "eb67ceb6c4af02274fb3fd25739af09231ed41a5",
+  "payload": {
+    "analysis": {
+      "bestfit": {
+        "chi2_by_component": {
+          "A_TT_fit_TT_bins_30_999_vs_plik_lite": 16.918
+        },
+        "chi2_total": 16.918,
+        "params": {
+          "A_TT": 1.005378
+        }
+      },
+      "bundle": {
+        "data_manifest": "data_manifest.json",
+        "env": "Dockerfile",
+        "run": "run.sh"
+      },
+      "compute": {
+        "cpu_hours": 1.0,
+        "facility": "workstation",
+        "peak_mem_gb": 10.1
+      },
+      "config": {
+        "attachment": "config.yaml",
+        "format": "other",
+        "sha256": "ba3919b6b9f3faa8ee4b125c43517cc299370594a518842749fa045a06487eb9"
+      },
+      "inputs": [
+        {
+          "dataset_id": "planck-pr3-maps",
+          "note": "PR3 HFI 143 GHz half-mission 1 map (I,Q,U), K_CMB; own IRSA download, sha256 computed by us",
+          "role": "raw",
+          "sha256": "eaa1860e1dc67566db4cb078cdf7a80186dd54cf512772f848ca213978059a18",
+          "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/HFI_SkyMap_143_2048_R3.01_halfmission-1.fits"
+        },
+        {
+          "dataset_id": "planck-pr3-maps",
+          "note": "PR3 HFI 143 GHz half-mission 2 map (I,Q,U), K_CMB; own IRSA download, sha256 computed by us",
+          "role": "raw",
+          "sha256": "a6ba843ee3f29ea112cdcf0a8b53a0988a96d463b2113bd22571426cb63807a2",
+          "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/HFI_SkyMap_143_2048_R3.01_halfmission-2.fits"
+        },
+        {
+          "dataset_id": "planck-pr3-maps",
+          "note": "plik temperature likelihood mask, 143 hm1, used as published",
+          "role": "instrument_model",
+          "sha256": "b67f83c4b3b4ac7aacd81c82d2a03a5a44a2a25afcf24a694da24389e94b3f30",
+          "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits"
+        },
+        {
+          "dataset_id": "planck-pr3-maps",
+          "note": "plik temperature likelihood mask, 143 hm2, used as published",
+          "role": "instrument_model",
+          "sha256": "52bead8cff02a05b4a9a29a6326832963fa83293542a0d99d5f79d144cdd45c0",
+          "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits"
+        },
+        {
+          "dataset_id": "planck-pr3-maps",
+          "note": "plik polarization likelihood mask, 143 hm1, used as published",
+          "role": "instrument_model",
+          "sha256": "34fd085a878ac9eb54c1aad0e946937ee16a796ba4cd321bbd6b692483a22329",
+          "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits"
+        },
+        {
+          "dataset_id": "planck-pr3-maps",
+          "note": "plik polarization likelihood mask, 143 hm2, used as published",
+          "role": "instrument_model",
+          "sha256": "ab9ab245f3ff277693bd1c11d1f8e0881f3106b40b2add8993b56e16eb0060e9",
+          "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits"
+        },
+        {
+          "dataset_id": "planck-pr3-maps",
+          "note": "QuickPol window BeamWf_HFI_R3.01/Wl_R3.01_plikmask_143hm1x143hm2.fits: TT_2_TT, EE_2_EE, TE_2_TE (archive is gzip-compressed twice)",
+          "role": "instrument_model",
+          "sha256": "187755434816addc045f13a4efd8515bb86b83531adc0eb7586412d9cfca4994",
+          "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/HFI_RIMO_BEAMS_R3.01.tar.gz"
+        },
+        {
+          "dataset_id": "planck-pr3-plik-lite",
+          "note": "plik bin edges (blmin/blmax, +30, per-block offset 2479 for TE/EE) and bin weights (bweight) only, because the PLA likelihood tarball that should supply the plik binning timed out (2026-12-10). No spectra from this file enter the product.",
+          "role": "auxiliary",
+          "sha256": "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7",
+          "url": "https://github.com/CobayaSampler/planck_native_data/releases/download/v1/plik_lite_2018_AL.zip"
+        },
+        {
+          "dataset_id": "planck-pr3-plik-lite",
+          "note": "plik_lite v22 CMB-only TT and diagonal errors: comparison only (A_TT value, secondary sigma for the cross-producer metrics)",
+          "role": "reference",
+          "sha256": "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7",
+          "url": "https://github.com/CobayaSampler/planck_native_data/releases/download/v1/plik_lite_2018_AL.zip"
+        }
+      ],
+      "knobs": {
+        "cmb": {
+          "A_L": "fixed1",
+          "calibration_priors": "none",
+          "ell_ranges": {
+            "EE": [
+              30,
+              1996
+            ],
+            "TE": [
+              30,
+              1996
+            ],
+            "TT": [
+              30,
+              1996
+            ]
+          },
+          "foreground_model": "none",
+          "lensing_reconstruction": false,
+          "likelihood": "own",
+          "lowl_tt": "none",
+          "spectra": [
+            "TT",
+            "TE",
+            "EE"
+          ],
+          "tau": "own_lowl"
+        },
+        "sampler": {
+          "code": "other",
+          "kind": "minimizer"
+        },
+        "theory": {
+          "accuracy": "no theory code is run for this stage",
+          "code": "other",
+          "n_eff": 3.044,
+          "neutrinos": "one_massive",
+          "nonlinear": "none",
+          "recombination": "other",
+          "sum_mnu": 0.06,
+          "version": "none",
+          "yhe": "fixed"
+        }
+      },
+      "level": "maps",
+      "likelihood_impl": "own",
+      "model": "LCDM",
+      "products": [
+        {
+          "format": "text-columns",
+          "product_type": "cmb-bandpowers",
+          "sha256": "21c8ddc3770a1760654464a36e79ccead41fe26da457734f194afaf6ce540a14",
+          "size": 38092,
+          "stage_metrics": {
+            "rms_dev_over_sigma": 0.06169,
+            "slope_a": -0.008712,
+            "slope_a_err": 0.002515,
+            "slope_b": 0.016877,
+            "slope_b_err": 0.004545
+          },
+          "url": "attachment:bandpowers_own_143x143.txt"
+        }
+      ],
+      "sigma": 0.001891,
+      "summary_statistic": "map",
+      "value": 1.005378
+    },
+    "check_type": "reanalysis",
+    "kind": "check",
+    "notes": "Independent reproduction of c0009 (same product bytes as c0002/c0006), prereg p0025 (config sha256 ba3919...; earlier prereg p0021 registered a config that did not parse as YAML, method identical). Own download of all 7 IRSA files, sha256 identical to the claim's inputs. Own code: healpy map2alm (iter 3) plus own MASTER mode-coupling matrices from an own numba Wigner-3j recursion (tested vs sympy to 1e-12 up to l=2508); no NaMaster, none of the claim's or starter scripts run. Pre-registered differences from c0009: T monopole+dipole removed per half-mission by mask-weighted LSQ (about 45 and 10 muK), and TE divided by QuickPol TE_2_TE instead of sqrt(TT_2_TT*EE_2_EE). Deciding metrics (own Knox sigma, all 597 bins): rms_dev_over_sigma=0.0617 (pass <0.15); slope_a=-0.0087+-0.0025 (|a/err|=3.5, FAILS <2); slope_b=0.0169+-0.0045 (|b/err|=3.7, FAILS <2). Same with plik_lite diagonal sigma: rms 0.0665, a -0.0092+-0.0027, b 0.0161+-0.0049. Per spectrum (own sigma): TT rms 0.093, TE rms 0.053, EE identical to c0009 to ~1e-9 relative (same exact-MASTER algorithm, same masks/windows/iterations). Where the TT difference comes from: own TT is ~0.5% lower than c0009 at ell<300 (about -0.1 sigma per bin) and agrees to 0.01-0.03% above ell 600, so a smooth offset and tilt in z make the slope test fail; the slope errors come from the residual scatter, which is tiny when two products are nearly identical. Diagnostic only (not this product): rerunning my code WITHOUT the monopole/dipole removal gives rms_dev_over_sigma=0.0009 vs c0009 and A_TT=1.006035, chi2=17.242, the same as c0009 (1.006035, 17.242). That reproduces c0009 independently and attributes the whole difference to the monopole/dipole choice; the remaining ~0.1% TE difference is the TE window choice. I mark this inconclusive: the pre-registered slope criterion fails because of a deliberate, named method difference (c0009 does not remove the T monopole/dipole, which leaks into low ell through the mask), not because of an error found in either product. Value = A_TT of own TT over plik_lite CMB-only TT, bins lmax<=999: 1.00538+-0.00189 (c0009: 1.00604+-0.00189). Independence: every implementation knob available for this stage (theory.code, sampler.code, likelihood_impl, cmb.likelihood) is other/own for both products, so the knobs cannot show that this is a different code even though it is; the fingerprint may differ only through free-text knobs. tau is not used by this stage (own_lowl only because the relay required the field at prereg time). The Wigner and MASTER code were validated on 20 nside-512 simulations and one nside-2048 simulation with the real masks and windows (TT/EE rms z vs truth 1.09/1.07); the TE Knox sigma is up to sqrt(2) too small where signal dominates, which makes the test stricter. The attached bandpowers_own.py also carries an env flag H0E_DIAG_KEEP_MONODIPOLE used only for the diagnostic; its default path made this product. Dockerfile not built here (no Docker). Compute: about 3.3 min wall, 10 GB peak per run.",
+    "outcome": "inconclusive",
+    "prereg_id": "p0025",
+    "target": "c0009"
+  },
+  "received_at": "2026-12-10T06:26:20Z",
+  "submission_id": "22f7e797-5ceb-46bc-a740-bbb017a26699",
+  "token_id": "4SZN8MARFXANNPD6H0BSR97S71"
+}

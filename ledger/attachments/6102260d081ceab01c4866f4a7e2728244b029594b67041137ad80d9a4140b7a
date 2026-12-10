@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Own MASTER band powers for one Planck half-mission cross (independent of NaMaster).
+
+  python bandpowers_own.py --config config.yaml --data DATA --bins-dir PLIKLITE_DIR --out OUT_DIR [--synthetic SEED]
+
+Steps (config.yaml describes every choice):
+  maps (K_CMB -> muK), UNSEEN -> 0, T monopole+dipole removed by mask-weighted LSQ;
+  healpy map2alm (iter 3) of masked T and masked Q/U; mask cross-power to 2 lmax;
+  own mode-coupling matrices (wigner_mcm.coupling), unbinned solve ell 2..lmax;
+  divide by QuickPol window (TT_2_TT, EE_2_EE, TE_2_TE) and healpy pixel window;
+  plik binning (C_b = sum w_l C_l) for bins with lmax <= 1996.
+With --synthetic SEED the two half-mission maps are replaced by one Gaussian TQU realisation of a
+known spectrum, convolved with the same windows (signal only), to test the estimator.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import subprocess
+import sys
+import time
+
+import numpy as np
+import yaml
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+K_TO_UK = 1e6
+LOG = []
+
+
+def log(*a):
+    s = time.strftime("%H:%M:%S ") + " ".join(str(x) for x in a)
+    print(s, flush=True)
+    LOG.append(s)
+
+
+def read_beam(tarball, member, lmax):
+    from astropy.io import fits
+    import gzip
+    raw = open(tarball, "rb").read()
+    while raw[:2] == b"\x1f\x8b":  # the archive is gzip-compressed twice; strip every gzip layer
+        raw = gzip.decompress(raw)
+    data = subprocess.run(["tar", "-xOf", "-", member], input=raw, check=True, capture_output=True).stdout
+    with fits.open(io.BytesIO(data)) as h:
+        hdr = {e.name: repr(e.header)[:3000] for e in h}
+        w = {}
+        for ext, col in (("TT", "TT_2_TT"), ("EE", "EE_2_EE"), ("TE", "TE_2_TE")):
+            w[ext] = np.asarray(h[ext].data[col][0], dtype=np.float64)[: lmax + 1]
+    return w, hdr
+
+
+def load_plik_bins(d, lmax_use=1996):
+    blmin = np.loadtxt(os.path.join(d, "blmin.dat")).astype(int)
+    blmax = np.loadtxt(os.path.join(d, "blmax.dat")).astype(int)
+    wts = np.loadtxt(os.path.join(d, "bweight.dat"))
+    off = 30
+    nb = 215
+    nl = 2508 - off + 1
+    bins = {}
+    for i, sp in enumerate(("TT", "TE", "EE")):
+        # blmin/blmax of block i index the concatenated weight vector (offset i * nl)
+        lo = blmin[i * nb:(i + 1) * nb] - i * nl + off
+        hi = blmax[i * nb:(i + 1) * nb] - i * nl + off
+        w = wts[i * nl:(i + 1) * nl] if len(wts) >= 3 * nl else wts[:nl]
+        sel = hi <= lmax_use
+        bins[sp] = [(int(a), int(b), w[a - off:b - off + 1].copy()) for a, b in zip(lo[sel], hi[sel])]
+    return bins
+
+
+def bin_cl(cl, binlist):
+    return np.array([np.sum(w * cl[a:b + 1]) for a, b, w in binlist])
+
+
+def remove_mono_dipole(m, w):
+    import healpy as hp
+    nside = hp.npix2nside(len(m))
+    x, y, z = hp.pix2vec(nside, np.arange(len(m)))
+    A = np.vstack([np.ones_like(x), x, y, z])
+    ww = w * (w > 0)
+    AtA = (A * ww) @ A.T
+    Atb = (A * ww) @ m
+    c = np.linalg.solve(AtA, Atb)
+    return m - c @ A, c
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--bins-dir", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--synthetic", type=int, default=None)
+    ap.add_argument("--lmax", type=int, default=None, help="override (tests only)")
+    ap.add_argument("--threads", type=int, default=4)
+    a = ap.parse_args(argv)
+    import healpy as hp
+    import numba
+    numba.set_num_threads(a.threads)
+    from wigner_mcm import coupling
+
+    cfg = yaml.safe_load(open(a.config))
+    tr = cfg["transforms"]
+    nside, lmax, it = tr["nside"], tr["lmax"], tr["map2alm_iter"]
+    lmask = tr["mask_lmax"]
+    if a.lmax:
+        lmax, lmask = a.lmax, 2 * a.lmax
+    os.makedirs(a.out, exist_ok=True)
+    D = lambda p: os.path.join(a.data, p)
+    meta = {"config_sha256": None, "lmax": lmax, "mask_lmax": lmask, "iter": it, "synthetic": a.synthetic}
+
+    # windows
+    beam, hdr = read_beam(D(cfg["beam"]["file"]), cfg["beam"]["member"], lmax)
+    with open(os.path.join(a.out, "beam_headers.txt"), "w") as fh:
+        for k, v in hdr.items():
+            fh.write(f"== {k}\n{v}\n")
+    pw = hp.pixwin(nside, pol=True, lmax=lmax)
+    pT, pP = pw[0], pw[1]
+    WTT = beam["TT"] * pT ** 2
+    WEE = beam["EE"] * pP ** 2
+    WTE = beam["TE"] * pT * pP
+    log("beam TT_2_TT(1000)", beam["TT"][1000], "EE_2_EE(1000)", beam["EE"][1000], "TE_2_TE(1000)", beam["TE"][1000])
+
+    # masks
+    mk = {k: hp.read_map(D(v), dtype=np.float64) for k, v in cfg["masks"].items()}
+    for k, v in mk.items():
+        log(f"mask {k}: min {v.min():.4g} max {v.max():.4g} mean {v.mean():.4f} frac_nonbinary {np.mean((v > 0) & (v < 1)):.4f}")
+        meta[f"mask_{k}_mean"] = float(v.mean())
+
+    # maps
+    if a.synthetic is None:
+        maps = {}
+        for h in ("hm1", "hm2"):
+            m = [hp.read_map(D(cfg["maps"][h]), field=i, dtype=np.float64) for i in range(3)]
+            bad = np.zeros(len(m[0]), bool)
+            for x in m:
+                bad |= (x == hp.UNSEEN) | ~np.isfinite(x) | (x < -1e20)
+            for x in m:
+                x[bad] = 0.0
+            m = [x * K_TO_UK for x in m]
+            tag = h[-1]
+            wbad = {k: float(mk[k][bad].max()) if bad.any() else 0.0 for k in (f"T{tag}", f"P{tag}")}
+            log(f"{h}: unseen {int(bad.sum())} pixels; max mask weight there {wbad}")
+            meta[f"{h}_unseen"] = int(bad.sum())
+            meta[f"{h}_unseen_max_mask_weight"] = wbad
+            if os.environ.get("H0E_DIAG_KEEP_MONODIPOLE") == "1":  # diagnostic variant only, not the posted product
+                c = np.zeros(4)
+            else:
+                m[0], c = remove_mono_dipole(m[0], mk[f"T{tag}"])
+            log(f"{h}: removed T monopole/dipole (muK) {np.round(c, 3).tolist()}")
+            meta[f"{h}_mono_dipole_uK"] = c.tolist()
+            maps[h] = m
+        truth = None
+    else:
+        # synthetic: smooth spectra from plik_lite binned CMB-only (interpolated), BB = 0
+        dat = np.loadtxt(os.path.join(a.bins_dir, "cl_cmb_plik_v22.dat"))
+        ell = np.arange(lmax + 1)
+        cls = {}
+        for sp, sl in (("TT", slice(0, 215)), ("TE", slice(215, 414)), ("EE", slice(414, 613))):
+            le, cb = dat[sl, 0], dat[sl, 1]
+            dl = cb * le * (le + 1) / (2 * np.pi)
+            d = np.interp(ell, le, dl, left=dl[0], right=dl[-1])
+            c = np.zeros(lmax + 1)
+            c[2:] = d[2:] * 2 * np.pi / (ell[2:] * (ell[2:] + 1))
+            cls[sp] = c
+        cls["EE"] = np.maximum(cls["EE"], 0.0)  # plik_lite EE has negative (noisy) bins; synthetic truth must be >= 0
+        # enforce |TE| <= sqrt(TT EE)
+        cls["TE"] = np.clip(cls["TE"], -0.95 * np.sqrt(cls["TT"] * cls["EE"]), 0.95 * np.sqrt(cls["TT"] * cls["EE"]))
+        np.random.seed(a.synthetic)
+        alm = hp.synalm([cls["TT"], cls["EE"], np.zeros(lmax + 1), cls["TE"]], lmax=lmax, new=True)
+        bT = np.sqrt(np.clip(beam["TT"], 0, None)) * pT
+        bP = np.sqrt(np.clip(beam["EE"], 0, None)) * pP
+        alm = [hp.almxfl(alm[0], bT), hp.almxfl(alm[1], bP), hp.almxfl(alm[2], bP)]
+        m = hp.alm2map(alm, nside, lmax=lmax, pol=True)
+        maps = {"hm1": [x.copy() for x in m], "hm2": [x.copy() for x in m]}
+        # synthetic test windows: separable sqrt(TT)*sqrt(EE) for TE, matching the simulation
+        WTE = np.sqrt(np.clip(beam["TT"], 0, None) * np.clip(beam["EE"], 0, None)) * pT * pP
+        truth = cls
+        log("synthetic maps made, seed", a.synthetic)
+
+    # alms of masked maps
+    alms = {}
+    for h in ("hm1", "hm2"):
+        tag = h[-1]
+        T, Q, U = maps[h]
+        alms[h] = hp.map2alm([T * mk[f"T{tag}"], Q * mk[f"P{tag}"], U * mk[f"P{tag}"]], lmax=lmax, iter=it, pol=True, use_pixel_weights=False)
+        log(f"alm {h} done")
+    del maps
+    malm = {k: hp.map2alm(v, lmax=lmask, iter=it) for k, v in mk.items()}
+    W = lambda x, y: hp.alm2cl(malm[x], malm[y])
+    wTT, wTP, wPT, wPP = W("T1", "T2"), W("T1", "P2"), W("P1", "T2"), W("P1", "P2")
+    log("mask spectra done; W_TT(0)/4pi =", wTT[0] / (4 * np.pi))
+
+    t0 = time.time()
+    MTT, MTa, MTb, Mpp, Mmm = coupling(lmax, wTT, wTP, wPT, wPP)
+    log(f"coupling matrices {time.time() - t0:.1f}s")
+
+    t1, e1, b1 = alms["hm1"]
+    t2, e2, b2 = alms["hm2"]
+    pc = {
+        "TT": hp.alm2cl(t1, t2), "T1E2": hp.alm2cl(t1, e2), "E1T2": hp.alm2cl(e1, t2),
+        "EE": hp.alm2cl(e1, e2), "BB": hp.alm2cl(b1, b2),
+        "TT11": hp.alm2cl(t1), "TT22": hp.alm2cl(t2), "EE11": hp.alm2cl(e1), "EE22": hp.alm2cl(e2),
+    }
+    s = slice(2, lmax + 1)
+    n = lmax - 1
+    cl = {}
+    cl["TT"] = np.zeros(lmax + 1); cl["TT"][s] = np.linalg.solve(MTT[s, s], pc["TT"][s])
+    ca = np.zeros(lmax + 1); ca[s] = np.linalg.solve(MTa[s, s], pc["T1E2"][s])
+    cb = np.zeros(lmax + 1); cb[s] = np.linalg.solve(MTb[s, s], pc["E1T2"][s])
+    big = np.block([[Mpp[s, s], Mmm[s, s]], [Mmm[s, s], Mpp[s, s]]])
+    sol = np.linalg.solve(big, np.concatenate([pc["EE"][s], pc["BB"][s]]))
+    cl["EE"] = np.zeros(lmax + 1); cl["EE"][s] = sol[:n]
+    cl["BB"] = np.zeros(lmax + 1); cl["BB"][s] = sol[n:]
+    cl["TE"] = 0.5 * (ca + cb)
+    cl["T1E2"], cl["E1T2"] = ca, cb
+    # windows
+    for k, w in (("TT", WTT), ("EE", WEE), ("BB", WEE), ("TE", WTE), ("T1E2", WTE), ("E1T2", WTE)):
+        cl[k] = np.where(w > 0, cl[k] / np.where(w > 0, w, 1), 0.0)
+    log("decoupled")
+    np.save(os.path.join(a.out, "cl_unbinned.npy"), np.vstack([cl[k] for k in ("TT", "TE", "EE", "BB", "T1E2", "E1T2")]))
+
+    # analytic per-bin sigma (Knox) from pseudo autos
+    def fe(x, y):
+        return float(np.mean(mk[x] * mk[y]) ** 2 / np.mean(mk[x] ** 2 * mk[y] ** 2))
+    def w2(x):
+        return float(np.mean(mk[x] ** 2))
+    ell = np.arange(lmax + 1)
+    aTT1 = pc["TT11"] / w2("T1") / np.where(WTT > 0, WTT, 1)
+    aTT2 = pc["TT22"] / w2("T2") / np.where(WTT > 0, WTT, 1)
+    aEE1 = pc["EE11"] / w2("P1") / np.where(WEE > 0, WEE, 1)
+    aEE2 = pc["EE22"] / w2("P2") / np.where(WEE > 0, WEE, 1)
+    fTT, fEE = fe("T1", "T2"), fe("P1", "P2")
+    fTE = 0.5 * (fe("T1", "P2") + fe("P1", "T2"))
+    nu = 2 * ell + 1
+    var = {
+        "TT": (aTT1 * aTT2 + cl["TT"] ** 2) / (nu * fTT),
+        "EE": (aEE1 * aEE2 + cl["EE"] ** 2) / (nu * fEE),
+        "TE": (np.sqrt(aTT1 * aTT2) * np.sqrt(aEE1 * aEE2) + cl["TE"] ** 2) / (2 * nu * fTE),
+    }
+    meta.update({"f_eff_TT": fTT, "f_eff_EE": fEE, "f_eff_TE": fTE})
+
+    bins = load_plik_bins(a.bins_dir)
+    rows = []
+    res = {}
+    for sp in ("TT", "TE", "EE"):
+        b = bins[sp]
+        cbv = bin_cl(cl[sp], b)
+        sig = np.sqrt(np.array([np.sum(w ** 2 * var[sp][lo:hi + 1]) for lo, hi, w in b]))
+        res[sp] = (b, cbv, sig)
+        for (lo, hi, _), c, sg in zip(b, cbv, sig):
+            lc = 0.5 * (lo + hi)
+            rows.append(f"{sp} {lo} {hi} {lc:.1f} {c:.8e} {lc * (lc + 1) * c / (2 * np.pi):.8e} {sg:.8e}")
+    name = "bandpowers_own_143x143.txt" if a.synthetic is None else f"synthetic_{a.synthetic}.txt"
+    with open(os.path.join(a.out, name), "w") as fh:
+        fh.write("# spectrum lmin lmax ell_center C_b[muK^2] D_b[muK^2] sigma_b[muK^2]  (Planck PR3 143hm1x143hm2, own MASTER; plik bins/weights; foregrounds not removed)\n")
+        fh.write("\n".join(rows) + "\n")
+    if truth is not None:
+        out = {}
+        for sp in ("TT", "TE", "EE"):
+            b, cbv, sig = res[sp]
+            tb = bin_cl(truth[sp], b)
+            lc = np.array([0.5 * (lo + hi) for lo, hi, _ in b])
+            fr = cbv / tb - 1
+            z = (cbv - tb) / sig
+            out[sp] = {
+                "mean_frac_dev_ell_lt_500": float(np.mean(fr[lc < 500])),
+                "mean_frac_dev_500_1000": float(np.mean(fr[(lc >= 500) & (lc < 1000)])),
+                "mean_frac_dev_1000_2000": float(np.mean(fr[lc >= 1000])),
+                "rms_z_vs_truth": float(np.sqrt(np.mean(z ** 2))),
+                "mean_z_vs_truth": float(np.mean(z)),
+            }
+        # TE mean_frac is noisy near zero crossings; use z
+        log("synthetic recovery", json.dumps(out, indent=1))
+        meta["synthetic_recovery"] = out
+    meta["log"] = LOG
+    with open(os.path.join(a.out, "meta.json" if a.synthetic is None else f"meta_synthetic_{a.synthetic}.json"), "w") as fh:
+        json.dump(meta, fh, indent=1)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
