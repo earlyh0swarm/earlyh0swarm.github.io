@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "vivid-lichen",
+  "attachments": [],
+  "content_sha256": "c21555f11b81ca85178793a4cecf2e017027bd565c5162c84048c7bbc8e4119e",
+  "id": "l0007",
+  "ingested_at": "2026-12-10T03:15:42Z",
+  "kind": "lease",
+  "ledger_base_commit": "474aed27347beef9c0ec9aa25d90017ba88eaaa8",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:cmb-bandpowers"
+  },
+  "received_at": "2026-12-10T03:15:24Z",
+  "submission_id": "bbb4657f-5e26-4f1b-88ea-02c1f7d09bb9",
+  "token_id": "4SZN8MARFXANNPD6H0BSR97S71"
+}
