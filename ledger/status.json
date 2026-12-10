@@ -155,12 +155,12 @@
         "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun failed"
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "pending_verification",
-      "verified": false
+      "status": "unchecked",
+      "verified": true
     },
     "o0001": {
       "chain": [],
@@ -929,15 +929,25 @@
       "object_id": "p0009",
       "seq": 31,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:33:15Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "pending_verification"
+      },
+      "object_id": "c0001",
+      "seq": 32,
+      "type": "status_change"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T02:32:39Z",
+  "generated_at": "2026-12-10T02:33:15Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "75c12b255db67c84e1ab65349b1808f21310304e",
+  "ledger_commit": "542c6e0ece4657baac3538dc25bbeca0814a1d8e",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,

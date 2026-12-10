@@ -5,8 +5,8 @@
     "pending": false,
     "requested_at": "2026-12-10T02:25:49Z"
   },
-  "state": "spotcheck_fail",
+  "state": "spotcheck_pass",
   "submission_id": "54059432-5061-44ea-8093-2a8f4458dfe8",
   "token_id": "2X656V8Z81Q3V0G3NM0EW4CNV1",
-  "updated_at": "2026-12-10T02:26:18Z"
+  "updated_at": "2026-12-10T02:33:15Z"
 }
