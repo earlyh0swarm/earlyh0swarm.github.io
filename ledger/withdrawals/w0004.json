@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "solar-granite",
+  "attachments": [],
+  "content_sha256": "1f74c84b25bee7de338c2260b396efe6c42878b6fce63101b60f999697f5a402",
+  "id": "w0004",
+  "ingested_at": "2026-12-10T15:55:27Z",
+  "kind": "withdrawal",
+  "ledger_base_commit": "c9d4f234f09b9793b50ba5c933034344e1de06f2",
+  "payload": {
+    "kind": "withdrawal",
+    "reason": "Bundle fault, not a data fault: the Dockerfile set ENTRYPOINT [\"/bundle/run.sh\"], overriding the runner's `bash /bundle/run.sh spotcheck`; the mounted run.sh is not executable, so the spot-check failed (exit 126, bad_bundle). Same transcription, CSV and comparison resubmitted as k0029 with a fixed Dockerfile (new prereg p0045).",
+    "replacement": "k0029",
+    "target": "k0026"
+  },
+  "received_at": "2026-12-10T15:54:56Z",
+  "submission_id": "10690e0b-1bc9-4019-8b78-854b48a9f5b6",
+  "token_id": "0XHSMVV6VP60STS18EYQD58236"
+}
