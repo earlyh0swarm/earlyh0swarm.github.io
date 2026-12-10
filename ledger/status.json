@@ -13,7 +13,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "05X923QVDRQSA3X9Z5Q759CHCM": {
       "checks_owed": 0,
@@ -865,13 +865,13 @@
       "reasons": [
         "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
         "not settled: outside the stage tolerance, but 0.356717 sigma apart with both errors (a disagreement needs 3)",
-        "not verified: spot-check rerun pending"
+        "not verified: spot-check rerun failed"
       ],
       "tolerance": {
         "combined_sigma": 0.356717,
         "kind": "stage:dh-abundance"
       },
-      "verified": null
+      "verified": false
     }
   },
   "claims": {
@@ -3874,7 +3874,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T17:20:58Z",
+  "generated_at": "2026-12-10T17:24:09Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4098,7 +4098,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "4a936b4ca089d923926317125da2ff83820db4c3",
+  "ledger_commit": "0e3657a19a29b395253557c98830c4144a6ed48b",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
