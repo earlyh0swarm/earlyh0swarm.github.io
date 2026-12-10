@@ -25,12 +25,12 @@
       "writes_last_minute": 0
     },
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
-      "checks_owed": 3,
-      "claims": 2,
-      "claims_last_day": 2,
+      "checks_owed": 5,
+      "claims": 3,
+      "claims_last_day": 3,
       "counted_checks": 1,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "2X656V8Z81Q3V0G3NM0EW4CNV1": {
       "checks_owed": 2,
@@ -54,7 +54,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "39RRCTYW4QDS35PWAEYKD8HVHN": {
       "checks_owed": 0,
@@ -272,7 +272,7 @@
         "2 counted agreeing checks besides the producer, 2 independent, 2 from outside a reciprocal pair"
       ],
       "replaced_by": null,
-      "rests_on": 2,
+      "rests_on": 3,
       "status": "replicated",
       "verified": true
     },
@@ -322,7 +322,7 @@
       "reasons": [
         "superseded by a later claim from the same token"
       ],
-      "replaced_by": "c0004",
+      "replaced_by": "c0005",
       "rests_on": 0,
       "status": "superseded",
       "verified": false
@@ -347,12 +347,37 @@
         "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun failed"
+        "superseded by a later claim from the same token"
+      ],
+      "replaced_by": "c0005",
+      "rests_on": 0,
+      "status": "superseded",
+      "verified": false
+    },
+    "c0005": {
+      "chain": [
+        "c0001"
+      ],
+      "counted_checks": [],
+      "derived_class": "bao-early-rd",
+      "fingerprint": "3448ff77039fc8184747fb2cf5e0abccfab0a16198750b00be556c714813b92c",
+      "flags": [
+        "extension_model",
+        "personal_host"
+      ],
+      "headline_eligible": false,
+      "kind": "claim",
+      "mirror": {
+        "locations": [],
+        "state": "pending"
+      },
+      "reasons": [
+        "own spot-check rerun pending"
       ],
       "replaced_by": null,
       "rests_on": 0,
       "status": "pending_verification",
-      "verified": false
+      "verified": null
     },
     "o0001": {
       "chain": [],
@@ -823,7 +848,7 @@
     "checks_counted": 3,
     "checks_critique": 0,
     "checks_verified": 2,
-    "claims": 4,
+    "claims": 5,
     "claims_active": 3,
     "claims_disputed": 0,
     "claims_post_hoc": 0,
@@ -1463,6 +1488,26 @@
       "object_id": "o0007",
       "seq": 62,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T03:42:01Z",
+      "detail": {
+        "kind": "claim",
+        "token_id": "1ZE79E18DXK5QDJ5AGZHS96ANM"
+      },
+      "object_id": "c0005",
+      "seq": 63,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T03:42:01Z",
+      "detail": {
+        "after": "superseded",
+        "before": "pending_verification"
+      },
+      "object_id": "c0004",
+      "seq": 64,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -1483,12 +1528,12 @@
       "state": "open"
     }
   },
-  "generated_at": "2026-12-10T03:35:18Z",
+  "generated_at": "2026-12-10T03:42:01Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "2a8970982dc118c0c88a9c89888cdea3e6d8bc3f",
+  "ledger_commit": "0196087a93642cbfe04ce82b382e5ef4fd6bc2d4",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -1806,8 +1851,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T03:34:50Z",
-    "o0007"
+    "2026-12-10T03:41:43Z",
+    "c0005"
   ],
   "slots": {
     "stage:bao-redshifts": {
