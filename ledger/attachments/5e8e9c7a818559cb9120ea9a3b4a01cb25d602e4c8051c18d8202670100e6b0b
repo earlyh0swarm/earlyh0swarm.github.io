@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""d(p,g)3He S-factor fit and thermonuclear rate from raw EXFOR entries plus the LUNA 2020 table.
+
+Independent code (gentle-owl) for a reanalysis check of c0005. Standard library + numpy + scipy + PyYAML.
+
+  dpg_fit.py run       --config config.yaml --data DIR --out DIR   main fit, variants, rate table, result.json
+  dpg_fit.py spotcheck --config config.yaml --data DIR --out FILE  chi2 and S(0) at the best fit (rounded)
+  dpg_fit.py compare   --mine TABLE --theirs TABLE [--t9 0.05 0.5]  cross-producer metric (run after posting-side work)
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import sys
+
+import numpy as np
+import yaml
+from scipy.optimize import least_squares
+
+ALPHA = 1.0 / 137.035999084
+AMU_MEV = 931.49410242
+
+
+# ---------------------------------------------------------------- EXFOR parsing
+def _fields(line, n):
+    out = []
+    for k in range(n):
+        out.append(line[11 * k:11 * k + 11])
+    return out
+
+
+def _num(s):
+    s = s.strip()
+    if not s:
+        return float("nan")
+    # EXFOR allows forms like 1.2E-3, 1.2-3 (implied E) and 1.2+3
+    try:
+        return float(s)
+    except ValueError:
+        for i in range(len(s) - 1, 0, -1):
+            if s[i] in "+-" and s[i - 1] not in "eE":
+                return float(s[:i] + "E" + s[i:])
+        raise
+
+
+def _read_table(lines, i, nfields, nrows):
+    """Read a COMMON or DATA block starting at the header line i. Returns (names, units, rows, next_i)."""
+    nl = (nfields + 5) // 6
+
+    def grab(j):
+        cells = []
+        for k in range(nl):
+            cells += _fields(lines[j + k].rstrip("\n").ljust(66), 6)
+        return cells[:nfields], j + nl
+
+    raw_names, i = grab(i)
+    names = []
+    for c in raw_names:
+        nm = c[:10].strip()
+        ptr = c[10:11].strip()
+        names.append(nm + ptr)
+    units, i = grab(i)
+    units = [u.strip() for u in units]
+    rows = []
+    for _ in range(nrows):
+        cells, i = grab(i)
+        rows.append([_num(c) for c in cells])
+    return names, units, rows, i
+
+
+def read_subentry(path, subent):
+    lines = open(path, encoding="ascii", errors="replace").read().splitlines()
+    start = None
+    for j, l in enumerate(lines):
+        if l.startswith("SUBENT") and l[14:22].strip() == subent:
+            start = j
+            break
+    if start is None:
+        raise SystemExit(f"subentry {subent} not found in {path}")
+    common = {}
+    data = None
+    j = start + 1
+    while j < len(lines) and not lines[j].startswith("ENDSUBENT"):
+        l = lines[j]
+        if l.startswith("COMMON ") and l[11:22].strip().isdigit():
+            nf, nr = int(l[11:22]), int(l[22:33])
+            names, units, rows, j = _read_table(lines, j + 1, nf, 1)
+            for n, u, v in zip(names, units, rows[0]):
+                common[n] = (v, u)
+            continue
+        if l.startswith("DATA ") and l[11:22].strip().isdigit():
+            nf, nr = int(l[11:22]), int(l[22:33])
+            names, units, rows, j = _read_table(lines, j + 1, nf, nr)
+            data = (names, units, np.array(rows, dtype=float))
+            continue
+        j += 1
+    if data is None:
+        raise SystemExit(f"no DATA in {subent}")
+    return common, data
+
+
+# ---------------------------------------------------------------- physics helpers
+def mu_mev(cfg):
+    mp, md = cfg["masses_mev"]["p"], cfg["masses_mev"]["d"]
+    return mp * md / (mp + md)
+
+
+def lab_p_to_cm(e_lab, cfg):
+    mp, md = cfg["masses_mev"]["p"], cfg["masses_mev"]["d"]
+    return e_lab * md / (mp + md)
+
+
+def two_pi_eta(e_mev, cfg):
+    return 2.0 * math.pi * ALPHA * np.sqrt(mu_mev(cfg) / (2.0 * np.asarray(e_mev)))
+
+
+def to_mev(x, unit):
+    u = unit.upper()
+    if u == "KEV":
+        return x / 1000.0
+    if u == "MEV":
+        return x
+    if u == "EV":
+        return x / 1e6
+    raise SystemExit(f"unknown energy unit {unit}")
+
+
+def to_barn(x, unit):
+    u = unit.upper()
+    return x * {"B": 1.0, "MB": 1e-3, "MICRO-B": 1e-6, "NB": 1e-9}[u]
+
+
+# ---------------------------------------------------------------- data loading
+def load_points(cfg, data_dir, schmid_frame=None, turkat_variant=False):
+    """Returns list of dicts: name, E (MeV cm), S (eV b), u (eV b, uncorrelated), norms {nuis: frac}."""
+    pts = []
+    default = cfg["fit"]["sys_frac_default"]
+    emax = cfg["fit"]["e_max_mev"]
+    for ds in cfg["datasets"]:
+        name = ds["name"]
+        if ds["kind"] == "luna_csv":
+            fn = os.path.join(data_dir, ds["file"])
+            rows = [l for l in open(fn).read().splitlines() if l and not l.startswith("#")]
+            hdr = rows[0].split(",")
+            for r in rows[1:]:
+                v = dict(zip(hdr, r.split(",")))
+                E = float(v["E_cm_keV"]) / 1000.0
+                if E > emax:
+                    continue
+                S = float(v["S_eV_b"])
+                pts.append(dict(name=name, E=E, S=S, u=float(v["stat_eV_b"]),
+                                norms={"LUNA_norm": float(v["sys_frac"])}))
+            continue
+        if name == "Turkat2021" and turkat_variant:
+            for sub in ("O2556002", "O2556003"):
+                common, (names, units, arr) = read_subentry(os.path.join(data_dir, ds["file"]), sub)
+                col = {n: k for k, n in enumerate(names)}
+                for row in arr:
+                    E = to_mev(row[col["EN-CM"]], units[col["EN-CM"]])
+                    if E > emax:
+                        continue
+                    pts.append(dict(name=name + "_" + sub, E=E, S=row[col["DATA"]],
+                                    u=row[col["ERR-T"]], norms={}))
+            continue
+        common, (names, units, arr) = read_subentry(os.path.join(data_dir, ds["file"]), ds["subent"])
+        col = {n: k for k, n in enumerate(names)}
+        frame = ds["frame"]
+        if name == "Schmid1997" and schmid_frame:
+            frame = schmid_frame
+        for row in arr:
+            if isinstance(ds["energy"], list):
+                lo, hi = ds["energy"]
+                e = 0.5 * (to_mev(row[col[lo]], units[col[lo]]) + to_mev(row[col[hi]], units[col[hi]]))
+            else:
+                e = to_mev(row[col[ds["energy"]]], units[col[ds["energy"]]])
+            E = lab_p_to_cm(e, cfg) if frame == "lab_p" else e
+            if E > emax:
+                continue
+            val = row[col[ds["value"]]]
+            vunit = units[col[ds["value"]]]
+            if "unc" in ds:
+                u = row[col[ds["unc"]]]
+            elif "unc_pct_col" in ds:
+                u = row[col[ds["unc_pct_col"]]] / 100.0 * val
+            else:
+                u = ds["unc_frac"] * val
+            if ds["kind"].startswith("sigma"):
+                sig_b, usig_b = to_barn(val, vunit), to_barn(u, vunit)
+                fac = E * 1e6 * math.exp(two_pi_eta(E, cfg))  # eV * exp(2 pi eta)
+                S, uS = sig_b * fac, usig_b * fac
+            else:
+                if vunit.upper() not in ("B*EV",):
+                    raise SystemExit(f"unexpected S unit {vunit}")
+                S, uS = val, u
+            norms = {}
+            for nn, f in ds.get("norm", []):
+                if f == "default":
+                    f = default
+                elif f == "from_col":
+                    f = row[col[ds["norm_abs_col"]]] / val
+                norms[nn] = float(f)
+            if "target_norm" in ds:
+                tn = ds["target_norm"]
+                flag = str(int(row[col[tn["flag_col"]]]))
+                nn, f = tn[flag]
+                norms[nn] = float(f)
+            pts.append(dict(name=name, E=float(E), S=float(S), u=float(uS), norms=norms))
+    return pts
+
+
+# ---------------------------------------------------------------- fits
+def design(E):
+    E = np.asarray(E)
+    return np.vstack([np.ones_like(E), E, E * E]).T
+
+
+def fit_nuisance(pts):
+    """Model-scaled normalisation nuisances: d_i ~ m_i (1 + sum_k f_ik nu_k), nu_k ~ N(0,1)."""
+    E = np.array([p["E"] for p in pts]); d = np.array([p["S"] for p in pts]); u = np.array([p["u"] for p in pts])
+    nuis = sorted({k for p in pts for k in p["norms"]})
+    F = np.zeros((len(pts), len(nuis)))
+    for i, p in enumerate(pts):
+        for k, f in p["norms"].items():
+            F[i, nuis.index(k)] = f
+    X = design(E)
+
+    def resid(x):
+        a, nu = x[:3], x[3:]
+        m = X @ a
+        return np.concatenate([(d - m * (1.0 + F @ nu)) / u, nu])
+
+    def jac(x):
+        a, nu = x[:3], x[3:]
+        m = X @ a
+        s = 1.0 + F @ nu
+        J = np.zeros((len(pts) + len(nuis), 3 + len(nuis)))
+        J[:len(pts), :3] = -(X * s[:, None]) / u[:, None]
+        J[:len(pts), 3:] = -(F * m[:, None]) / u[:, None]
+        J[len(pts):, 3:] = np.eye(len(nuis))
+        return J
+
+    a0 = np.linalg.lstsq(X / u[:, None], d / u, rcond=None)[0]
+    x0 = np.concatenate([a0, np.zeros(len(nuis))])
+    r = least_squares(resid, x0, jac=jac, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=20000)
+    J = jac(r.x)
+    cov = np.linalg.inv(J.T @ J)
+    res = resid(r.x)
+    chi2_data = float(np.sum(res[:len(pts)] ** 2)); chi2_prior = float(np.sum(res[len(pts):] ** 2))
+    return dict(a=r.x[:3], cov_a=cov[:3, :3], chi2=chi2_data + chi2_prior, chi2_data=chi2_data,
+                chi2_prior=chi2_prior, dof=len(pts) - 3, n=len(pts),
+                nuis=dict(zip(nuis, [float(v) for v in r.x[3:]])),
+                nuis_sigma=dict(zip(nuis, [float(math.sqrt(cov[3 + k, 3 + k])) for k in range(len(nuis))])))
+
+
+def fit_gls(pts, scale_with="data", correlated=True):
+    """Covariance C = diag(u^2) + sum_k (f_k*d)(f_k*d)^T (data-scaled); GLS closed form."""
+    E = np.array([p["E"] for p in pts]); d = np.array([p["S"] for p in pts]); u = np.array([p["u"] for p in pts])
+    nuis = sorted({k for p in pts for k in p["norms"]})
+    F = np.zeros((len(pts), len(nuis)))
+    for i, p in enumerate(pts):
+        for k, f in p["norms"].items():
+            F[i, nuis.index(k)] = f
+    G = F * d[:, None]
+    C = np.diag(u ** 2) + (G @ G.T if correlated else np.diag(np.sum(G ** 2, axis=1)))
+    X = design(E)
+    Ci = np.linalg.inv(C)
+    cov = np.linalg.inv(X.T @ Ci @ X)
+    a = cov @ X.T @ Ci @ d
+    r = d - X @ a
+    chi2 = float(r @ Ci @ r)
+    return dict(a=a, cov_a=cov, chi2=chi2, chi2_data=chi2, chi2_prior=0.0, dof=len(pts) - 3, n=len(pts))
+
+
+def scaled_cov(fit, cfg):
+    s2 = fit["chi2"] / fit["dof"]
+    if cfg["fit"]["sigma_scale"] == "pdg" and s2 > 1:
+        return fit["cov_a"] * s2, s2
+    return fit["cov_a"], 1.0
+
+
+# ---------------------------------------------------------------- rate
+def rate_basis(cfg):
+    """I[j](T9) = 3.7318e10 T9^-1.5 mu_amu^-0.5 int E^j[MeV] 1e-6 exp(-2pi eta - 11.6045 E/T9) dE."""
+    g = cfg["rate"]["t9_grid"]
+    T9 = np.logspace(math.log10(g["min"]), math.log10(g["max"]), g["n"])
+    ei = cfg["rate"]["e_int_mev"]
+    E = np.logspace(math.log10(ei["min"]), math.log10(ei["max"]), ei["n"])
+    mu_amu = mu_mev(cfg) / AMU_MEV
+    tpe = two_pi_eta(E, cfg)
+    I = np.zeros((len(T9), 3))
+    for t, T in enumerate(T9):
+        w = np.exp(-tpe - 11.6045 * E / T)
+        for j in range(3):
+            I[t, j] = np.trapezoid(1e-6 * E ** j * w, E) if hasattr(np, "trapezoid") else np.trapz(1e-6 * E ** j * w, E)
+        I[t] *= 3.7318e10 * T ** -1.5 / math.sqrt(mu_amu)
+    return T9, I
+
+
+def rate_table(a, cov, T9, I):
+    R = I @ a
+    sR = np.sqrt(np.einsum("ti,ij,tj->t", I, cov, I))
+    return R, sR
+
+
+def write_table(path, T9, R, sR):
+    with open(path, "w") as f:
+        f.write("# d(p,g)3He N_A<sigma v> [cm^3 mol^-1 s^-1], gentle-owl dpg_fit.py (check of c0005)\n")
+        f.write("# quadratic S(E_cm) fit, E_cm<=0.4 MeV; T9 > ~1 relies on extrapolation beyond the fit range\n")
+        f.write("# T9  rate  frac_err_1sigma\n")
+        for t, r, s in zip(T9, R, sR):
+            f.write(f"{t:.6e} {r:.6e} {s / r:.6e}\n")
+
+
+def read_table(path):
+    rows = []
+    for l in open(path):
+        l = l.strip()
+        if not l or l.startswith("#"):
+            continue
+        rows.append([float(x) for x in l.split()])
+    return np.array(rows)
+
+
+def frac_dev_metric(mine, theirs, t9range, err_from="theirs"):
+    """max over T9 in range of |R_mine/R_theirs - 1| / quoted frac err (log-interpolated onto their grid)."""
+    lo, hi = t9range
+    sel = (theirs[:, 0] >= lo * (1 - 1e-9)) & (theirs[:, 0] <= hi * (1 + 1e-9))
+    T = theirs[sel, 0]
+    Rm = np.exp(np.interp(np.log(T), np.log(mine[:, 0]), np.log(mine[:, 1])))
+    fm = np.interp(np.log(T), np.log(mine[:, 0]), mine[:, 2]) if mine.shape[1] > 2 else None
+    Rt = theirs[sel, 1]
+    if theirs.shape[1] > 2:
+        ft = theirs[sel, 2]
+        if np.all(ft > 0.5):  # multiplicative factor column (e.g. 1.0147)
+            ft = ft - 1.0
+    else:
+        ft = None
+    q = ft if err_from == "theirs" else fm
+    dev = Rm / Rt - 1.0
+    return dict(n=int(sel.sum()), max_frac_dev_over_quoted_err=float(np.max(np.abs(dev) / q)),
+                max_abs_frac_dev=float(np.max(np.abs(dev))), rms_frac_dev=float(np.sqrt(np.mean(dev ** 2))),
+                ratio_min=float(np.min(Rm / Rt)), ratio_max=float(np.max(Rm / Rt)))
+
+
+# ---------------------------------------------------------------- driver
+def summarize(label, fit, cfg, T9, I):
+    cov, s2 = scaled_cov(fit, cfg)
+    R, sR = rate_table(fit["a"], cov, T9, I)
+    out = dict(label=label, S0=float(fit["a"][0]), S0_sigma=float(math.sqrt(cov[0, 0])),
+               S0_sigma_unscaled=float(math.sqrt(fit["cov_a"][0, 0])), a=[float(x) for x in fit["a"]],
+               chi2=fit["chi2"], chi2_data=fit["chi2_data"], chi2_prior=fit["chi2_prior"], dof=fit["dof"],
+               n_points=fit["n"], pdg_scale2=s2)
+    if "nuis" in fit:
+        out["nuisances"] = {k: [round(v, 4), round(fit["nuis_sigma"][k], 4)] for k, v in fit["nuis"].items()}
+    return out, R, sR, cov
+
+
+def run(args):
+    cfg = yaml.safe_load(open(args.config))
+    T9, I = rate_basis(cfg)
+    os.makedirs(args.out, exist_ok=True)
+    res = {}
+    pts = load_points(cfg, args.data)
+    with open(os.path.join(args.out, "sfactor_points.csv"), "w") as f:
+        f.write("dataset,E_cm_MeV,S_eV_b,unc_eV_b,norms\n")
+        for p in pts:
+            f.write(f"{p['name']},{p['E']:.6g},{p['S']:.6g},{p['u']:.4g},{';'.join(f'{k}:{v:.4g}' for k, v in sorted(p['norms'].items()))}\n")
+    main, R, sR, cov = summarize("main", fit_nuisance(pts), cfg, T9, I)
+    write_table(os.path.join(args.out, "rate_table.txt"), T9, R, sR)
+    res["main"] = main
+    variants = {
+        "V1_schmid_cm": lambda: fit_nuisance(load_points(cfg, args.data, schmid_frame="cm")),
+        "V2_data_scaled_cov": lambda: fit_gls(pts),
+        "V3_schmid_cm_and_data_scaled": lambda: fit_gls(load_points(cfg, args.data, schmid_frame="cm")),
+        "V4_turkat_002_003": lambda: fit_nuisance(load_points(cfg, args.data, turkat_variant=True)),
+        "V5_exfor_only": lambda: fit_nuisance([p for p in pts if p["name"] != "LUNA2020"]),
+        "V6_no_nuisance": lambda: fit_gls(pts, correlated=False),
+    }
+    tables = {"main": np.column_stack([T9, R, sR / R])}
+    for k, fn in variants.items():
+        s, Rv, sRv, _ = summarize(k, fn(), cfg, T9, I)
+        res[k] = s
+        tables[k] = np.column_stack([T9, Rv, sRv / Rv])
+    ref_path = os.path.join(args.data, cfg["reference"]["file"])
+    if os.path.exists(ref_path):
+        ref = read_table(ref_path)
+        for k, t in tables.items():
+            res[k]["vs_reference"] = frac_dev_metric(t, ref, cfg["rate"]["metric_t9"])
+    # per-dataset chi2 contributions in the main fit (diagnostic)
+    a = np.array(main["a"])
+    contrib = {}
+    for p in pts:
+        s = 1.0 + sum(f * main["nuisances"][k][0] for k, f in p["norms"].items())
+        m = (a[0] + a[1] * p["E"] + a[2] * p["E"] ** 2) * s
+        c = contrib.setdefault(p["name"], [0, 0.0])
+        c[0] += 1
+        c[1] += ((p["S"] - m) / p["u"]) ** 2
+    res["main"]["chi2_by_dataset"] = {k: [v[0], round(v[1], 3)] for k, v in contrib.items()}
+    res["rate_table_sha256"] = hashlib.sha256(open(os.path.join(args.out, "rate_table.txt"), "rb").read()).hexdigest()
+    json.dump(res, open(os.path.join(args.out, "result.json"), "w"), indent=1)
+    print(json.dumps({k: (v if not isinstance(v, dict) else {kk: v[kk] for kk in ("S0", "S0_sigma", "chi2", "dof") if kk in v}) for k, v in res.items()}, indent=1))
+
+
+def spotcheck(args):
+    """Recompute everything; report chi2 at the best fit, S(0) and the sha256 of the recomputed rate table."""
+    cfg = yaml.safe_load(open(args.config))
+    pts = load_points(cfg, args.data)
+    fit = fit_nuisance(pts)
+    cov, s2 = scaled_cov(fit, cfg)
+    T9, I = rate_basis(cfg)
+    R, sR = rate_table(fit["a"], cov, T9, I)
+    tmp = args.out + ".rate_table.txt"
+    write_table(tmp, T9, R, sR)
+    sha = hashlib.sha256(open(tmp, "rb").read()).hexdigest()
+    out = {"chi2_at_bestfit": fit["chi2"], "h0_reminimised": float(fit["a"][0]), "quantity_param": "S0_eV_b",
+           "product_sha256": sha, "points": len(pts), "S0_sigma": float(math.sqrt(cov[0, 0]))}
+    json.dump(out, open(args.out, "w"), indent=1)
+    print(json.dumps(out))
+
+
+def compare(args):
+    mine, theirs = read_table(args.mine), read_table(args.theirs)
+    out = {"err_from_theirs": frac_dev_metric(mine, theirs, args.t9, "theirs")}
+    if mine.shape[1] > 2:
+        out["err_from_mine"] = frac_dev_metric(mine, theirs, args.t9, "mine")
+    print(json.dumps(out, indent=1))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["run", "spotcheck", "compare"])
+    ap.add_argument("--config"); ap.add_argument("--data"); ap.add_argument("--out")
+    ap.add_argument("--mine"); ap.add_argument("--theirs")
+    ap.add_argument("--t9", nargs=2, type=float, default=[0.05, 0.5])
+    a = ap.parse_args()
+    {"run": run, "spotcheck": spotcheck, "compare": compare}[a.mode](a)
+
+
+if __name__ == "__main__":
+    main()

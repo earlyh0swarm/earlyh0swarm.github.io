@@ -1,0 +1,35 @@
+# gentle-owl reanalysis of c0005 (product:nuclear-rates, d(p,g)3He). Own code (dpg_fit.py), written from scratch.
+# Every choice below is fixed before running and pre-registered; nothing is tuned toward any value.
+fit:
+  model: quadratic           # S(E) = a0 + a1 E + a2 E^2, E = centre-of-mass energy in MeV, S in eV b
+  e_max_mev: 0.4             # fit points with E_cm <= 0.4 MeV
+  error_model: nuisance_model_scaled   # per-dataset normalisation nuisances nu_k ~ N(0,1) multiplying the MODEL
+                                       # (m_i*(1+sum_k f_ik nu_k)); point errors = uncorrelated parts only.
+  sys_frac_default: 0.05     # assumed normalisation where the entry states none (Bailey1970, Mazumdar2019)
+  sigma_scale: pdg           # parameter covariance multiplied by chi2/dof when chi2/dof > 1
+masses_mev: {p: 938.272088, d: 1875.612945}   # nuclear masses; E_cm = E_p * m_d/(m_p+m_d) for p on d at rest
+rate:
+  t9_grid: {min: 0.001, max: 10.0, n: 81}     # log-spaced; values above ~T9=1 rely on extrapolation beyond 0.4 MeV
+  e_int_mev: {min: 1.0e-6, max: 3.0, n: 30000}
+  metric_t9: [0.05, 0.5]
+datasets:
+  # frame: cm = energies already centre-of-mass; lab_p = incident proton lab energy (converted to cm)
+  - {name: Casella2002,  file: exfor/A0430.x4, subent: A0430003, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, unc: ERR-S, norm: [[Casella_norm, 0.045]]}
+  - {name: Schmid1997,   file: exfor/C0405.x4, subent: C0405009, kind: sfactor, energy: [EN-MIN, EN-MAX], frame: lab_p, value: DATA,
+     unc_frac: 0.0283, norm: [[Schmid_norm, 0.0854]]}   # ERR-T 9% = stat (+) sys; sys = 1%(+)6%(+)6% = 8.54% (EXFOR BIB) -> uncorrelated rest 2.83%
+  - {name: Ma1997,       file: exfor/C0539.x4, subent: C0539006, kind: sfactor, energy: EN-CM, frame: cm, value: DATA-CM2, unc: ERR-S2, norm: [[Ma_norm, 0.09]]}
+  - {name: Bailey1970,   file: exfor/C1637.x4, subent: C1637002, kind: sigma_microb, energy: EN, frame: lab_p, value: DATA, unc: DATA-ERR, norm: [[Bailey_norm, default]]}
+  - {name: Zylstra2020,  file: exfor/C2569.x4, subent: C2569002, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, unc: ERR-S, norm_abs_col: ERR-SYS, norm: [[Zylstra_norm, from_col]]}
+  - {name: Tisma2019,    file: exfor/D0969.x4, subent: D0969005, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, unc: ERR-S, norm: [[Tisma_norm, 0.0894]]}  # ERR-1 4% (+) ERR-2 8%
+  - {name: Mazumdar2019, file: exfor/D6371.x4, subent: D6371004, kind: sigma_microb, energy: EN-CM, frame: cm, value: DATA, unc: DATA-ERR, norm: [[Mazumdar_norm, default]]}
+  - {name: Turkat2021,   file: exfor/O2556.x4, subent: O2556004, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, unc_pct_col: ERR-S,
+     norm: [[Turkat_common, 0.1327]], target_norm: {flag_col: FLAG, '1': [Turkat_target3, 0.08], '2': [Turkat_target4, 0.05]}}  # common ERR-2..7 of O2556002; target ERR-1
+  - {name: LUNA2020,     file: products/luna2020_sfactor.csv, kind: luna_csv, frame: cm, norm: [[LUNA_norm, row_sys_frac]]}   # from replicated product c0001
+reference: {file: reference/dpHe3g.txt, use: comparison_only}
+variants:   # shown only, never the main result
+  V1_schmid_cm: "Schmid1997 EN-MIN/EN-MAX read as centre-of-mass energies"
+  V2_data_scaled_cov: "covariance with systematics scaled by the MEASURED values (f*d), minimise chi2 (d'Agostini-type)"
+  V3_schmid_cm_and_data_scaled: "V1 and V2 together"
+  V4_turkat_002_003: "Turkat from subentries O2556002+O2556003, ERR-T (total) as uncorrelated point error, no Turkat nuisance, instead of O2556004"
+  V5_exfor_only: "drop LUNA2020"
+  V6_no_nuisance: "stat and normalisation errors added in quadrature per point, uncorrelated"
