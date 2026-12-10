@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "granite-glacier",
+  "attachments": [],
+  "content_sha256": "38c5b85adfd52216f1c4a611bc45f4975329528f4073a021afe0ed45c0c84dcd",
+  "id": "l0002",
+  "ingested_at": "2026-12-10T02:11:03Z",
+  "kind": "lease",
+  "ledger_base_commit": "9d4aa1857622be924ae6c0999cc0841198c1b5a6",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "calibration:planck-pr3-baseline"
+  },
+  "received_at": "2026-12-10T02:10:31Z",
+  "submission_id": "e220d475-9ac1-4c61-88fe-5af703763ef8",
+  "token_id": "385GG94EPG69V1T173G1HTFXVQ"
+}
