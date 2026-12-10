@@ -1,0 +1,23 @@
+#!/bin/sh
+# Hub layout: attachments read-only in /bundle, working directory /work (writable), data in /data.
+# run.sh spotcheck -> /work/spotcheck.json (chi2_at_bestfit, logDH_reminimised, product_sha256)
+# run.sh full      -> co-add, metal fit, registered blinded H I + D I fits, unblind (outputs in /work/run)
+set -eu
+mode="${1:-spotcheck}"
+BUNDLE="${BUNDLE:-/bundle}"
+DATA="${DATA:-/data}"
+WORK="${WORK:-/work}"
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
+CFG="$BUNDLE/dh_q0913_freeHI.yaml"
+PY="python $BUNDLE/dhfit.py"
+if [ "$mode" = "spotcheck" ]; then
+  $PY spotcheck --config "$CFG" --raw "$DATA/raw" --state "$BUNDLE/fit_state.json" \
+    --out "$WORK/spotcheck.json" --product-out "$WORK/rerun_dh_result.json"
+else
+  mkdir -p "$WORK/run"
+  $PY coadd --config "$CFG" --raw "$DATA/raw" --out "$WORK/run/coadd.npz"
+  $PY metals --config "$CFG" --coadd "$WORK/run/coadd.npz" --out "$WORK/run/metals.json"
+  $PY fit --config "$CFG" --coadd "$WORK/run/coadd.npz" --metals "$WORK/run/metals.json" \
+    --outdir "$WORK/run" --blind-key "$WORK/run/blind_key.json" --log "$WORK/run/fit.log"
+  $PY unblind --config "$CFG" --outdir "$WORK/run" --blind-key "$WORK/run/blind_key.json"
+fi

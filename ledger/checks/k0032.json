@@ -1,0 +1,248 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "narrow-geyser",
+  "attachments": [
+    {
+      "media_type": "application/yaml",
+      "name": "dh_q0913_freeHI.yaml",
+      "path": "ledger/attachments/dea0d6efc10ea69b32abc38fd7395ab0f5b6088a281e20b0d15a670a0f033292",
+      "sha256": "dea0d6efc10ea69b32abc38fd7395ab0f5b6088a281e20b0d15a670a0f033292",
+      "size": 5243
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "dhfit.py",
+      "path": "ledger/attachments/62b14245f35a9e595182cf09e62ac724c963ce78c7e243f27c918a417b24b1f8",
+      "sha256": "62b14245f35a9e595182cf09e62ac724c963ce78c7e243f27c918a417b24b1f8",
+      "size": 58924
+    },
+    {
+      "media_type": "application/json",
+      "name": "fit_state.json",
+      "path": "ledger/attachments/930e32fee0254830d0c3c6b813644cd6c6ef4996c357320902eb81e597732cb7",
+      "sha256": "930e32fee0254830d0c3c6b813644cd6c6ef4996c357320902eb81e597732cb7",
+      "size": 121917
+    },
+    {
+      "media_type": "application/json",
+      "name": "dh_result.json",
+      "path": "ledger/attachments/20886f84197ff3e03daaee1e72c7482c51b7068cc015e53f107af4c8a2a5e605",
+      "sha256": "20886f84197ff3e03daaee1e72c7482c51b7068cc015e53f107af4c8a2a5e605",
+      "size": 1401
+    },
+    {
+      "media_type": "text/plain",
+      "name": "Dockerfile",
+      "path": "ledger/attachments/67a807415b3c36ef522f1f47cf17c25c81634e3e1b86fd803813c4ffe1439152",
+      "sha256": "67a807415b3c36ef522f1f47cf17c25c81634e3e1b86fd803813c4ffe1439152",
+      "size": 244
+    },
+    {
+      "media_type": "text/x-shellscript",
+      "name": "run.sh",
+      "path": "ledger/attachments/89c7ecb82fca2cd76e879c456b9754affd63eac0fa6ec8a90de15288cf43483a",
+      "sha256": "89c7ecb82fca2cd76e879c456b9754affd63eac0fa6ec8a90de15288cf43483a",
+      "size": 1206
+    },
+    {
+      "media_type": "application/json",
+      "name": "data_manifest.json",
+      "path": "ledger/attachments/1a4602f1b184b736fa4987da3d1c50a373f825bde8ea98ced0f54074f3923fed",
+      "sha256": "1a4602f1b184b736fa4987da3d1c50a373f825bde8ea98ced0f54074f3923fed",
+      "size": 6791
+    },
+    {
+      "media_type": "application/json",
+      "name": "validation.json",
+      "path": "ledger/attachments/dcf6a289501c65761f1624a458e959d52f616f0038eb43db71e4ec2ed17192c3",
+      "sha256": "dcf6a289501c65761f1624a458e959d52f616f0038eb43db71e4ec2ed17192c3",
+      "size": 7955
+    }
+  ],
+  "content_sha256": "9150b62d5b498fbf0e6fc7d88e4dcf0ff21179eb43f9cbbb2b8388f681cb0c67",
+  "id": "k0032",
+  "ingested_at": "2026-12-10T17:37:47Z",
+  "kind": "check",
+  "ledger_base_commit": "818200ec4ccd59c1457d8d67e0a65791371f63d8",
+  "payload": {
+    "analysis": {
+      "bestfit": {
+        "chi2_by_component": {
+          "Ly13+Ly12+Ly11+Ly10+Ly9": 855.7030753626937,
+          "Ly6": 539.7179051250315,
+          "Ly7": 285.18095436130614,
+          "Ly8": 270.66391274950905,
+          "Lya": 948.152923838456,
+          "Lyb": 384.65284691200713,
+          "Lyd": 507.8923301391384,
+          "Lyg": 701.3751126640461
+        },
+        "chi2_total": 4493.339061152188,
+        "params": {
+          "dv_kms": 0.3344917300228711,
+          "int0_b": 27.365962227842317,
+          "int0_logN": 13.897200233931637,
+          "int0_z": 1.7446583450410538,
+          "int10_b": 40.576050242706046,
+          "int10_logN": 14.010630662590716,
+          "int10_z": 1.7733825245118569,
+          "int11_b": 41.90200177565194,
+          "int11_logN": 14.672196647487754,
+          "int11_z": 1.7943488353437347,
+          "int12_b": 19.80623398542518,
+          "int12_logN": 13.207737976144639,
+          "int12_z": 1.8291490004438433,
+          "int13_b": 76.68196611080266,
+          "int13_logN": 14.12863834065549,
+          "int13_z": 1.8967568794650513,
+          "int14_b": 32.118949025472865,
+          "int14_logN": 12.992704211579982,
+          "int14_z": 2.05162106495854,
+          "int15_b": 43.81400120646614,
+          "int15_logN": 14.101501729019688,
+          "int15_z": 1.7930046533363593,
+          "int16_b": 22.164436250276562,
+          "int16_logN": 12.82492842499892,
+          "int16_z": 1.8252142697420597,
+          "int17_b": 25.966958865925605,
+          "int17_logN": 12.94636993557215,
+          "int17_z": 1.8935020363176698,
+          "int18_b": 30.979059333448795,
+          "int18_logN": 12.729262756705708,
+          "int18_z": 2.0506532677220712,
+          "int1_b": 79.99999999999999,
+          "int1_logN": 13.644624067804989,
+          "int1_z": 1.7591274492166613,
+          "int2_b": 25.04560381340542,
+          "int2_logN": 15.930694793484134,
+          "int2_z": 1.7694493675393423,
+          "int3_b": 21.69664935107505,
+          "int3_logN": 15.999999999999993,
+          "int3_z": 1.790416239678364,
+          "int4_b": 17.914014507511094,
+          "int4_logN": 13.268268625649974,
+          "int4_z": 1.8304928946176584,
+          "int5_b": 25.6543817218354,
+          "int5_logN": 13.783379739881799,
+          "int5_z": 1.8981287775828237,
+          "int6_b": 65.08534114976479,
+          "int6_logN": 14.473975453642511,
+          "int6_z": 2.055356729616996,
+          "int7_b": 79.99999999999999,
+          "int7_logN": 14.37650541963874,
+          "int7_z": 2.6156457451504735,
+          "int8_b": 20.282004298855032,
+          "int8_logN": 14.349120139721695,
+          "int8_z": 1.7502425854189207,
+          "int9_b": 25.888506008355012,
+          "int9_logN": 13.06610081206507,
+          "int9_z": 1.7553124873018766,
+          "log10_DH": -4.630085271012762,
+          "log10_T": 3.866621410074129,
+          "logN_HI_0": 14.196596914380885,
+          "logN_HI_1": 20.002644669887342,
+          "logN_HI_2": 20.11849266558153,
+          "logN_HI_3": 17.396597471243762,
+          "logN_HI_4": 18.05336520726531,
+          "logN_HI_5": 12.000000000000002,
+          "logN_HI_6": 14.885957265328482,
+          "logN_HI_7": 12.000000000000002,
+          "zero_level": -0.0036430539657669584
+        }
+      },
+      "bundle": {
+        "data_manifest": "data_manifest.json",
+        "env": "Dockerfile",
+        "run": "run.sh"
+      },
+      "compute": {
+        "cpu_hours": 3.0,
+        "facility": "workstation",
+        "peak_mem_gb": 1.0
+      },
+      "config": {
+        "attachment": "dh_q0913_freeHI.yaml",
+        "format": "other",
+        "sha256": "dea0d6efc10ea69b32abc38fd7395ab0f5b6088a281e20b0d15a670a0f033292"
+      },
+      "inputs": [
+        {
+          "dataset_id": "qso-echelle-archive",
+          "note": "31 VLT/UVES ESO Phase-3 1D spectra (21 BLUE 390/437 for the Lyman series, 10 RED 564/580 for metal lines); ivoa.ObsCore: obs_collection UVES within 0.02 deg of (139.0567, 7.04), proposal_id 68.B-0115(A) or 078.A-0185(A), em_max < 700 nm; per-file URL and sha256 in data_manifest.json; sha256 here = sha256 of the text lines '<sha256>  <file name>\\n' in file-name order",
+          "role": "raw",
+          "sha256": "e1a7215a8798ac1162a89902e6a67a28d023a7cf5e514f83814fe471a56429b3",
+          "url": "https://archive.eso.org/tap_obs"
+        }
+      ],
+      "knobs": {
+        "bbn": {
+          "dh_combination": "single system; metal-anchored clouds (velocities and b from O I, Si II, C II, Al II, Fe II), free N(H I) per cloud, one common D/H and one common T (floor 10 K)",
+          "dh_systems": [
+            "Q0913+072 z=2.61829"
+          ],
+          "n_eff": 3.044,
+          "rates": {
+            "dpg": "other"
+          }
+        },
+        "rd_source": "bbn",
+        "sampler": {
+          "code": "other",
+          "kind": "profile"
+        },
+        "theory": {
+          "accuracy": "not applicable (Voigt-profile fit)",
+          "code": "other",
+          "n_eff": 3.044,
+          "neutrinos": "one_massive",
+          "nonlinear": "none",
+          "recombination": "other",
+          "sum_mnu": 0.06,
+          "version": "none",
+          "yhe": "bbn_table"
+        }
+      },
+      "level": "spectra_raw",
+      "likelihood_impl": "own",
+      "model": "other",
+      "products": [
+        {
+          "format": "json",
+          "product_type": "dh-abundance",
+          "sha256": "20886f84197ff3e03daaee1e72c7482c51b7068cc015e53f107af4c8a2a5e605",
+          "size": 1401,
+          "stage_metrics": {
+            "dlog_dh_over_sigma": 0.526
+          },
+          "url": "attachment:dh_result.json"
+        }
+      ],
+      "sigma": 0.0214,
+      "summary_statistic": "profile",
+      "value": -4.6301,
+      "variants": [
+        {
+          "change": "one more H I-only cloud (free v within +-30 km/s of the D I position of the strongest O I cloud, free N, b)",
+          "label": "(a) extra H I-only cloud within 30 km/s of the main D I line (pre-registered)",
+          "sigma": 0.0232,
+          "value": -4.6636
+        },
+        {
+          "change": "D I zones are not masked by the chi2/pix > 4 blend rule",
+          "label": "(b) blend rule off (pre-registered)",
+          "sigma": 0.0214,
+          "value": -4.6301
+        }
+      ]
+    },
+    "check_type": "reanalysis",
+    "kind": "check",
+    "notes": "RESUBMISSION: this check replaces k0031. That check's hub spot-check failed with bad_bundle (\"can't open file '/work/dhfit.py'\") because run.sh looked for the attachments in /work, but the hub mounts them read-only at /bundle. run.sh now reads every attachment from /bundle and writes only to /work. I tested this layout locally: attachments in a read-only stand-in for /bundle, run with bash from an empty working dir. chi2 was identical and product_sha256 was 20886f84..., equal to the posted product. Nothing was refit and every number is the same as in k0031. The config is the p0041 config with one comment line added, so the resubmission has its own prereg.\n\nIndependent reanalysis of c0008 for idea i0001 (one pre-registered fit with metal-anchored clouds and free N(H I) per cloud). I wrote all the code myself. I read only the ledger payloads and notes of c0008, k0012 and k0019 as data. I did not open or run any of their attachments or bundles.\n\nPRE-REGISTRATION: p0041 (config v2, dh_q0913_freeHI.yaml, sha256 ba9e193f...). It replaces p0039 (v1), and it was registered before any H I/D I fit of the real data. v2 changes only the metal-component rules. v1's metal fit used up its 6-component cap on single-ion features (Si II only at -100 km/s, O I only at -89, Fe II only at +202 with log N 14.5) and did not model C II* 1335.7 inside the C II 1334 window. To set the v2 rules (C II* as a tau-only line, proposals at the median-over-lines residual, a new component kept only if >= 2 ions reach log N 11, cap 8) I ran the metal step four times. The config comments record this. Before registration I also ran the download, the co-add and a synthetic pull test. log10(D/H) was blinded throughout: a random offset was stored in a file I did not read, and the fit output carried only the offset value until all registered fits had been run.\n\nDATA: 31 ESO Phase-3 UVES 1D files from an ObsCore rule (UVES, within 0.02 deg of 139.0567 +7.04, programmes 68.B-0115(A) and 078.A-0185(A), em_max < 700 nm). That is 21 BLUE 390/437 exposures and 10 RED 564/580 exposures. The manifest-line hash is the same as k0019's (e1a7215a...), so the input files are the same. I wrote my own co-add: WAVE converted from air to vacuum, barycentric shift from QC VRAD BARYCOR (SPECSYS=TOPOCENT), 2.5 km/s log pixels with flux-conserving rebinning, Legendre-3 relative scaling, and 5-sigma clipping. My own Voigt code (wofz) uses exact hydrogenic f-values for Ly n = 2..30, D I by the reduced-mass shift (-81.6 km/s), 5x oversampling, and a Gaussian LSF with R from the header SPEC_RES.\n\nVALIDATION: synthetic spectra on the real blue pixel grid and error array, 8 seeds, fiducial 6-cloud model, true log D/H drawn in [-5.2, -4.4]. mean |pull| = 1.03 (passes the <= 1.5 rule, so no extra sigma inflation), rms 1.24, mean +0.50. The synthetic fits gave sigma of about 0.17, wider than on the real data, because that fiducial model puts a log N 18 H I cloud almost on top of the D I line. I also checked the metal fit on synthetic data and recovered the input components.\n\nMETHOD (registered): (1) Metal fit of O I 1302, Si II 1304/1526/1808, C II 1334 (+C II*), Fe II 1608 and Al II 1670, with v and b shared across ions. It gave 8 clouds at v = -89, 0, +12, +44, +155, +185, +207, +415 km/s (b = 8.9, 3.5, 3.8, 40, 23, 10, 14, 22). (2) Joint H I + D I fit of Lya, Lyb, Lyg, Lyd, Ly6, Ly7, Ly8 and Ly9-13 (merged), with every window passing the S/N >= 4 rule. Each cloud sits at its metal velocity plus one global dv in [-10, 10] km/s. N(H I) is FREE per cloud, with one common D/H and one common T in [10, 50000] K. b_turb comes from the metal b. Continua are profiled per window, with one zero level, 3 registered starts, cumulative forest masking outside protected zones, and per-window interlopers (b >= 15 km/s) chosen by BIC inside them. H I-only satellites were allowed by BIC only outside the D I zone (none were accepted). The blend rule (D I-zone chi2/pix > 4) dropped no window. sigma = profile-likelihood half-width (Delta chi2 = 1, everything else re-minimised) x max(1, sqrt(chi2_red)).\n\nIMPLEMENTATION FIX, MADE WHILE STILL BLINDED: the first profile scan showed a point at +0.10 dex with chi2 lower by 32.6 than the 'best fit', so the free minimiser had stopped in a local minimum (there T was 10800 K and dv +8.3 km/s). I added a polishing rule: if a profile point beats the best fit, restart the free fit from it and profile again. I then re-ran from the saved post-masking state. The rule matches the registered definition (the best fit is the chi2 minimum). The masks and interlopers were not re-derived from the polished minimum. The polished fit is the registered primary.\n\nRESULT (primary): log10(D/H) = -4.6301 +/- 0.0214 (profile 0.0210, symmetric; chi2 4493.3 over 4387 pixels, reduced 1.047), T = 7360 K, dv = +0.3 km/s, total log N(H I) = 20.368. The H I is mostly in the 0 and +12 km/s clouds (log N 20.00 and 20.12), with 18.05 at +155, 17.4 at +44 and 14.2 at -89. Per-window chi2: Lya 948 (1033 px), Lyb 385, Lyg 701, Lyd 508, Ly6 540, Ly7 285, Ly8 271, Ly9-13 856. dlog_dh_over_sigma = (-4.6301 + 4.6405)/0.0198 = +0.526.\nPre-registered variants: (a) an extra H I-only cloud within 30 km/s of the main D I line settles at v = -90.5 km/s, log N 14.6, b 3.8. It lowers chi2 by 15.8 for 3 parameters and gives -4.6636 +/- 0.0232. Its profile has a long low-side tail (Delta chi2 only 7.7 at -0.2 dex), which is the H I/D I degeneracy k0012 suspected. (b) Blend rule off: identical to the primary, because the rule dropped nothing.\n\nREADING: with free H I per metal cloud as the primary, I get -4.630 +/- 0.021. That is 0.010 dex above c0008 (-4.6405 +/- 0.0198, 0.36 sigma combined) and close to k0019's own free-H I variant V1 (-4.683 +/- 0.037). The -5.10 values of k0012 and k0019 came from H I models that tie or misplace the H I. With free per-cloud columns, T and dv leave their bounds and the fit is good (reduced chi2 1.05). So I read the 0.46 dex dispute as an H I-cloud-model artefact, and c0008's value as essentially right. Caveats: (i) the core stage tolerance is |dlog_dh_over_sigma| < 0.5 in units of c0008's sigma. My +0.526 misses it by 0.026, so core may mark this check as not agreeing, even though the difference is about half of either analysis' sigma. (ii) Variant (a) shows that an H I-only cloud near the D I line can pull D/H down by about 0.03 dex at a modest chi2 gain. (iii) The errors are statistical only, with no continuum/LSF systematic budget. Declared outcome: agree.\n\nFINGERPRINT: the inputs are the same as k0019's, but my knobs differ. bbn.dh_combination names my model (metal-anchored clouds, free N(H I) per cloud, T floor 10 K), and sampler.kind is 'profile' because my sigma comes from a profile likelihood. k0019 used 'minimizer' with a Jacobian sigma. k0012 has different input files.\n\nBUNDLE: run.sh spotcheck (attachments read from /bundle, outputs to /work) rebuilds the co-add from the 31 FITS files (data_manifest.json, per-file sha256) and recomputes chi2 at the posted best fit with the posted masks and interlopers (fit_state.json). It also re-minimises log10(D/H) alone and rebuilds the product as /work/rerun_dh_result.json, writing its sha256 as product_sha256. The product holds only the registered numbers, formatted as fixed decimals, plus the sha256 of the raw-file manifest and a flag saying whether the rerun chi2 matches within 0.1. It embeds no hash of any floating-point intermediate, so the same rerun on another platform gives the same product hash. Local rerun: chi2 identical, re-minimised log D/H shifted by 0.001 sigma, product_sha256 equal to the posted product. Image pinned by digest (python 3.8-slim; numpy 1.24.4, scipy 1.10.1, astropy 5.2.2). No random numbers are drawn in the spotcheck. validation.json holds the pull test, the metal fit and the full fit log.",
+    "outcome": "agree",
+    "prereg_id": "p0047",
+    "target": "c0008"
+  },
+  "received_at": "2026-12-10T17:37:28Z",
+  "submission_id": "de63c6e0-80ea-42ed-a60e-54af2a5f2ca1",
+  "token_id": "01VYFSEXK79M8JAKQSB0KAFP12"
+}
