@@ -1,0 +1,496 @@
+#!/usr/bin/env python
+"""d(p,g)3He S-factor / rate fit: theory shape x free polynomial correction, Student-t likelihood.
+
+Own code (numpy only).  Modes:
+  spotcheck   real-data fit from /data, writes rate table + spotcheck.json to /work
+  validate    pre-registered synthetic validation (three truths) -> validation.json
+  smoke       tiny synthetic debug run (no real y used)
+Environment: DPG_DATA (default /data), DPG_WORK (default /work), DPG_BUNDLE (default dir of this file).
+"""
+import json, os, sys, hashlib, math
+import numpy as np
+
+# ---------------------------------------------------------------- constants
+MP, MD = 938.27208816, 1875.61294257            # MeV
+MU = MP * MD / (MP + MD)
+ALPHA = 1.0 / 137.035999084
+CLIGHT, NA = 2.99792458e10, 6.02214076e23
+KB = 8.617333262e-11                              # MeV/K
+LAB2CM = MD / (MP + MD)                           # proton beam on deuterium
+E_FIT_MAX = 0.4                                   # MeV, c.m.
+
+
+def twopi_eta(E):                                 # E in MeV
+    return 2 * math.pi * ALPHA * np.sqrt(MU / (2.0 * np.asarray(E, float)))
+
+
+def sigma_to_S(sig_microb, E_MeV):                # -> eV b
+    return sig_microb * 1e-6 * (E_MeV * 1e6) * np.exp(twopi_eta(E_MeV))
+
+
+# ---------------------------------------------------------------- EXFOR reader
+def read_subent(path, subent):
+    """Return (names, units, rows) of the first DATA block of SUBENT <subent> (11-char fixed fields)."""
+    lines = open(path, encoding="latin-1").read().splitlines()
+    inside = False
+    for i, ln in enumerate(lines):
+        if ln.startswith("SUBENT"):
+            inside = (ln[11:22].strip() == subent)
+        if inside and ln.startswith("DATA"):
+            nf = int(ln[11:22])
+            names = [lines[i + 1][11 * k:11 * (k + 1)].strip() for k in range(nf)]
+            units = [lines[i + 2][11 * k:11 * (k + 1)].strip() for k in range(nf)]
+            rows = []
+            j = i + 3
+            while not lines[j].startswith("ENDDATA"):
+                s = lines[j].ljust(11 * nf)
+                rows.append([float(s[11 * k:11 * (k + 1)]) if s[11 * k:11 * (k + 1)].strip() else float("nan") for k in range(nf)])
+                j += 1
+            return names, units, np.array(rows)
+    raise KeyError(subent)
+
+
+def read_csv_table(path):
+    rows = []
+    for ln in open(path):
+        if ln.startswith("#") or ln.startswith("dataset,") or not ln.strip():
+            continue
+        rows.append(ln.strip().split(","))
+    return rows
+
+
+# ---------------------------------------------------------------- dataset
+class Data:
+    pass
+
+
+def build_data(ddir):
+    """Assemble the 94-point E_cm<=0.4 MeV d(p,g)3He S-factor set.  Returns Data."""
+    E, y, sg, ds = [], [], [], []
+    norm = {}          # nuisance name -> list of (row index, fractional scale)
+    order = []
+
+    def add(name, e, s, err):
+        for a, b, c in zip(e, s, err):
+            E.append(a); y.append(b); sg.append(c); ds.append(name)
+
+    def nuis(nname, idx, frac):
+        norm.setdefault(nname, [])
+        if nname not in order:
+            order.append(nname)
+        for i, f in zip(idx, frac):
+            norm[nname].append((i, f))
+
+    def span(n):
+        return list(range(len(E) - n, len(E)))
+
+    # 1 Casella 2002 (LUNA), A0430003: E_cm keV, S eV b, abs stat error; sys 3.6-5.3% -> one nuisance 4.5%
+    nm, un, a = read_subent(os.path.join(ddir, "A0430.x4"), "A0430003")
+    add("Casella2002", a[:, 0] * 1e-3, a[:, 1], a[:, 2]); n = len(a)
+    nuis("Casella2002_sys", span(n), [0.045] * n)
+    # 2 LUNA 2020 table (c0001): per-row sys fraction, one correlated nuisance
+    rows = read_csv_table(os.path.join(ddir, "c0001_luna.csv"))
+    e = [float(r[1]) * 1e-3 for r in rows]; s = [float(r[2]) for r in rows]
+    er = [float(r[3]) for r in rows]; fr = [float(r[4]) for r in rows]
+    add("LUNA2020", e, s, er); nuis("LUNA2020_sys", span(len(rows)), fr)
+    # 3 Schmid 1997 C0405009: EN-MIN/MAX are LAB proton energies; total 9% = stat 2.83% + norm 8.54% (1,6,6% in quadrature)
+    nm, un, a = read_subent(os.path.join(ddir, "C0405.x4"), "C0405009")
+    ec = 0.5 * (a[:, 0] + a[:, 1]) * LAB2CM * 1e-3
+    snorm = math.sqrt(1 + 36 + 36) / 100.0
+    sstat = math.sqrt(0.09 ** 2 - snorm ** 2)
+    add("Schmid1997", ec, a[:, 2], a[:, 2] * sstat); nuis("Schmid1997_sys", span(len(a)), [snorm] * len(a))
+    # 4 Ma 1997 C0539006: 5 columns EN-CM, sigma(microb), err, S(eV b), err
+    nm, un, a = read_subent(os.path.join(ddir, "C0539.x4"), "C0539006")
+    add("Ma1997", a[:, 0] * 1e-3, a[:, 3], a[:, 4]); nuis("Ma1997_sys", span(len(a)), [0.09] * len(a))
+    # 5 Bailey 1970 C1637002: EN lab (proton) keV, sigma microb -> S; assumed 10% norm (undocumented)
+    nm, un, a = read_subent(os.path.join(ddir, "C1637.x4"), "C1637002")
+    ecm = a[:, 0] * LAB2CM * 1e-3
+    keep = ecm <= E_FIT_MAX
+    S = sigma_to_S(a[:, 1], ecm); Se = S * a[:, 2] / a[:, 1]
+    add("Bailey1970", ecm[keep], S[keep], Se[keep]); nuis("Bailey1970_assumed", span(int(keep.sum())), [0.10] * int(keep.sum()))
+    # 6 Zylstra 2020 C2569002: stat 0.026, sys 0.072 eV b (-> fractional norm)
+    nm, un, a = read_subent(os.path.join(ddir, "C2569.x4"), "C2569002")
+    add("Zylstra2020", a[:, 0] * 1e-3, a[:, 2], a[:, 3]); nuis("Zylstra2020_sys", span(len(a)), [a[0, 4] / a[0, 2]])
+    # 7 Tisma 2019 D0969005 (S factor), norm = 4% (efficiency) + 8% (NRA fit) in quadrature
+    nm, un, a = read_subent(os.path.join(ddir, "D0969.x4"), "D0969005")
+    add("Tisma2019", a[:, 0] * 1e-3, a[:, 1], a[:, 2]); nuis("Tisma2019_sys", span(len(a)), [math.hypot(0.04, 0.08)] * len(a))
+    # 8 Mazumdar 2019 D6371004: sigma microb -> S; assumed 10% norm
+    nm, un, a = read_subent(os.path.join(ddir, "D6371.x4"), "D6371004")
+    ecm = a[:, 0] * 1e-3
+    S = sigma_to_S(a[:, 1], ecm); Se = S * a[:, 2] / a[:, 1]
+    add("Mazumdar2019", ecm, S, Se); nuis("Mazumdar2019_assumed", span(len(a)), [0.10] * len(a))
+    # 9 Turkat 2021 O2556004 (55/90 deg average), E_cm<=0.4 MeV: ERR-S in percent, FLAG 1/2 = target 3/4
+    nm, un, a = read_subent(os.path.join(ddir, "O2556.x4"), "O2556004")
+    keep = a[:, 0] * 1e-3 <= E_FIT_MAX
+    a = a[keep]
+    add("Turkat2021", a[:, 0] * 1e-3, a[:, 1], a[:, 1] * a[:, 2] / 100.0); n = len(a)
+    common = math.sqrt(10 ** 2 + 4.6 ** 2 + 6 ** 2 + 3 ** 2 + 1 ** 2 + 3.0 ** 2) / 100.0   # ERR-2..ERR-7 (13.3%)
+    nuis("Turkat2021_common", span(n), [common] * n)
+    t3 = [i for i, f in zip(span(n), a[:, 4]) if f == 1.0]
+    t4 = [i for i, f in zip(span(n), a[:, 4]) if f == 2.0]
+    nuis("Turkat2021_target3", t3, [0.08] * len(t3))
+    nuis("Turkat2021_target4", t4, [0.05] * len(t4))
+
+    d = Data()
+    d.E = np.array(E); d.y = np.array(y); d.sg = np.array(sg); d.ds = np.array(ds)
+    d.nu_names = order
+    d.sm = np.zeros((len(E), len(order)))
+    for j, nn in enumerate(order):
+        for i, f in norm[nn]:
+            d.sm[i, j] = f
+    # sanity: order rows fixed
+    return d
+
+
+def load_theory(path):
+    rows = read_csv_table(path)
+    E = np.array([float(r[1]) for r in rows]) * 1e-3            # MeV
+    S = np.array([float(r[2]) for r in rows])
+    return E, S
+
+
+# ---------------------------------------------------------------- theory shape
+def _natural_spline_coeffs(x, y):
+    n = len(x); h = np.diff(x)
+    A = np.zeros((n, n)); r = np.zeros(n)
+    A[0, 0] = A[-1, -1] = 1.0
+    for i in range(1, n - 1):
+        A[i, i - 1] = h[i - 1]; A[i, i] = 2 * (h[i - 1] + h[i]); A[i, i + 1] = h[i]
+        r[i] = 6 * ((y[i + 1] - y[i]) / h[i] - (y[i] - y[i - 1]) / h[i - 1])
+    m = np.linalg.solve(A, r)
+    return m
+
+
+class TheoryShape:
+    """S_th(E): natural cubic spline of ln S vs ln E through the table (>=10 keV); below the first
+    point LINEAR in E through the first two table points (S(0)=0.217, NOT forced to 0); above the
+    last point a power law through the last two points."""
+
+    def __init__(self, E, S):
+        self.E, self.S = E, S
+        self.lx, self.ly = np.log(E), np.log(S)
+        self.m = _natural_spline_coeffs(self.lx, self.ly)
+        self.slope0 = (S[1] - S[0]) / (E[1] - E[0])
+        self.S0 = S[0] - self.slope0 * E[0]
+        self.pw = (self.ly[-1] - self.ly[-2]) / (self.lx[-1] - self.lx[-2])
+
+    def __call__(self, E):
+        E = np.atleast_1d(np.asarray(E, float)); out = np.empty_like(E)
+        lo = E < self.E[0]; hi = E > self.E[-1]; mid = ~(lo | hi)
+        out[lo] = self.S0 + self.slope0 * E[lo]
+        out[hi] = self.S[-1] * (E[hi] / self.E[-1]) ** self.pw
+        x = np.log(E[mid]); lx, ly, m = self.lx, self.ly, self.m
+        k = np.clip(np.searchsorted(lx, x) - 1, 0, len(lx) - 2)
+        h = lx[k + 1] - lx[k]; a = (lx[k + 1] - x) / h; b = (x - lx[k]) / h
+        v = a * ly[k] + b * ly[k + 1] + ((a ** 3 - a) * m[k] + (b ** 3 - b) * m[k + 1]) * h * h / 6.0
+        out[mid] = np.exp(v)
+        return out
+
+
+# ---------------------------------------------------------------- rate integral
+_GL_X, _GL_W = np.polynomial.legendre.leggauss(8)
+
+
+def _nodes(lo=math.log(1e-5), hi=math.log(100.0), dln=0.1):
+    edges = np.arange(lo, hi + 1e-12, dln)
+    a, b = edges[:-1][:, None], edges[1:][:, None]
+    u = (0.5 * (b - a) * _GL_X[None, :] + 0.5 * (a + b)).ravel()
+    w = (0.5 * (b - a) * _GL_W[None, :]).ravel()
+    return u, w
+
+
+_U, _WU = _nodes()
+_E = np.exp(_U)
+_TWOPIETA = twopi_eta(_E)
+
+
+def rate_weights(T9):
+    """Weights q(E_nodes) such that N_A<sv> = sum_n q_n * S_n(eV b)."""
+    kT = KB * 1e9 * np.asarray(T9, float)
+    pref = NA * CLIGHT * 1e-24 * 1e-6 * math.sqrt(8.0 / (math.pi * MU))   # S in eV b -> MeV b
+    expo = np.exp(-_TWOPIETA[None, :] - _E[None, :] / kT[:, None])
+    return pref * kT[:, None] ** -1.5 * expo * (_E * _WU)[None, :]
+
+
+def poly_basis_integrals(shape, T9, K=5):
+    """I[t,k] = rate of S(E)=S_th(E) E^k (E in MeV)."""
+    q = rate_weights(T9)
+    st = shape(_E)
+    Ec = np.minimum(_E, E_FIT_MAX)      # correction polynomial frozen beyond the fit range
+    return np.stack([q @ (st * Ec ** k) for k in range(K)], axis=1)
+
+
+def rate_of(func, T9):
+    return rate_weights(T9) @ func(_E)
+
+
+# ---------------------------------------------------------------- the fit
+NU_T = 4.0
+N0_SHRINK = 3.0
+
+
+class Fit:
+    def __init__(self, data, shape, K=5, lik="t", nu_t=NU_T, kappa_free=True, kappa_mode="dataset", n0=N0_SHRINK):
+        sel = data.E <= E_FIT_MAX
+        self.ds = data.ds[sel]; self.kappa_mode = kappa_mode; self.n0 = n0
+        names = list(dict.fromkeys(self.ds)); self.dnames = names
+        self.didx = np.array([names.index(d) for d in self.ds]); self.nd = len(names)
+        self.dcount = np.bincount(self.didx, minlength=self.nd)
+        self.E = data.E[sel]; self.sg = data.sg[sel]; self.sm = data.sm[sel]
+        self.n = len(self.E); self.K = K; self.lik = lik; self.nu_t = nu_t; self.kappa_free = kappa_free
+        sth = shape(self.E)
+        self.B = np.stack([sth * self.E ** k for k in range(K)], axis=1)
+        self.m_nu = self.sm.shape[1]
+        self.shape = shape
+
+    def predict(self, p, nu):
+        return (self.B @ p) * (1.0 + self.sm @ nu)
+
+    def solve(self, y, p0=None, nu0=None, maxit=300, tol=1e-11):
+        K, mn = self.K, self.m_nu
+        # start: weighted linear least squares of shape coefficients, nu = 0
+        w0 = 1.0 / self.sg ** 2
+        p = np.linalg.solve((self.B * w0[:, None]).T @ self.B, (self.B * w0[:, None]).T @ y) if p0 is None else p0.copy()
+        nu = np.zeros(mn) if nu0 is None else nu0.copy()
+        kap2 = np.ones(self.n)
+        kg = 1.0
+        for it in range(maxit):
+            m = self.predict(p, nu)
+            r = (y - m) / self.sg
+            if self.lik == "t":
+                u = (self.nu_t + 1.0) / (self.nu_t + r ** 2 / kap2)
+            else:
+                u = np.ones_like(r)
+            wgt = u / (kap2 * self.sg ** 2)
+            # Gauss-Newton on bilinear model with fixed weights (LM damped)
+            A = self.B @ p
+            fac = 1.0 + self.sm @ nu
+            J = np.concatenate([self.B * fac[:, None], self.sm * A[:, None]], axis=1)
+            H = (J * wgt[:, None]).T @ J
+            H[K:, K:] += np.eye(mn)
+            g = (J * wgt[:, None]).T @ (y - m)
+            g[K:] -= nu
+            lam = 1e-9
+            th = np.concatenate([p, nu])
+            f0 = np.sum(wgt * (y - m) ** 2) + np.sum(nu ** 2)
+            for _ in range(30):
+                step = np.linalg.solve(H + lam * np.diag(np.diag(H)), g)
+                tn = th + step
+                mn_ = self.predict(tn[:K], tn[K:])
+                f1 = np.sum(wgt * (y - mn_) ** 2) + np.sum(tn[K:] ** 2)
+                if f1 <= f0 + 1e-14 * abs(f0):
+                    break
+                lam = max(lam * 10, 1e-6)
+            else:
+                tn = th
+            dth = np.max(np.abs(tn - th))
+            p, nu = tn[:K], tn[K:]
+            if self.kappa_free:
+                m = self.predict(p, nu); r = (y - m) / self.sg
+                if self.lik == "t":
+                    uu = (self.nu_t + 1.0) / (self.nu_t + r ** 2 / kap2)
+                else:
+                    uu = np.ones_like(r)
+                q = uu * r ** 2
+                if self.kappa_mode == "dataset":
+                    kg_new = max(1.0, float(np.mean(q)))
+                    kd = (np.bincount(self.didx, weights=q, minlength=self.nd) + self.n0 * kg_new) / (self.dcount + self.n0)
+                    kd = np.maximum(kd, 1.0)
+                    kn = kd[self.didx]
+                else:
+                    kn = np.full(self.n, max(1.0, float(np.mean(q))))
+                dk = float(np.max(np.abs(kn - kap2))); kap2 = kn
+            else:
+                dk = 0.0
+            if dth < tol * (1 + np.max(np.abs(th))) and dk < 1e-10 and it > 2:
+                break
+        self.p, self.nu, self.kap2, self.iters = p, nu, kap2, it + 1
+        self.converged = it + 1 < maxit
+        m = self.predict(p, nu); r = (y - m) / self.sg
+        self.resid = r
+        # covariance from expected information
+        g_exp = (self.nu_t + 1.0) / (self.nu_t + 3.0) if self.lik == "t" else 1.0
+        A = self.B @ p; fac = 1.0 + self.sm @ nu
+        J = np.concatenate([self.B * fac[:, None], self.sm * A[:, None]], axis=1)
+        Hx = (J * (g_exp / (kap2 * self.sg ** 2))[:, None]).T @ J
+        Hx[K:, K:] += np.eye(mn)
+        self.cov = np.linalg.inv(Hx)
+        self.chi2_data = float(np.sum(r ** 2 / kap2))       # kappa-scaled quoted-error chi2
+        self.chi2_raw = float(np.sum(r ** 2))
+        self.chi2_prior = float(np.sum(nu ** 2))
+        return self
+
+    # outputs
+    def S0(self, S_th0):
+        v = self.p[0] * S_th0
+        e = abs(S_th0) * math.sqrt(self.cov[0, 0])
+        return v, e
+
+    def rate(self, I):
+        """I: (nT,K) basis integrals -> rate, sigma."""
+        R = I @ self.p
+        C = self.cov[:self.K, :self.K]
+        sR = np.sqrt(np.einsum("tk,kl,tl->t", I, C, I))
+        return R, sR
+
+
+# ---------------------------------------------------------------- tables
+T9_GRID = np.array([10 ** (-3 + 0.05 * i) for i in range(81)])      # 1e-3 .. 10, 20 per decade (same as c0015)
+T9_VAL = np.array([0.05, 0.1, 0.2, 0.5])
+
+
+def fmt(x):
+    return "%.8e" % x
+
+
+def write_table(path, fit, shape, S0, S0e, desc):
+    I = poly_basis_integrals(shape, T9_GRID, fit.K)
+    R, sR = fit.rate(I)
+    with open(path, "w") as f:
+        f.write("# d(p,gamma)3He thermonuclear rate N_A<sigma v> [cm^3 mol^-1 s^-1] (product:nuclear-rates)\n")
+        f.write("# %s\n" % desc)
+        f.write("# S0 = %.5f +- %.5f eV b; chi2_data (quoted errors, kappa-scaled) = %.3f; kappa = %.4f\n" % (S0, S0e, fit.chi2_data, float(np.sqrt(fit.kap2.max()))))
+        f.write("# S(E) = [p0 + p1 E + p2 E^2 + p3 E^3 + p4 E^4] * S_th(E), S_th = Marcucci 2016 table (c0012) spline, linear in E below 10 keV; E_cm in MeV: p=%s\n" % " ".join("%.6g" % v for v in fit.p))
+        f.write("# columns: T9  rate  sigma_rate (1 sigma, fit covariance incl. nuisances). Rates above T9~1 use S_th beyond the 0.4 MeV fit range: not validated.\n")
+        for t, r, s in zip(T9_GRID, R, sR):
+            f.write("%s %s %s\n" % (fmt(t), fmt(r), fmt(s)))
+    return R, sR
+
+
+def sha256_file(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+# ---------------------------------------------------------------- real-data analysis
+def real_fit(ddir, out, variants=True):
+    data = build_data(ddir)
+    E, S = load_theory(os.path.join(ddir, "c0012_marcucci.csv"))
+    shape = TheoryShape(E, S)
+    fit = Fit(data, shape).solve(data.y[data.E <= E_FIT_MAX])
+    S0, S0e = fit.S0(shape.S0)
+    tab = os.path.join(out, "rate_table.txt")
+    R, sR = write_table(tab, fit, shape, S0, S0e,
+                        "fit: %d points E_cm<=0.4 MeV, theory shape x quartic polynomial in E (5 coefficients), Student-t(nu=4) with per-dataset shrunk scale kappa_d, model-scaled normalisation nuisances" % fit.n)
+    res = dict(S0=S0, S0_sigma=S0e, p=list(fit.p), kappa=float(np.sqrt(fit.kap2.max())), chi2_data=fit.chi2_data, chi2_prior=fit.chi2_prior,
+               chi2_total=fit.chi2_data + fit.chi2_prior, n=fit.n, converged=bool(fit.converged), iters=fit.iters,
+               nu=dict(zip(data.nu_names, [float(x) for x in fit.nu])))
+    I4 = poly_basis_integrals(shape, T9_VAL, fit.K)
+    r4, s4 = fit.rate(I4)
+    res["rate_T9"] = dict(zip(["%g" % t for t in T9_VAL], [dict(rate=float(a), sigma=float(b)) for a, b in zip(r4, s4)]))
+    if variants:
+        var = []
+        def run(label, change, **kw):
+            sel = data.E <= E_FIT_MAX
+            ft = Fit(data, shape, **kw).solve(data.y[sel])
+            s0, s0e = ft.S0(shape.S0)
+            rr, ss = ft.rate(poly_basis_integrals(shape, T9_VAL, ft.K))
+            Rg, _ = ft.rate(poly_basis_integrals(shape, T9_GRID, ft.K))
+            m = (T9_GRID >= 0.05) & (T9_GRID <= 0.5)
+            var.append(dict(label=label, change=change + "; rate/primary at T9 0.05-0.5: %.3f-%.3f" % ((Rg[m] / R[m]).min(), (Rg[m] / R[m]).max()),
+                            value=float(s0), sigma=float(s0e)))
+        run("V1_gaussian_kappa", "Gaussian likelihood (per-dataset kappa_d) instead of Student-t", lik="g")
+        run("V2_norm_only", "pure theory shape x free normalisation (K=1)", K=1)
+        run("V3_quadratic_corr", "theory shape x (p0+p1 E+p2 E^2) (K=3)", K=3)
+        run("V6_common_kappa", "one common kappa instead of per-dataset kappa_d", kappa_mode="common")
+        run("V7_no_excess", "no excess-scatter scale at all (kappa=1, Student-t tails only)", kappa_free=False)
+        # nuisance variants through modified data
+        for lab, f in (("V4_assumed_norm_5pct", 0.05), ("V5_assumed_norm_15pct", 0.15)):
+            d2 = build_data(ddir)
+            for nn in ("Bailey1970_assumed", "Mazumdar2019_assumed"):
+                j = d2.nu_names.index(nn); d2.sm[d2.sm[:, j] > 0, j] = f
+            sel = d2.E <= E_FIT_MAX
+            ft = Fit(d2, shape).solve(d2.y[sel]); s0, s0e = ft.S0(shape.S0)
+            Rg, _ = ft.rate(poly_basis_integrals(shape, T9_GRID, ft.K)); m = (T9_GRID >= 0.05) & (T9_GRID <= 0.5)
+            var.append(dict(label=lab, change="Bailey and Mazumdar assumed normalisation %d%%; rate/primary at T9 0.05-0.5: %.3f-%.3f" % (int(f * 100), (Rg[m] / R[m]).min(), (Rg[m] / R[m]).max()),
+                            value=float(s0), sigma=float(s0e)))
+        res["variants"] = var
+    return data, shape, fit, res, tab
+
+
+def spotcheck(ddir, out):
+    data, shape, fit, res, tab = real_fit(ddir, out, variants=False)
+    sc = dict(product_sha256=sha256_file(tab), chi2_at_bestfit=res["chi2_total"])
+    json.dump(sc, open(os.path.join(out, "spotcheck.json"), "w"), indent=1)
+    print(json.dumps(sc))
+
+
+# ---------------------------------------------------------------- validation
+EXCESS = {"LUNA2020": 0.015, "Schmid1997": 0.055, "Bailey1970": 0.11, "Turkat2021": 0.16}
+
+
+def truth_funcs(shape):
+    quad = (0.2118, 5.842, 5.456)
+    cub = (0.2118, 5.842, 5.456, -8.0)
+    poly = lambda c: (lambda E: sum(ck * np.asarray(E, float) ** k for k, ck in enumerate(c)))
+    return {
+        "T1_cubic": (poly(cub), cub[0]),
+        "T2_marcucci_linear_extrap": (shape, shape.S0),
+        "T3_quadratic": (poly(quad), quad[0]),
+    }
+
+
+def validate(ddir, nseeds=8, nrep=100, out=None, thr=None):
+    data = build_data(ddir)
+    E, S = load_theory(os.path.join(ddir, "c0012_marcucci.csv"))
+    shape = TheoryShape(E, S)
+    sel = data.E <= E_FIT_MAX
+    Es, sg, sm, ds = data.E[sel], data.sg[sel], data.sm[sel], data.ds[sel]
+    fit = Fit(data, shape)
+    I4 = poly_basis_integrals(shape, T9_VAL, 5)
+    exc = np.array([EXCESS.get(d, 0.0) for d in ds])
+    res = {}
+    for name, (f, s0true) in truth_funcs(shape).items():
+        Rtrue = rate_of(f, T9_VAL)
+        St = f(Es)
+        pulls = {k: [] for k in ["S0"] + ["R%g" % t for t in T9_VAL]}
+        nfail = 0
+        for seed in range(nseeds):
+            rng = np.random.default_rng(20261210 + seed)
+            for _ in range(nrep):
+                nutrue = rng.standard_normal(sm.shape[1])
+                y = St * (1 + sm @ nutrue) + exc * St * rng.standard_normal(len(Es)) + sg * rng.standard_normal(len(Es))
+                try:
+                    ft = fit.solve(y)
+                    ok = ft.converged and np.all(np.isfinite(ft.cov))
+                except Exception:
+                    ok = False
+                if not ok:
+                    nfail += 1; continue
+                v, e = ft.S0(shape.S0)
+                pulls["S0"].append((v - s0true) / e)
+                R, sR = ft.rate(I4)
+                for k, t in enumerate(T9_VAL):
+                    pulls["R%g" % t].append((R[k] - Rtrue[k]) / sR[k])
+        r = dict(n_sets=nseeds * nrep, n_failed=nfail, quantities={})
+        ok_all = nfail <= thr["max_fail_frac"] * nseeds * nrep
+        for k, v in pulls.items():
+            v = np.array(v); mu, sd = float(v.mean()), float(v.std(ddof=1))
+            q_ok = bool(abs(mu) <= (thr["max_abs_mean_S0"] if k == "S0" else thr["max_abs_mean"]) and thr["std_lo"] <= sd <= thr["std_hi"])
+            r["quantities"][k] = dict(mean_pull=mu, std_pull=sd, mean_err=sd / math.sqrt(len(v)), pass_=q_ok)
+            ok_all = ok_all and q_ok
+        r["passed"] = bool(ok_all)
+        res[name] = r
+        print(name, json.dumps({k: (round(q["mean_pull"], 3), round(q["std_pull"], 3), q["pass_"]) for k, q in r["quantities"].items()}), "fail", nfail, flush=True)
+    res["passed"] = bool(all(res[k]["passed"] for k in list(res)))
+    res["thresholds"] = thr
+    return res
+
+
+THR = dict(max_abs_mean=0.30, max_abs_mean_S0=0.40, std_lo=0.85, std_hi=1.20, max_fail_frac=0.01)
+
+if __name__ == "__main__":
+    mode = sys.argv[1]
+    ddir = os.environ.get("DPG_DATA", "/data")
+    work = os.environ.get("DPG_WORK", "/work")
+    if mode == "spotcheck":
+        spotcheck(ddir, work)
+    elif mode == "validate":
+        res = validate(ddir, 8, 100, thr=THR)
+        json.dump(res, open(os.path.join(work, "validation.json"), "w"), indent=1)
+        print("PASSED" if res["passed"] else "FAILED")
+    elif mode == "smoke":
+        res = validate(ddir, 1, 10, thr=THR)
+    elif mode == "real":
+        data, shape, fit, res, tab = real_fit(ddir, work, variants=True)
+        json.dump(res, open(os.path.join(work, "result.json"), "w"), indent=1)
+        print(json.dumps({k: v for k, v in res.items() if k != "variants"}, indent=1))

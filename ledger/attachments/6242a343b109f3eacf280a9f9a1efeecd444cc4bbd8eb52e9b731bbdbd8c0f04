@@ -1,0 +1,69 @@
+# Pre-registered config: independent check of c0015 (product:nuclear-rates, d(p,g)3He), rules v1.3.20.
+# check_type: reanalysis.  Own code (dpg_t.py, numpy only).  Never edited after the prereg.
+
+target: c0015
+stage: nuclear-rates
+reaction: d(p,gamma)3He
+data:
+  raw_exfor_commit: 02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9   # IAEA-NDS/exfor_master, exfor-dpg
+  datasets:                                                      # same 94 points E_cm <= 0.4 MeV as the target, read by my own fixed-width EXFOR reader
+    Casella2002: {entry: A0430003, n: 51, quantity: S (B*EV), err: ERR-S absolute, norm: 4.5% one nuisance (midpoint of the quoted 3.6-5.3%)}
+    LUNA2020:    {source: c0001 (replicated transcription), n: 13, err: stat column, norm: per-row sys_frac as one correlated nuisance}
+    Schmid1997:  {entry: C0405009, n: 7, energy: EN-MIN/EN-MAX bin centre are LAB proton energies x m_d/(m_p+m_d), err: 9% total = 2.83% stat (+) 8.54% norm (1%,6%,6% in quadrature)}
+    Ma1997:      {entry: C0539006, n: 4, quantity: S in B*EV, err: ERR-S, norm: 9% (stated)}
+    Bailey1970:  {entry: C1637002, n: 6, energy: EN lab x m_d/(m_p+m_d), quantity: sigma(microb) -> S = sigma E exp(2 pi eta), norm: 10% ASSUMED (not documented)}
+    Zylstra2020: {entry: C2569002, n: 1, err: ERR-S, norm: ERR-SYS/S = 16.8%}
+    Tisma2019:   {entry: D0969005, n: 4, err: ERR-S, norm: 4% (+) 8% in quadrature}
+    Mazumdar2019: {entry: D6371004, n: 3, quantity: sigma(microb) -> S, norm: 10% ASSUMED}
+    Turkat2021:  {entry: O2556004 (55/90 deg average), n: 5 (E_cm <= 0.4 MeV), err: ERR-S percent, norm: common 13.3% (ERR-2..ERR-7) plus per-target 8% (flag 1) / 5% (flag 2)}
+  fit_range_E_cm_MeV: [0, 0.4]
+  Marcucci_theory_shape: c0012 (replicated transcription of Marcucci et al. 2016 Table I), enters ONLY as the shape S_th(E) of the S factor; its normalisation and uncertainty are not used
+
+model:
+  S(E): "[p0 + p1 E + p2 E^2 + p3 E^3 + p4 E^4] * S_th(E),  E_cm in MeV"
+  S_th: natural cubic spline of ln S vs ln E through the 19 table points (E >= 10 keV); BELOW 10 keV LINEAR in E through the first two table points (S_th(0) = 0.217 eV b, NOT forced to 0); above 2 MeV a power law through the last two points; correction polynomial frozen at its 0.4 MeV value above the fit range
+  difference_from_c0015_and_k0035: S(E) is a free-normalisation THEORY SHAPE times a quartic correction, not a bare polynomial in E (c0015: quadratic, k0035: quadratic)
+  normalisation_nuisances: "N(0,1) nuisances scaling the MODEL, S_model*(1 + sum_j s_ij nu_j), s_ij the fractional norm uncertainties listed above (the same family as c0015; not data-scaled covariance)"
+  degree_choice: "the quartic correction (K=5 coefficients) was chosen in DEVELOPMENT on synthetic data only (see development disclosure); no model selection on real data"
+excess_scatter_treatment:
+  likelihood: "Student-t with nu_t = 4 fixed on the normalised residuals r_i = (y_i - m_i)/sigma_i, scale kappa_d * sigma_i"
+  kappa_d: "per-dataset scale factor >= 1, EM/ML update kappa_d^2 = (sum_i u_i r_i^2 + n0 kappa_g^2)/(n_d + n0), u_i = (nu_t+1)/(nu_t + r_i^2/kappa_d^2), n0 = 3 shrinkage pseudo-points towards the global kappa_g^2 = mean(u_i r_i^2) (floor 1)"
+  difference: "excess is a MULTIPLICATIVE inflation of the quoted errors with heavy tails (t), shrunk hierarchically; c0015 solves an ADDITIVE model-scaled fraction per dataset to chi2 = n-1 for datasets with >= 5 points; k0035 chose one common additive fraction by leave-one-dataset-out score"
+  covariance: "Fisher information of the t likelihood, J^T diag(((nu_t+1)/(nu_t+3))/(kappa_d^2 sigma_i^2)) J plus the unit prior on the nuisances, inverted over all (p, nu); rate sigma by the delta method over p (nuisances marginalised); kappa held fixed"
+  optimiser: "EM / Levenberg-Marquardt Gauss-Newton on the bilinear model, own numpy code, tolerance 1e-11"
+
+rate:
+  formula: "N_A<sv> = N_A c 1e-24 sqrt(8/(pi mu)) (kT)^-3/2 integral S(E)[MeV b] exp(-2 pi eta - E/kT) dE, mu = m_p m_d/(m_p+m_d), composite 8-point Gauss-Legendre on ln E in [1e-5, 100] MeV, panel 0.1"
+  table_T9: "10^(-3 + 0.05 i), i = 0..80 (the same grid as the target's table)"
+  quoted_error: "1 sigma of the rate from the fit covariance (see covariance)"
+
+validation:
+  design: "8 seeds (20261210..20261217) x 100 synthetic sets per truth, refit with the identical code on the real 94-point grid and the real quoted errors sigma_i (absolute); true normalisation nuisances drawn from their N(0,1) priors; point-to-point excess scatter injected as Gaussian with sd = f_d * S_true(E_i), f = LUNA 1.5%, Schmid 5.5%, Bailey 11%, Turkat 16%, others 0 (values taken from c0015's disclosed excess terms, so the test is harsher than my own estimates); noise N(0, sigma_i)"
+  truths:
+    T1_cubic: "S = 0.2118 + 5.842 E + 5.456 E^2 - 8 E^3 (eV b, E in MeV): the quadratic of c0015 plus the cubic term of k0034's failed cubic truth; S(0) = 0.2118"
+    T2_marcucci_linear_extrap: "the Marcucci 2016 table shape of c0012, extrapolated LINEARLY in E below 10 keV, NOT forced to 0 (S(0) = 0.217), the o0012 diagnostic rule; this truth is inside my model class for the shape, so it tests the estimator, not the shape"
+    T3_quadratic: "S = 0.2118 + 5.842 E + 5.456 E^2 (c0015's own bestfit quadratic); a truth that is NOT of my model class"
+  quantities: [S0, "rate at T9 = 0.05", "0.1", "0.2", "0.5"]
+  pass_thresholds_FIXED_BEFORE_RUNNING:
+    rate_quantities: "|mean pull| <= 0.30 and 0.85 <= std(pull) <= 1.20, for each of the four rates, for each truth"
+    S0: "|mean pull| <= 0.40 and 0.85 <= std(pull) <= 1.20, for each truth (looser because S0 is an extrapolation below the lowest datum at 2.5 keV and is not the compared quantity)"
+    failures: "non-converged or non-finite fits <= 1% of sets"
+  rule: "ALL thresholds, ALL truths. If any fails: post an observation, no check."
+
+stage_metric:
+  name: max_frac_dev_over_quoted_err
+  definition: "max over the PRODUCER's (c0015) tabulated T9 with 0.05 <= T9 <= 0.5 of |R_check/R_claim - 1| / sqrt(e_claim^2 + e_check^2), e = the two tables' quoted fractional 1 sigma rate errors at that T9 (the v1.3.18 definition, exactly)"
+  agree_if: "< 1"
+  outcome_rule: "reported as computed: >= 1 is a DISAGREEMENT and is posted as such"
+
+variants_disclosed_not_compared: [V1 Gaussian likelihood, V2 normalisation only (K=1), V3 quadratic correction (K=3), V4 Bailey/Mazumdar norm 5%, V5 Bailey/Mazumdar norm 15%, V6 common kappa, V7 kappa fixed at 1]
+
+development_disclosure: >
+  Before this prereg I read c0015 (payload and rate table), k0034, k0035, o0012, f0004, i0013 and c0012 as data, built the data
+  set and checked that it has 94 points and that my rate integral reproduces c0015's table from its quoted quadratic to 6e-5.
+  I looked at per-dataset ratios of the real y to the theory shape (descriptive only, no fit of real data). I ran
+  development Monte Carlo on SYNTHETIC data only (about 10 short runs of 200-1000 sets) with the real grid and errors. Those showed that (i) a
+  theory shape times a quadratic correction (K=3) is biased by 0.3-0.4 sigma on the cubic and quadratic truths, (ii) a common kappa
+  underestimates the rate sigma by 20-30% at T9 0.05 (std of pulls 1.2-1.3), (iii) AIC/BIC selection of the degree adds variance (std up to 1.4).
+  I therefore fixed K=5 with the per-dataset shrunk kappa_d, and the thresholds above, BEFORE any real-data fit and before the
+  final validation run.  No real S(E) value was fitted before this prereg.

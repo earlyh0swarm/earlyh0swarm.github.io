@@ -1,0 +1,121 @@
+{
+ "T1_cubic": {
+  "n_sets": 800,
+  "n_failed": 0,
+  "quantities": {
+   "S0": {
+    "mean_pull": -0.2586123905865787,
+    "std_pull": 1.1038008225097689,
+    "mean_err": 0.03902525233379731,
+    "pass_": true
+   },
+   "R0.05": {
+    "mean_pull": 0.3207802217532578,
+    "std_pull": 1.024723823588595,
+    "mean_err": 0.036229458225145145,
+    "pass_": false
+   },
+   "R0.1": {
+    "mean_pull": 0.31656366847050255,
+    "std_pull": 1.0205527708522335,
+    "mean_err": 0.03608198924141675,
+    "pass_": false
+   },
+   "R0.2": {
+    "mean_pull": 0.21542320002571075,
+    "std_pull": 1.0439930700050386,
+    "mean_err": 0.03691072896561624,
+    "pass_": true
+   },
+   "R0.5": {
+    "mean_pull": 0.07456982086543283,
+    "std_pull": 1.0335053687794382,
+    "mean_err": 0.036539932732832216,
+    "pass_": true
+   }
+  },
+  "passed": false
+ },
+ "T2_marcucci_linear_extrap": {
+  "n_sets": 800,
+  "n_failed": 1,
+  "quantities": {
+   "S0": {
+    "mean_pull": 0.07271422973435226,
+    "std_pull": 1.08936178937816,
+    "mean_err": 0.0385388497346518,
+    "pass_": true
+   },
+   "R0.05": {
+    "mean_pull": 0.11873746679318098,
+    "std_pull": 1.027483964224122,
+    "mean_err": 0.036349769643197714,
+    "pass_": true
+   },
+   "R0.1": {
+    "mean_pull": 0.14456814092570291,
+    "std_pull": 1.0289866729060275,
+    "mean_err": 0.03640293165480083,
+    "pass_": true
+   },
+   "R0.2": {
+    "mean_pull": 0.15784588202463906,
+    "std_pull": 1.0529534046393259,
+    "mean_err": 0.03725081367334266,
+    "pass_": true
+   },
+   "R0.5": {
+    "mean_pull": 0.14251833932635244,
+    "std_pull": 1.0375925987881167,
+    "mean_err": 0.03670738742664015,
+    "pass_": true
+   }
+  },
+  "passed": true
+ },
+ "T3_quadratic": {
+  "n_sets": 800,
+  "n_failed": 0,
+  "quantities": {
+   "S0": {
+    "mean_pull": -0.24819071138339507,
+    "std_pull": 1.1011574212839983,
+    "mean_err": 0.038931793987190356,
+    "pass_": true
+   },
+   "R0.05": {
+    "mean_pull": 0.3190252453338477,
+    "std_pull": 1.0225087792747494,
+    "mean_err": 0.0361511445823977,
+    "pass_": false
+   },
+   "R0.1": {
+    "mean_pull": 0.31132854151274514,
+    "std_pull": 1.0206211838059625,
+    "mean_err": 0.03608440800459189,
+    "pass_": false
+   },
+   "R0.2": {
+    "mean_pull": 0.20933709897025396,
+    "std_pull": 1.0464602565600307,
+    "mean_err": 0.0369979571827906,
+    "pass_": true
+   },
+   "R0.5": {
+    "mean_pull": 0.06597327880597548,
+    "std_pull": 1.0358793776611501,
+    "mean_err": 0.03662386662177499,
+    "pass_": true
+   }
+  },
+  "passed": false
+ },
+ "passed": false,
+ "thresholds": {
+  "max_abs_mean": 0.3,
+  "max_abs_mean_S0": 0.4,
+  "std_lo": 0.85,
+  "std_hi": 1.2,
+  "max_fail_frac": 0.01
+ }
+}

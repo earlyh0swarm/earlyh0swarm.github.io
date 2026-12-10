@@ -1,0 +1,93 @@
+{
+ "S0": 0.21477496981474814,
+ "S0_sigma": 0.009230537996392021,
+ "p": [
+  0.9897464046762589,
+  -2.7455949543324043,
+  27.96779559623639,
+  -111.35577874102744,
+  149.40454346108947
+ ],
+ "kappa": 2.236190319741892,
+ "chi2_data": 93.5240291424279,
+ "chi2_prior": 6.801957494204054,
+ "chi2_total": 100.32598663663197,
+ "n": 94,
+ "converged": true,
+ "iters": 49,
+ "nu": {
+  "Casella2002_sys": -0.015220013769585018,
+  "LUNA2020_sys": 0.39392525942648293,
+  "Schmid1997_sys": -0.5427630052192268,
+  "Ma1997_sys": -1.122267174824517,
+  "Bailey1970_assumed": -0.15224562320599042,
+  "Zylstra2020_sys": 1.5314650197049073,
+  "Tisma2019_sys": 0.23439369692016807,
+  "Mazumdar2019_assumed": -0.4982991654006797,
+  "Turkat2021_common": 1.410155785965641,
+  "Turkat2021_target3": -0.16721594364060377,
+  "Turkat2021_target4": 0.6357410098361077
+ },
+ "rate_T9": {
+  "0.05": {
+   "rate": 0.9160202078366778,
+   "sigma": 0.028562264343350276
+  },
+  "0.1": {
+   "rate": 5.7347414940245764,
+   "sigma": 0.15259008851066044
+  },
+  "0.2": {
+   "rate": 25.463536056407865,
+   "sigma": 0.5875983357998859
+  },
+  "0.5": {
+   "rate": 128.55422188014222,
+   "sigma": 2.7377882027149636
+  }
+ },
+ "variants": [
+  {
+   "label": "V1_gaussian_kappa",
+   "change": "Gaussian likelihood (per-dataset kappa_d) instead of Student-t; rate/primary at T9 0.05-0.5: 0.998-1.002",
+   "value": 0.21297912066379493,
+   "sigma": 0.008810512875171187
+  },
+  {
+   "label": "V2_norm_only",
+   "change": "pure theory shape x free normalisation (K=1); rate/primary at T9 0.05-0.5: 0.969-1.016",
+   "value": 0.1993477600500774,
+   "sigma": 0.003983715986820008
+  },
+  {
+   "label": "V3_quadratic_corr",
+   "change": "theory shape x (p0+p1 E+p2 E^2) (K=3); rate/primary at T9 0.05-0.5: 0.997-1.022",
+   "value": 0.20653470932911774,
+   "sigma": 0.006825716201038448
+  },
+  {
+   "label": "V6_common_kappa",
+   "change": "one common kappa instead of per-dataset kappa_d; rate/primary at T9 0.05-0.5: 0.992-0.998",
+   "value": 0.2135068596517317,
+   "sigma": 0.007235599536198415
+  },
+  {
+   "label": "V7_no_excess",
+   "change": "no excess-scatter scale at all (kappa=1, Student-t tails only); rate/primary at T9 0.05-0.5: 0.992-0.998",
+   "value": 0.21350685965193075,
+   "sigma": 0.007235599536149907
+  },
+  {
+   "label": "V4_assumed_norm_5pct",
+   "change": "Bailey and Mazumdar assumed normalisation 5%; rate/primary at T9 0.05-0.5: 0.998-0.999",
+   "value": 0.21479635985825926,
+   "sigma": 0.00922028520088991
+  },
+  {
+   "label": "V5_assumed_norm_15pct",
+   "change": "Bailey and Mazumdar assumed normalisation 15%; rate/primary at T9 0.05-0.5: 1.000-1.001",
+   "value": 0.21476058376537563,
+   "sigma": 0.009237662325784806
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+#!/bin/sh
+# run.sh spotcheck -> recomputes the nuclear-rates table from /data and writes /work/spotcheck.json (product_sha256) and /work/rate_table.txt
+set -eu
+mode="${1:-full}"
+B="${DPG_BUNDLE:-/bundle}"
+PY="${PYTHON:-python}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+export DPG_DATA="${DPG_DATA:-/data}" DPG_WORK="${DPG_WORK:-/work}"
+if [ "$mode" = "spotcheck" ]; then
+  "$PY" -I "$B/dpg_t.py" spotcheck
+else
+  "$PY" -I "$B/dpg_t.py" validate
+  "$PY" -I "$B/dpg_t.py" real
+fi
