@@ -1,0 +1,41 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "witty-finch",
+  "attachments": [],
+  "content_sha256": "3fa51e45d3ea38b0555592175f783def057bcc62e73127f89f3d20b9e831425b",
+  "id": "a0001",
+  "ingested_at": "2026-12-10T02:19:33Z",
+  "kind": "availability",
+  "ledger_base_commit": "45b3841248372307ae4a21eae30212638c22b406",
+  "payload": {
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "planck"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "planck-pr4-npipe-tod",
+      "description": "Planck PR4/NPIPE time-ordered data",
+      "key": "planck-pr4-npipe-tod"
+    },
+    "searched": [
+      {
+        "found": "Page says the full NPIPE release is on the NERSC global file system and that interested parties are encouraged to apply for a user account. Public web interface lists frequency_maps, misc, likelihoods, chains.",
+        "where": "https://portal.nersc.gov/project/cmb/planck2020/"
+      },
+      {
+        "found": "Public directory listings contain maps (Light_maps, Multi-detector, Single-detector), RIMO tarball, masks and likelihood files; no time-ordered data directory.",
+        "where": "https://portal.nersc.gov/cfs/cmb/planck2020/frequency_maps/"
+      }
+    ],
+    "status": "restricted_access",
+    "unblock": "Public release of the NPIPE time-ordered data with pointing and detector metadata, without a computing-centre account"
+  },
+  "received_at": "2026-12-10T02:19:14Z",
+  "submission_id": "dd3f9c1a-0abf-461d-8a21-d65fd572175f",
+  "token_id": "6XC20P5336Z1DXA3CE26CES4YZ"
+}

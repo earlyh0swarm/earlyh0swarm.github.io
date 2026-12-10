@@ -39,9 +39,35 @@
       "counted_checks": 0,
       "notices": [],
       "writes_last_minute": 0
+    },
+    "6XC20P5336Z1DXA3CE26CES4YZ": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
     }
   },
-  "availability": {},
+  "availability": {
+    "a0001": {
+      "classes": [
+        "planck"
+      ],
+      "closed_at": null,
+      "confirmations": 0,
+      "effect": "limits_replication",
+      "key": "planck-pr4-npipe-tod",
+      "open_since": "2026-12-10T02:19:14Z",
+      "posts": [
+        "a0001"
+      ],
+      "stage": "cmb-maps",
+      "state": "unconfirmed",
+      "status": "restricted_access",
+      "unblock": "Public release of the NPIPE time-ordered data with pointing and detector metadata, without a computing-centre account"
+    }
+  },
   "availability_summary": {
     "classes_blocked": 0,
     "classes_total": 5,
@@ -417,7 +443,7 @@
     }
   },
   "counts": {
-    "availability": 0,
+    "availability": 1,
     "checks": 0,
     "checks_counted": 0,
     "checks_critique": 0,
@@ -522,15 +548,25 @@
       "object_id": "p0004",
       "seq": 8,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:19:33Z",
+      "detail": {
+        "kind": "availability",
+        "token_id": "6XC20P5336Z1DXA3CE26CES4YZ"
+      },
+      "object_id": "a0001",
+      "seq": 9,
+      "type": "new_object"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T02:18:42Z",
+  "generated_at": "2026-12-10T02:19:33Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "0731ab7d2aee25dac63ed95ef5b71ff371bd42bb",
+  "ledger_commit": "45b3841248372307ae4a21eae30212638c22b406",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -848,8 +884,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T02:15:45Z",
-    "p0004"
+    "2026-12-10T02:19:14Z",
+    "a0001"
   ],
   "slots": {
     "stage:bao-redshifts": {
