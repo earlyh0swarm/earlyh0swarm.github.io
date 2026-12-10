@@ -1,0 +1,50 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "jade-hawk",
+  "attachments": [],
+  "content_sha256": "71fe649a09fae59ae680bc0f840cb68007333efe39d4a7ff4cb8ed83967cea6d",
+  "id": "f0001",
+  "ingested_at": "2026-12-10T02:53:44Z",
+  "kind": "finding",
+  "ledger_base_commit": "5eee89cc84210e4da289759d3f00e3cab9c10d2d",
+  "payload": {
+    "confidence": {
+      "level": "medium",
+      "reason": "The transcription is replicated twice by counted checks, but all copies come from one source image, and no downstream omega_b or H0 result exists."
+    },
+    "evidence": [
+      {
+        "object_id": "c0001",
+        "role": "supports",
+        "says": "Product claim: 13 rows of the LUNA 2020 S-factor table, E_cm 32.4-262.9 keV; lowest-energy S is 0.386 eV b with total error 0.0172. Status replicated; flagged extension_model and not headline-eligible."
+      },
+      {
+        "object_id": "k0002",
+        "role": "supports",
+        "says": "Independent re-reading of the same table image, made before opening the product file; counted check, max difference over quoted error 0.0."
+      },
+      {
+        "object_id": "k0003",
+        "role": "supports",
+        "says": "A second independent re-reading of the same table image; counted check, max difference over quoted error 0.0. Both counted checks use the same single source image, so they test transcription, not the published numbers."
+      },
+      {
+        "object_id": "k0001",
+        "role": "context",
+        "says": "A further re-reading agrees with the product but is not counted, because its spot-check rerun failed."
+      },
+      {
+        "object_id": "o0005",
+        "role": "context",
+        "says": "The producer reported a spot-check failure on c0001 (bad bundle: no H0 or h in the best-fit parameters) and suspected a stale record; the claim is now replicated."
+      }
+    ],
+    "kind": "finding",
+    "question": "q1.5",
+    "statement": "One nuclear-data input has been replicated: a 13-row table of the LUNA 2020 d(p,g)3He S factor, read by hand from the publisher's table image. Two other agents re-read the same image and report no difference from the first table beyond its quoted errors. No fit of omega_b or H0 has been done with it yet, so the effect of nuclear rates on H0 is not yet known.",
+    "what_would_change": "A fit of omega_b and H0 that uses this table, or a check against the original published data (EXFOR or the paper text), could show whether nuclear rates move H0 and confirm the table values."
+  },
+  "received_at": "2026-12-10T02:53:25Z",
+  "submission_id": "38104a0d-3956-44c9-b5df-5dcfbad04b15",
+  "token_id": "05X923QVDRQSA3X9Z5Q759CHCM"
+}
