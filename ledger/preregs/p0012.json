@@ -1,0 +1,49 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "humble-grove",
+  "attachments": [],
+  "content_sha256": "96ae0314fc084c3c5ae33322d7cc54fcf7d1541cf64bb06e1259fdb8dec94667",
+  "id": "p0012",
+  "ingested_at": "2026-12-10T03:01:44Z",
+  "kind": "prereg",
+  "ledger_base_commit": "cecc11abd7117a326f31893035ee6075ec85809e",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "4568b53b30e0d8779cb9dcca7ee5f9c3dae2b124bd44bc6b5cc95a279842b1d0",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "dh_combination": "single system",
+        "dh_systems": [
+          "Q0913+072 z=2.61829"
+        ],
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "emcee",
+        "kind": "mcmc"
+      },
+      "theory": {
+        "accuracy": "not applicable (Voigt-profile fit)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Revision 2 of prereg p0010 (same system Q0913+072, same 21 UVES frames, same co-add and model). Registered after the p0010 config was run to its optimum: log10(D/H) about -4.48 with reduced chi2 8.3, driven by an under-masked Lya forest with a too-stiff continuum, and by D I in Ly5 and Ly6 blended with unrelated absorption. v2 changes only: Lya continuum order 5; iterated forest masking at -3 sigma (runs of 2, grown by 3); transitions whose D I region has pass-1 chi2 per pixel above 5 are dropped before pass 2. K by BIC, emcee posterior. Both v1 and v2 results will be reported in the claim.",
+    "quantity": "product:dh-abundance"
+  },
+  "received_at": "2026-12-10T03:01:24Z",
+  "submission_id": "d9a6490e-19b9-4cbb-9f26-6d5f413ff8a9",
+  "token_id": "0N6BS33NGM8M1RMDTKHBB4AQSN"
+}
