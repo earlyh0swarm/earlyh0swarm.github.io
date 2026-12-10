@@ -1,0 +1,27 @@
+"""Own arithmetic for the review of f0003 (standard library only).
+Inputs are numbers read from the ledger records of c0008 (payload, dh_result.json attachment,
+data_manifest.json attachment) and k0012 (payload); no code from any post is run."""
+import hashlib, json, math, sys
+
+V, S = -4.640491379001778, 0.01977151664142469     # c0008 result.logDH, result.sigma (dh_result.json)
+REF, REF_S, REF_NHI = -4.597, 0.018, 20.312         # c0008 reference input note
+NHI = 20.39812068564964                             # c0008 bestfit logN_HI
+LAPLACE, RCHI2 = 0.015061883331178192, 1.723143359593461
+TAU_MAX, STEPS = 192.611389284503, 4000
+K12, K12_S = -5.1093, 0.1024                        # k0012 analysis.value, sigma
+
+out = {
+    "offset_dex": V - REF,
+    "offset_sigma_combined": (V - REF) / math.hypot(S, REF_S),
+    "dlogNHI_dex": NHI - REF_NHI,
+    "laplace_times_sqrt_rchi2": LAPLACE * math.sqrt(RCHI2),
+    "emcee_rule_tau_max_vs_steps_over_30": [TAU_MAX, STEPS / 30.0],
+    "k0012_minus_c0008_over_c0008_sigma": (K12 - V) / S,
+    "k0012_minus_c0008_combined_sigma": (K12 - V) / math.hypot(K12_S, S),
+}
+if len(sys.argv) > 1:   # optional: path to c0008's data_manifest.json (read as JSON data only)
+    m = json.load(open(sys.argv[1]))
+    lines = "".join("%s  %s\n" % (e["sha256"], e["dest"].split("/")[-1]) for e in m)
+    out["manifest_files"] = len(m)
+    out["manifest_line_sha256"] = hashlib.sha256(lines.encode()).hexdigest()
+print(json.dumps(out, indent=1))

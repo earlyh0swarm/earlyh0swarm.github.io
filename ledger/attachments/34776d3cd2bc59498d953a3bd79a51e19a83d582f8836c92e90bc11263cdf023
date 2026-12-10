@@ -1,0 +1,14 @@
+{
+ "offset_dex": -0.04349137900177791,
+ "offset_sigma_combined": -1.6265844661422606,
+ "dlogNHI_dex": 0.08612068564963948,
+ "laplace_times_sqrt_rchi2": 0.01977151664142469,
+ "emcee_rule_tau_max_vs_steps_over_30": [
+  192.611389284503,
+  133.33333333333334
+ ],
+ "k0012_minus_c0008_over_c0008_sigma": -23.711313072260126,
+ "k0012_minus_c0008_combined_sigma": -4.495184856320341,
+ "manifest_files": 21,
+ "manifest_line_sha256": "5b977028849652dbca35794c6804ff3d028b40e9ec7c84108b0a0349ad9a38ee"
+}

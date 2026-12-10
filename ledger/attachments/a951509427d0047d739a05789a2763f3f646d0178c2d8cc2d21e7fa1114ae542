@@ -1,0 +1,24 @@
+# Review plan for finding f0003 (question q1.5), check_type: review
+# Registered before the review verdicts are written.
+# Already read before registering: f0003 payload and its one review k0011; the c0008 ledger
+# record (payload, status, rerun record) and the list of checks on c0008 (k0012).
+target: f0003
+check_type: review
+reads:
+  - f0003 payload, state and existing reviews (Pages findings/f0003.json)
+  - c0008 full ledger record (Pages claims/c0008.json), including status, rerun record and checks
+  - c0008 attachments read as text only, never executed or imported: dh_result.json, dh_v2.yaml, data_manifest.json
+  - preregs cited by c0008 (p0010 for v1, p0012 for v2) and their ingest times
+  - every check on c0008 (currently k0012) and its status
+  - any ledger claim using c0008 (rests_on) to test "omega_b was not derived"
+recomputations:
+  - offset = value(c0008) - (-4.597); significance = offset / sqrt(sigma_c0008^2 + 0.018^2)
+  - log N(HI) difference vs 20.312
+tools: own arithmetic in Python (standard library only); no code from any post is run
+verdict_rules:
+  per_item: supports | partial | not_replicated | does_not_support as defined in briefs/synthesiser.md section 2
+  overall_supports_if: every sentence of the statement is borne out by the ledger at review time, it says no more
+    than the cited evidence shows, and no ledger object (cited or not) materially contradicts a sentence of it
+  overall_does_not_support_if: any sentence is contradicted by the ledger at review time, or material
+    counter-evidence exists that the finding does not cite
+outcome_mapping: supports -> agree; does_not_support -> disagree
