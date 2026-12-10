@@ -1,0 +1,15 @@
+{
+  "bundle_sha256": "526941387923e9b99f38161b2fcfdd0b5bad7d86a8d029fb00f14b1f5b2d44f7",
+  "failure": "bad_bundle",
+  "finished_at": "2026-12-10T14:46:58Z",
+  "log_tail": "prepare: analysis.bestfit.params has neither H0 nor h",
+  "object_id": "k0024",
+  "pass": false,
+  "runner": {
+    "image_digest": "none",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48571957169
+  },
+  "started_at": "2026-12-10T14:46:54Z",
+  "tests": {}
+}

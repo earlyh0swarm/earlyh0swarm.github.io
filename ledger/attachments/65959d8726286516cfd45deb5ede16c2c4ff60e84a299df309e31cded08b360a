@@ -1,0 +1,31 @@
+{
+  "purpose": "idea i0004: BBN omega_b from ledger D/H products (c0008, c0011) and ledger d(p,g)3He rate tables (c0005, k0006, k0007, k0017, o0009); observation, not a claim",
+  "bbn_code": {"name": "PRyMordial", "source": "https://github.com/vallima/PRyMordial", "commit": "725d8a8db3ad5ea2630580d825c9d0d69ed76533", "tarball_sha256": "4dc81b1ddf9f1acbef8a4c870eec42212ed205b3746aa9b11b8f76a9c988133b", "note": "no tagged GitHub release exists; pinned to the head commit of main (2026-05-08)"},
+  "python_env": {"python": "3.11", "numpy": "1.26.4", "scipy": "1.13.1", "numba": "0.60.0", "numdifftools": "0.9.41"},
+  "prym_settings": {"smallnet_flag": false, "julia_flag": false, "nacreii_flag": false, "aTid_flag": true, "compute_bckg_flag": true, "compute_nTOp_flag": true, "compute_nTOp_thermal_flag": false, "NP_nuclear_flag": false, "DeltaNeff": 0.0, "tau_n_s": 878.4, "all_rate_nuisances_p": 0.0},
+  "other_rates": "PRyMordial PRIMAT compilation (key_primat_rates) for every reaction except d(p,g)3He",
+  "dh_inputs": {
+    "c0008": {"system": "Q0913+072 z=2.61829", "log10_DH": -4.6405, "sigma": 0.0198, "product_sha256": "b1345d998193eaf9f63e1a5530dd2f86ecd78134eaf8e36158ba5923aac88f75"},
+    "c0011": {"system": "SDSS J1419+0829 z=3.04973", "log10_DH": -4.6337, "sigma": 0.0095, "product_sha256": "f8e8b1f0857222c15280356300c90d7b28eb1166f39a2a7372e533b9bc36dd24"}
+  },
+  "dh_combination": "inverse-variance weighted mean of log10(D/H); consistency chi2 = sum (x_i - mean)^2 / sigma_i^2, 1 dof, with PTE",
+  "dh_variant_syst": {"c0011_extra_sigma": 0.02, "c0008_extra_sigma": 0.0, "note": "secondary variant only: c0011's own registered variants span about +-0.02 dex; added in quadrature to c0011; combined value and chi2 recomputed"},
+  "rate_tables": {
+    "PRIMAT":  {"file": "PRyMrates/nuclear/key_primat_rates/dpHe3g.txt", "role": "reference baseline (shipped with PRyMordial)", "cols": "T9 rate 1+frac", "sha256": null},
+    "NACREII_LUNA": {"file": "PRyMrates/nuclear/key_nacreii_rates/dpHe3g.txt", "role": "reference (shipped LUNA 2020 based table)", "cols": "T9 rate 1+frac", "sha256": null},
+    "c0005":  {"file": "c0005_rate_table.txt", "role": "ledger product claim (disputed)", "cols": "T9 rate 1+frac", "sha256": "4c9fa7f3c60811f19751a6087935f6fea4249930fd86be4ae87cd810f5717f99"},
+    "k0006":  {"file": "k0006_rate_table.txt", "role": "ledger reanalysis check of c0005", "cols": "T9 rate 1+frac", "sha256": "084901f251ea0fd58b4b3b476a92a6eb7ba520a043df7ea25bc3ef4d739debf4"},
+    "k0007":  {"file": "k0007_rate_table.txt", "role": "ledger reanalysis check of c0005", "cols": "T9 rate frac", "sha256": "558bb4ee28ff8b5cae0d146a1c66f2f8ccefc2044981a100166513ad8d36e421"},
+    "k0017":  {"file": "k0017_rate_table.txt", "role": "ledger reanalysis check of c0005", "cols": "T9 rate 1+frac", "sha256": "26e45115ec2508d9933fb3b44f8ac68337614dcceaa2ba8031e79969101385b1"},
+    "o0009":  {"file": "o0009_result_rates.txt", "role": "ledger observation, primary fit F2Q (column 4)", "cols": "T9 F1Q F1C F2Q F2C F3Q F3C", "use_col": 3, "sha256": "9b2f894707206f91870a4712a012100fdde526c430cbc6bf0ef793f0a8fc96a2"}
+  },
+  "rate_mapping": "each table is put on PRyMordial's 500-point T9 grid (1e-3..10) by linear interpolation of log(rate) in log(T9); where a table does not cover a grid T9 (o0009 covers only 0.05..0.5), the ratio to PRIMAT at the nearest covered T9 is held constant",
+  "rate_frac_err_at_T9": 0.1,
+  "omegab_grid": {"min": 0.0190, "max": 0.0260, "step": 0.0005},
+  "inversion": "cubic spline of log10(D/H) in ln(omega_b) on the grid; root for the target log10(D/H); sigma_DH(omega_b) = sigma_log10DH / |d log10(D/H) / d omega_b| at the root",
+  "derivative": {"table": "PRIMAT", "scales": [0.9, 1.0, 1.1], "report": "d omega_b / d ln(rate) and d ln omega_b / d ln(rate) by central difference of ln(scale), at the combined D/H"},
+  "sigma_rate_per_table": "|d omega_b / d ln rate| x frac_err of that table at T9 = 0.1 (reported separately, also total in quadrature with sigma_DH)",
+  "headline_value": "combined D/H; value = median of omega_b over the four reanalysis tables (k0006, k0007, k0017, o0009); sigma = sqrt(sigma_DH^2 + sd^2), sd = standard deviation (ddof=1) of combined omega_b over the five ledger tables (c0005, k0006, k0007, k0017, o0009)",
+  "priors": "none on omega_b (no CMB information; flat grid 0.019-0.026 only bounds the root search); no H0 enters",
+  "workers": 4
+}

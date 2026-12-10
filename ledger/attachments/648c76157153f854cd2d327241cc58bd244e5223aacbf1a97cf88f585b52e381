@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""i0004 driver: BBN omega_b from ledger D/H values and ledger d(p,g)3He rate tables.
+
+Usage: bbn_omegab.py CONFIG PRYM_DIR INPUT_DIR OUT_JSON
+Runs PRyMordial (pinned commit, see config) with the d(p,g)3He table swapped in
+turn, on a flat omega_b grid, and inverts D/H -> omega_b. No CMB, no H0.
+"""
+import json
+import os
+import sys
+import time
+from multiprocessing import Pool
+
+import numpy as np
+from scipy.interpolate import CubicSpline
+from scipy.optimize import brentq
+from scipy.stats import chi2 as chi2dist
+
+CFG = PRYM = INP = None
+
+
+def load_table(name, spec, ref_T, ref_r):
+    """Return the table's rate on PRyM's T9 grid (log-log interpolation; ratio to
+    PRIMAT held at the edge where the table does not reach)."""
+    path = os.path.join(PRYM, spec["file"]) if spec["file"].startswith("PRyMrates") else os.path.join(INP, spec["file"])
+    t = np.loadtxt(path, comments="#")
+    T = t[:, 0]
+    r = t[:, spec.get("use_col", 1)]
+    lT, lref = np.log(ref_T), np.log(ref_r)
+    ratio_tab = np.log(r) - np.interp(np.log(T), lT, lref)
+    lr = np.interp(lT, np.log(T), ratio_tab)  # np.interp holds edge values outside range
+    rate = np.exp(lref + lr)
+    frac = None
+    if t.shape[1] > 2 and "use_col" not in spec:
+        f = np.interp(np.log(0.1), np.log(T), t[:, 2])
+        frac = float(f - 1.0) if spec["cols"].endswith("1+frac") else float(f)
+    cover = (float(T.min()), float(T.max()))
+    return rate, frac, cover
+
+
+def _init(cfg, prym, inp):
+    global CFG, PRYM, INP
+    CFG, PRYM, INP = cfg, prym, inp
+
+
+def worker(job):
+    tabname, scale, wb = job
+    cwd = os.getcwd()
+    os.chdir(PRYM)
+    sys.path.insert(0, PRYM)
+    import PRyM.PRyM_init as I
+    s = CFG["prym_settings"]
+    I.smallnet_flag = s["smallnet_flag"]; I.julia_flag = s["julia_flag"]
+    I.aTid_flag = s["aTid_flag"]; I.compute_bckg_flag = s["compute_bckg_flag"]
+    I.compute_nTOp_flag = s["compute_nTOp_flag"]; I.compute_nTOp_thermal_flag = s["compute_nTOp_thermal_flag"]
+    I.save_bckg_flag = False; I.save_nTOp_flag = False; I.save_nTOp_thermal_flag = False
+    I.NP_nuclear_flag = s["NP_nuclear_flag"]; I.DeltaNeff = s["DeltaNeff"]; I.tau_n = s["tau_n_s"]
+    I.verbose_flag = False
+    if not hasattr(worker, "ref"):
+        worker.ref = (I.dpHe3g_T9.copy(), I.dpHe3g_median.copy())
+    refT, refr = worker.ref
+    rate, _, _ = load_table(tabname, CFG["rate_tables"][tabname], refT, refr)
+    I.dpHe3g_T9 = refT.copy()
+    I.dpHe3g_median = rate * scale
+    I.dpHe3g_expsigma = np.ones_like(refT)
+    I.Omegabh2 = wb
+    I.eta0b = I.Omegabh2_to_eta0b * wb
+    import PRyM.PRyM_main as M
+    res = M.PRyMclass().PRyMresults()
+    os.chdir(cwd)
+    return dict(table=tabname, scale=scale, omegab=wb, neff=float(res[0]), yp=float(res[4]), dh1e5=float(res[5]))
+
+
+def invert(grid, logdh, target):
+    x = np.log(grid)
+    cs = CubicSpline(x, logdh)
+    f = lambda u: cs(u) - target
+    if f(x[0]) * f(x[-1]) > 0:
+        return None, None
+    u = brentq(f, x[0], x[-1])
+    w = np.exp(u)
+    dlogdh_dw = cs(u, 1) / w
+    return float(w), float(dlogdh_dw)
+
+
+def main():
+    global CFG, PRYM, INP
+    cfg_path, PRYM, INP, out = sys.argv[1:5]
+    PRYM = os.path.abspath(PRYM); INP = os.path.abspath(INP)
+    CFG = json.load(open(cfg_path))
+    g = CFG["omegab_grid"]
+    grid = np.round(np.arange(g["min"], g["max"] + 1e-9, g["step"]), 6)
+    tables = list(CFG["rate_tables"])
+    jobs = [(t, 1.0, float(w)) for t in tables for w in grid]
+    jobs += [("PRIMAT", s, float(w)) for s in CFG["derivative"]["scales"] if s != 1.0 for w in grid]
+    t0 = time.time()
+    with Pool(CFG["workers"], initializer=_init, initargs=(CFG, PRYM, INP)) as p:
+        runs = p.map(worker, jobs, chunksize=1)
+    wall = time.time() - t0
+
+    # D/H targets
+    dh = CFG["dh_inputs"]
+    def combine(sig_extra):
+        x = np.array([dh[k]["log10_DH"] for k in dh])
+        s = np.sqrt(np.array([dh[k]["sigma"] for k in dh]) ** 2 + np.array(sig_extra) ** 2)
+        wts = 1 / s ** 2
+        m = float(np.sum(wts * x) / np.sum(wts)); sm = float(np.sum(wts) ** -0.5)
+        c2 = float(np.sum((x - m) ** 2 / s ** 2))
+        return m, sm, c2, float(chi2dist.sf(c2, len(x) - 1))
+    m, sm, c2, pte = combine([0.0, 0.0])
+    vs = CFG["dh_variant_syst"]
+    mv, smv, c2v, ptev = combine([vs["c0008_extra_sigma"], vs["c0011_extra_sigma"]])
+    targets = {k: (dh[k]["log10_DH"], dh[k]["sigma"]) for k in dh}
+    targets["combined"] = (m, sm)
+    targets["combined_syst_variant"] = (mv, smv)
+
+    def curve(tab, scale):
+        r = sorted([x for x in runs if x["table"] == tab and x["scale"] == scale], key=lambda x: x["omegab"])
+        return np.array([x["omegab"] for x in r]), np.log10(np.array([x["dh1e5"] for x in r]) * 1e-5), r
+
+    # derivative d omega_b / d ln rate at combined D/H, PRIMAT scaled
+    sc = CFG["derivative"]["scales"]
+    wlo, _ = invert(*curve("PRIMAT", sc[0])[:2], m)
+    whi, _ = invert(*curve("PRIMAT", sc[-1])[:2], m)
+    dw_dlnr = (whi - wlo) / (np.log(sc[-1]) - np.log(sc[0]))
+    w0, _ = invert(*curve("PRIMAT", 1.0)[:2], m)
+    dlnw_dlnr = dw_dlnr / w0
+
+    results = {}
+    refT = np.loadtxt(os.path.join(PRYM, CFG["rate_tables"]["PRIMAT"]["file"]))
+    for tab in tables:
+        gx, gy, r = curve(tab, 1.0)
+        _, frac, cover = load_table(tab, CFG["rate_tables"][tab], refT[:, 0], refT[:, 1])
+        rat = float(np.interp(np.log(0.1), np.log(refT[:, 0]), load_table(tab, CFG["rate_tables"][tab], refT[:, 0], refT[:, 1])[0] / refT[:, 1]))
+        results[tab] = dict(ratio_to_PRIMAT_T9_0p1=rat, frac_err_T9_0p1=frac, T9_coverage=cover,
+                            neff=r[0]["neff"], yp_at_grid=[x["yp"] for x in r], dh1e5_grid=[x["dh1e5"] for x in r], est={})
+        for k, (tv, ts) in targets.items():
+            w, slope = invert(gx, gy, tv)
+            if w is None:
+                results[tab]["est"][k] = None; continue
+            sdh = ts / abs(slope)
+            srate = abs(dw_dlnr) * frac if frac is not None else None
+            results[tab]["est"][k] = dict(omegab=w, sigma_dh=sdh, sigma_rate=srate,
+                                          sigma_total=(float(np.hypot(sdh, srate)) if srate is not None else None),
+                                          yp=float(np.interp(w, gx, [x["yp"] for x in r])))
+    ledger = ["c0005", "k0006", "k0007", "k0017", "o0009"]
+    reana = ["k0006", "k0007", "k0017", "o0009"]
+    wc = {t: results[t]["est"]["combined"]["omegab"] for t in ledger}
+    val = float(np.median([wc[t] for t in reana]))
+    sd = float(np.std([wc[t] for t in ledger], ddof=1))
+    sdh = float(np.median([results[t]["est"]["combined"]["sigma_dh"] for t in reana]))
+    out_d = dict(config_sha256=__import__("hashlib").sha256(open(cfg_path, "rb").read()).hexdigest(),
+                 omegab_grid=grid.tolist(), wall_seconds=wall, n_runs=len(runs),
+                 dh_combination=dict(mean=m, sigma=sm, chi2=c2, dof=1, pte=pte),
+                 dh_combination_syst_variant=dict(mean=mv, sigma=smv, chi2=c2v, dof=1, pte=ptev),
+                 derivative=dict(table="PRIMAT", scales=sc, domegab_dlnrate=float(dw_dlnr), dlnomegab_dlnrate=float(dlnw_dlnr), at_omegab=w0),
+                 headline=dict(value=val, sigma=float(np.hypot(sdh, sd)), sigma_dh=sdh, sd_over_ledger_tables=sd),
+                 tables=results, runs=runs)
+    json.dump(out_d, open(out, "w"), indent=1)
+    print(json.dumps({k: out_d[k] for k in ("dh_combination", "dh_combination_syst_variant", "derivative", "headline", "wall_seconds")}, indent=1))
+    for t in tables:
+        e = results[t]["est"]
+        print("%-13s ratio@0.1=%.4f frac=%s  " % (t, results[t]["ratio_to_PRIMAT_T9_0p1"], results[t]["frac_err_T9_0p1"]) +
+              "  ".join("%s=%.5f+-%.5f" % (k, e[k]["omegab"], e[k]["sigma_dh"]) if e[k] else "%s=NA" % k for k in ("c0008", "c0011", "combined")))
+
+
+if __name__ == "__main__":
+    main()
