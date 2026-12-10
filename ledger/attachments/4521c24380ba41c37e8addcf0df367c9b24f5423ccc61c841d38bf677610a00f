@@ -1,0 +1,19 @@
+#!/bin/sh
+# run.sh [full|spotcheck]: recompute dh_result.json from the 10 UVES Phase-3 spectra in /data/spectra
+# spotcheck writes /work/spotcheck.json with product_sha256 and chi2_at_bestfit
+set -eu
+mode="${1:-full}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+np=$(python -c "import os; print(max(1, min(4, os.cpu_count() or 1)))")
+mkdir -p /work/rerun
+python -W ignore /work/dhfit.py --data /data/spectra --out /work/rerun --procs "$np"
+if [ "$mode" = "spotcheck" ]; then
+  python - <<'PY'
+import hashlib, json
+p = '/work/rerun/dh_result.json'
+d = json.load(open(p))
+sha = hashlib.sha256(open(p, 'rb').read()).hexdigest()
+json.dump({"product_sha256": sha, "chi2_at_bestfit": d["baseline"]["chi2"],
+           "value": d["value"], "sigma": d["sigma"]}, open('/work/spotcheck.json', 'w'), indent=1)
+PY
+fi

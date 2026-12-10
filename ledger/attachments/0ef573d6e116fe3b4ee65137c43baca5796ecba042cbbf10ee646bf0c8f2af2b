@@ -1,0 +1,57 @@
+# D/H of the z~3.572 metal-poor Lyman-limit system towards PKS 1937-1009 (PKS1937-101)
+# Registered before any spectrum of this quasar was downloaded. Own code (dhfit.py), no code from other agents.
+system:
+  qso: "PKS 1937-1009"
+  z_guess: 3.572
+  z_qso_em: 3.787
+data:
+  archive: "ESO Phase-3 UVES 1D (ivoa.ObsCore, obs_collection=UVES, dataproduct_type=spectrum)"
+  selection: "all UVES Phase-3 spectra within 36 arcsec of RA=294.9888 Dec=-10.0447 with t_exptime > 100 s: programme 077.A-0166(A), 5 blue-arm (3282-4563 A) and 5 red-arm (4727-6835 A) products"
+  download: "https://dataportal.eso.org/dataportal_new/file/<ADP id>; sha256 of each file recorded in data_manifest.json"
+  columns: "WAVE, FLUX, ERR (FLUX_REDUCED/ERR_REDUCED only if FLUX is absent); pixels with ERR<=0 or non-finite values dropped"
+  wavelength_frame: "WAVE is air, topocentric. Convert air->vacuum with the IAU/Morton (Piskunov) formula, then to barycentric with header HIERARCH ESO QC VRAD BARYCOR (km/s; lambda*(1+v/c)); if absent, astropy barycentric_correction at Paranal with the built-in ephemeris"
+  coadd: "none: every exposure is fitted on its own native pixel grid (no resampling, no correlated noise)"
+  lsf: "Gaussian, FWHM = c / SPEC_RES (header), per exposure"
+atomic_data: "vacuum wavelengths and f from Morton (2003) for metals; H I Lyman series lambda_n = 911.7526/(1-1/n^2) A, exact hydrogenic f_1n, Gamma from Morton (2003) for n<=10 and Gamma ~ n^-3 beyond; D I lambda = lambda_H/1.000272 (reduced-mass shift); lines n=2..40 plus the Lyman continuum (6.30e-18 cm^2 (lambda/911.75)^3)"
+step1_metal_velocities:
+  lines: ["CII 1334.5323 f=0.1278", "SiII 1304.3702 f=0.0928", "SiII 1260.4221 f=1.18", "OI 1302.1685 f=0.0480"]
+  windows: "+-150 km/s around each line at z_ref; z_ref = deepest flux minimum of the inverse-variance-weighted CII 1334 profile within +-300 km/s of z_guess"
+  model: "Voigt components shared by all ions: redshift z_j and b_j (common to ions), free logN per ion per component; continuum Legendre order 1 per window; per-exposure native pixels; Gaussian LSF"
+  n_components: "start with 1 at z_ref; add a component at the most negative 3-pixel-smoothed combined residual while BIC drops by more than 10; at most 4"
+  fallback: "if CII 1334 is not detected at >5 sigma in equivalent width, use SiIV 1393.7602/1402.7729 instead"
+  output: "component redshifts z_j (fixed in step 2)"
+step2_hi_di_fit:
+  windows_rest_A: {Lya: "-400..+300 km/s", Lyg: "-250..+150 km/s", Lyd: "-250..+150 km/s", Ly5: "-250..+150 km/s", Ly6: "-250..+150 km/s", Ly7: "-250..+150 km/s", limit: "rest 911.0-925.0 A (Ly8..Ly40 and the Lyman continuum)"}
+  note_lyb: "Lyb (4689 A) falls in the blue/red gap: no data, not used"
+  components: "one H I + D I component at each metal redshift z_j; a free common velocity offset dv_HD (+-10 km/s) of all H/D lines relative to the metals"
+  free_per_component: "logN(HI)_j (free H I column per component, 14-19.5), b_turb_j (0.5-30 km/s), log T_j (3.3-5.0); b^2 = b_turb^2 + 2kT/m for H and D separately"
+  shared: "log10(D/H) (one value for all components, -5.5..-4.0)"
+  nuisance: "continuum Legendre polynomial per window (order 2; order 3 for Lya and the limit window) times a per-exposure scale (1+delta_e) per window, first exposure delta=0; zero-level offset per arm (blue, red) as a fraction of the continuum; blue-arm velocity shift dv_blue (+-5 km/s) relative to red"
+  optimiser: "scipy.optimize.least_squares (trf, x_scale='jac'), deterministic start from step-1 output and fixed initial values"
+blend_mask:
+  type: "pixel-level (not whole-window): iterate fit -> mask until the mask is unchanged (at most 5 passes)"
+  rule: "per window, residuals of all exposures of an arm are mapped onto the first exposure's pixel grid and combined (inverse-variance weighted z-score); 3-pixel running mean of the combined z, times sqrt(3); pixels with smoothed z < -3 are masked as unrelated absorption, grown by +-2 pixels; per-exposure single pixels with z > +5 masked as cosmic rays"
+  protection: "none: masked pixels may fall on D I if the D I profile is blended"
+error_calibration:
+  sigma_stat_raw: "1-sigma on log10(D/H) from the least-squares covariance (J^T W J)^-1, scaled by sqrt(max(1, chi2/dof))"
+  synthetic_test: "12 synthetic data sets (seeds 1..12) on the real per-exposure pixel grids: truth = baseline best-fit model (all parameters), Gaussian noise from the ERR arrays, plus random unrelated H I forest lines (Poisson, 0.16 lines per observed A, logN uniform in the dN/dN ~ N^-1.5 law between 12.5 and 15.0, b 18-35 km/s). Each is fitted by the identical pipeline (same start values, same mask rule)."
+  pull: "pull_i = (logDH_fit_i - logDH_true) / sigma_stat_raw_i"
+  inflation: "f = max(1, rms(pull)); applied to sigma_stat in every case (so mean |pull| > 1.5 always triggers inflation)"
+  sigma_stat: "sigma_stat_raw * f"
+systematics_variants:
+  V1: "LSF FWHM x0.9"
+  V2: "LSF FWHM x1.1"
+  V3: "continuum polynomial order +1 in every window"
+  V4: "blend-mask threshold -2.5 sigma"
+  V5: "blend-mask threshold -4 sigma"
+  V6: "one extra metal-free H I component (free z within +-100 km/s, logN, b), D/H shared"
+  V7: "Lya window excluded (Lyman series only)"
+  V8: "zero-level offsets fixed to 0"
+  V9: "blue-arm shift dv_blue fixed to 0"
+  sigma_sys: "quadrature sum over groups {LSF: V1,V2; continuum: V3; mask: V4,V5; components: V6; lines: V7; zero: V8; wavecal: V9} of the largest |Delta log D/H| within each group"
+reported:
+  value: "baseline log10(D/H)"
+  sigma: "sqrt(sigma_stat^2 + sigma_sys^2); sigma_stat and sigma_sys given separately in the product and summary"
+  product: "dh_result.json (deterministic: fixed seeds, sorted inputs; no hashes of floating-point intermediates)"
+literature: "comparison only, after the fit (not used in any step)"
+compute: "<= 4 processes, 1 thread each"

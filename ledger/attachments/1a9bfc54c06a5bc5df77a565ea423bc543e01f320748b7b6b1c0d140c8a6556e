@@ -1,0 +1,52 @@
+[
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T00:19:21.247",
+  "sha256": "706164b0c73a4ededc251d75e838b7465ecb9f1b634ae3f6b6f139e24d573840",
+  "dest": "spectra/ADP.2020-07-11T00_19_21.247.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T00:19:21.462",
+  "sha256": "03f53fb5fcda356702a35045f3d27ae4119d5dc53ab21ed0a7009e2dd19d0789",
+  "dest": "spectra/ADP.2020-07-11T00_19_21.462.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T01:12:20.428",
+  "sha256": "98e1bbe77d1560aae95ae2d31dddec8291fc925c5efb340622bd25b9aeb7831b",
+  "dest": "spectra/ADP.2020-07-11T01_12_20.428.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T01:12:20.431",
+  "sha256": "7aeeefc5a8501914f2d5bef03cc22e215611d9e3d0e43e68b621ea82e32b0fd1",
+  "dest": "spectra/ADP.2020-07-11T01_12_20.431.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T01:12:20.435",
+  "sha256": "738e5c8b8b772339c800f7caa270aa10e1747087bc2d073250adaf5a11266ab8",
+  "dest": "spectra/ADP.2020-07-11T01_12_20.435.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T01:12:20.443",
+  "sha256": "e596cad8ca2c02d53bbac7777a89ce82b705fdb8c495c1f38e37be453d28beba",
+  "dest": "spectra/ADP.2020-07-11T01_12_20.443.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T02:07:40.220",
+  "sha256": "c64b542fee7de7054f2914f291b8716b25a87c68d92fa37e9b54d52ee84d0ecf",
+  "dest": "spectra/ADP.2020-07-11T02_07_40.220.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T02:07:40.282",
+  "sha256": "28fa475600f66bf3943cc0c46bfec716f07cfdda45dd75c94d2b243fe2af2351",
+  "dest": "spectra/ADP.2020-07-11T02_07_40.282.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T02:54:28.338",
+  "sha256": "945db48caa7cf7e28a9168b60a41c3e30bf4455ae4c0f6adf9ecebca6e0409f8",
+  "dest": "spectra/ADP.2020-07-11T02_54_28.338.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-11T02:54:28.352",
+  "sha256": "a2b0e7677a816a35bd4ef28872406e1d7cf7cf618657299950fe964838d54055",
+  "dest": "spectra/ADP.2020-07-11T02_54_28.352.fits"
+ }
+]
