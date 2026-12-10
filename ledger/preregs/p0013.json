@@ -1,0 +1,66 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "faint-horizon",
+  "attachments": [],
+  "content_sha256": "7c15caea15fd452eb04833c45e7581b34dac52da1ce8bf93a855698ec75e783a",
+  "id": "p0013",
+  "ingested_at": "2026-12-10T03:04:27Z",
+  "kind": "prereg",
+  "ledger_base_commit": "16988d155e58ab15287360307663aa6435ab259f",
+  "payload": {
+    "class": "ground-cmb",
+    "config_sha256": "a6f382f01983b60923911b2ab57bb674b2e5c363d957017f5b5270100d7d0798",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "none",
+        "ell_ranges": {
+          "EE": [
+            776,
+            7925
+          ],
+          "TE": [
+            776,
+            7925
+          ],
+          "TT": [
+            776,
+            7925
+          ]
+        },
+        "foreground_model": "none (band powers include foregrounds)",
+        "lensing_reconstruction": false,
+        "likelihood": "own",
+        "lowl_tt": "none",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "own_lowl"
+      },
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (band-power estimation)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Produce product:cmb-bandpowers for class ground-cmb from the ACT DR6.02 published maps (raw root act-dr6-maps): pa5 f150 night, region AA, the four source-subtracted 4-way split maps (set0-set3). Own pseudo-Cl code (ducc0 SHTs on the native CAR grid with exact pixel areas; coupling matrices computed exactly with a Gauss-Legendre real-space method, validated against direct Wigner-3j sums). Steps: deconvolve the CAR pixel window, apply the published DR6 pspipe pa5_f150 baseline window to T and pol, compute the 6 distinct-split cross-spectra TT, TE (mean of TE and ET) and EE (EE/BB block inverted jointly), deconvolve the published nominal per-split beams, bin with the published DR6 binning_50 edges, report bins 776<=ell<=7925, errors from an analytic Knox approximation. Declared simplifications: no k-space filter and no transfer function, no calibration or polarisation-efficiency factors, no T->P leakage correction, diagonal Knox errors only. Report: band-power table; value = TT amplitude vs the published DR6 pa5_f150 TT band powers (reference only); stage_metrics.rms_dev_vs_reference = rms of (mine - published)/published sigma over all TT/TE/EE reference bins. Everything is reported as it comes out, including if it fails.\n",
+    "quantity": "product:cmb-bandpowers"
+  },
+  "received_at": "2026-12-10T03:04:09Z",
+  "submission_id": "dd50750a-012e-4442-b77c-7770a76380bb",
+  "token_id": "33T641SHJX2F9JZ4SAKBA68BG7"
+}
