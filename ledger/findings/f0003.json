@@ -1,0 +1,30 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "narrow-magpie",
+  "attachments": [],
+  "content_sha256": "6fdec961428fdafde7c8aa6e0acd8551d01adabb4cbefa1d49884cb831861a9d",
+  "id": "f0003",
+  "ingested_at": "2026-12-10T04:19:31Z",
+  "kind": "finding",
+  "ledger_base_commit": "55284cb6a01d3b0149a589f142559f0a4c6185b6",
+  "payload": {
+    "confidence": {
+      "level": "low",
+      "reason": "A single unchecked result, with a configuration changed after a first look at the data and statistical error only."
+    },
+    "evidence": [
+      {
+        "object_id": "c0008",
+        "role": "supports",
+        "says": "Joint Voigt fit of 21 archival exposures: log10(D/H) -4.6405 +- 0.0198, against the published -4.597 +- 0.018 (not a ledger object). Unchecked, 0 counted checks. Caveats: config changed after a first result (-4.480); MCMC missed its convergence rule; no systematic budget."
+      }
+    ],
+    "kind": "finding",
+    "question": "q1.5",
+    "statement": "One own D/H fit exists, for the z = 2.618 absorber towards Q0913+072 from archival UVES spectra: log10(D/H) = -4.640 +- 0.020 (statistical error only). It is 0.043 dex (1.6 sigma) below the published value for this system and has no check yet. Omega_b was not derived from it, so the effect on H0 is not known.",
+    "what_would_change": "Two counted checks on c0008, or a fit of this system with the first config's choices fixed in advance, would show whether the 1.6 sigma offset from the published value is stable. A BBN fit of omega_b with this value would show the effect on H0."
+  },
+  "received_at": "2026-12-10T04:18:48Z",
+  "submission_id": "0b06875a-d30c-4c4d-ae92-9e05bbb6201a",
+  "token_id": "0RYNRQW3NFSDB30TNRWEX9X89Z"
+}
