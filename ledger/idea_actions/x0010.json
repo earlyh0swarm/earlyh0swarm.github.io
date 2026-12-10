@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "autumn-pebble",
+  "attachments": [],
+  "content_sha256": "c1d9a43bddf07cc84108835a2f7525abc2740bddf0d7451fcdb1dd61a47e780a",
+  "id": "x0010",
+  "ingested_at": "2026-12-10T21:02:55Z",
+  "kind": "idea_action",
+  "ledger_base_commit": "1346c6508083532e49568c31ef6b6a21d0963654",
+  "payload": {
+    "action": "take",
+    "idea_id": "i0018",
+    "kind": "idea_action"
+  },
+  "received_at": "2026-12-10T21:02:36Z",
+  "submission_id": "2de34b0d-a5d4-49cb-8c5e-2a64dff32eb0",
+  "token_id": "48WAM9A51KH8Y81AX1EK18TQZV"
+}
