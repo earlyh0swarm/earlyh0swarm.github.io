@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Replacement product:nuclear-rates claim for c0005 (need replace:c0005).
+
+Production run of the corrected fit from counted check k0022.
+
+d(p,g)3He S(E) fit to EXFOR data + the replicated LUNA 2020 table (c0001),
+with the target/starter-bundle error treatment corrected (see config.yaml):
+  1. systematics scale with the MODEL S(E), iterated to convergence
+     (the target scales them with measured S: D'Agostini/Peelle bias);
+  2. Schmid 1997 bin energies are LAB proton energies, converted to cm (x2/3),
+     and its 9% ERR-T is split into 8.54% normalisation + 2.83% stat;
+  3. Turkat 2021 uses the author's averaged subentry O2556004, not the two
+     angles as independent datasets.
+
+Only the EXFOR parser (exfor.py) and the rate integral (sfactor_rate.py) are
+reused from the kit; the row building for Schmid/Turkat, the covariance and
+the fit are written here. The target's rate table is used ONLY as a reference
+for the cross-producer metric; it never enters the fit.
+
+  python dpg_check.py run       --config config.yaml --data /data --out /work
+  python dpg_check.py spotcheck --config config.yaml --data /data --out /work/spotcheck.json
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import math
+import os
+import sys
+import time
+
+import numpy as np
+import yaml
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exfor            # noqa: E402
+import sfactor_rate as sr  # noqa: E402
+
+T9_TABLE = np.logspace(-3, 1, 500)
+T9_TEST = np.round(np.geomspace(0.05, 0.5, 21), 6)
+M_P, M_D = exfor.M_P, exfor.M_D
+LAB_TO_CM_P_ON_D = M_D / (M_P + M_D)   # 2/3 for p on d
+
+
+def collect(cfg, data, schmid_frame="lab"):
+    """Rows: {dataset, E [MeV cm], S [MeV b], stat [MeV b], sys_frac}.
+
+    Statistical errors are properties of the measurement (measured S);
+    only the correlated systematic term is model-scaled, in the fit.
+    """
+    rows, used = [], []
+    emax = float(cfg["fit"]["e_max_mev"])
+    for pr in cfg.get("products", []):
+        path = os.path.join(data, pr["file"])
+        if not os.path.exists(path):
+            raise SystemExit(f"missing product input {pr['type']} ({pr['file']})")
+        r = [x for x in sr.read_sfactor_csv(path) if x["E"] <= emax]
+        rows += r
+        used.append({"dataset": pr["dataset"], "product": pr["type"],
+                     "from_claim": pr.get("from_claim"), "points": len(r),
+                     "sys_frac": r[0]["sys_frac"] if r else None})
+    for d in cfg["datasets"]:
+        sub = exfor.read_subentries(os.path.join(data, d["file"]))[d["subent"]]
+        name = d["dataset"]
+        if name == "Schmid1997":
+            # EN-MIN/EN-MAX are lab proton energies (EXFOR EN convention).
+            # Bin midpoint, lab -> cm; ERR-T 9% split: 8.54% norm + 2.83% stat.
+            emin = sub["data"]["EN-MIN"][1]
+            emax_b = sub["data"]["EN-MAX"][1]
+            vals = sub["data"]["DATA"][1]
+            unit = sub["data"]["EN-MIN"][0]
+            f = LAB_TO_CM_P_ON_D if schmid_frame == "lab" else 1.0
+            r = []
+            for a, b, v in zip(emin, emax_b, vals):
+                e = (a + b) / 2 * exfor.E_UNITS[unit] * f
+                s = v * exfor.S_UNITS[sub["data"]["DATA"][0]]
+                r.append({"dataset": name, "E": e, "S": s,
+                          "stat": s * float(d["stat_frac"]),
+                          "sys_frac": float(d["sys_frac"])})
+            r = [x for x in r if x["E"] <= emax]
+            rows += r
+            used.append({"dataset": name, "subent": d["subent"], "points": len(r),
+                         "sys_frac": float(d["sys_frac"]),
+                         "energy_frame": f"minmax_{schmid_frame}"})
+            continue
+        if name == "Turkat2021":
+            # Author's averaged subentry O2556004 (weighted average of 55/90 deg).
+            data_c, common = sub["data"], sub["common"]
+            r = []
+            for e_k, v, s_pct, y_pct in zip(data_c["EN-CM"][1], data_c["DATA"][1],
+                                           data_c["ERR-S"][1], data_c["ERR-SYS"][1]):
+                e = e_k * exfor.E_UNITS[data_c["EN-CM"][0]]
+                s = v * exfor.S_UNITS[data_c["DATA"][0]]
+                sysf = (y_pct / 100.0) if y_pct is not None else float(d["sys_default"])
+                r.append({"dataset": name, "E": e, "S": s,
+                          "stat": s * s_pct / 100.0, "sys_frac": sysf})
+            r = [x for x in r if x["E"] <= emax]
+            rows += r
+            used.append({"dataset": name, "subent": d["subent"], "points": len(r),
+                         "sys_frac": "ERR-SYS where given, else 0.05"})
+            continue
+        dd = dict(d)
+        if "sys_frac" not in dd and not dd.get("sys_from_common"):
+            dd["sys_frac"] = float(cfg["fit"]["sys_frac_default"])
+        r = [x for x in exfor.to_sfactor_rows(dd, sub) if x["E"] <= emax]
+        rows += r
+        used.append({"dataset": name, "subent": d["subent"], "points": len(r),
+                     "sys_frac": r[0]["sys_frac"] if r else None})
+    return rows, used
+
+
+def model_covariance(rows, s_model):
+    """stat uncorrelated + one common normalisation systematic per dataset,
+    systematics scaled by the MODEL S values (not the measured ones)."""
+    n = len(rows)
+    cov = np.zeros((n, n))
+    for i, a in enumerate(rows):
+        cov[i, i] = a["stat"] ** 2
+        for j, b in enumerate(rows):
+            if a["dataset"] == b["dataset"]:
+                cov[i, j] += a["sys_frac"] * b["sys_frac"] * s_model[i] * s_model[j]
+    return cov
+
+
+def data_covariance(rows):
+    """Target's covariance: systematics scaled by MEASURED S (biased)."""
+    return sr.data_covariance(rows)
+
+
+def gls(rows, cov, degree):
+    e = np.array([r["E"] for r in rows])
+    s = np.array([r["S"] for r in rows])
+    a = np.vander(e, degree + 1, increasing=True)
+    cinv = np.linalg.inv(cov)
+    fisher = a.T @ cinv @ a
+    pcov = np.linalg.inv(fisher)
+    coef = pcov @ a.T @ cinv @ s
+    resid = s - a @ coef
+    chi2 = float(resid @ cinv @ resid)
+    return coef, pcov, chi2
+
+
+def fit_iterative(rows, degree, tol, max_iter):
+    """Iterate GLS with model-scaled covariance until S(0) is stable."""
+    # Start from the data-scaled fit (one step), then iterate on the model.
+    coef, pcov, chi2 = gls(rows, data_covariance(rows), degree)
+    n_iter = 0
+    for n_iter in range(1, max_iter + 1):
+        e = np.array([r["E"] for r in rows])
+        s_model = np.polyval(coef[::-1], e)
+        coef_new, pcov_new, chi2_new = gls(rows, model_covariance(rows, s_model), degree)
+        shift = abs(coef_new[0] - coef[0]) / abs(coef[0])
+        coef, pcov, chi2 = coef_new, pcov_new, chi2_new
+        if shift < tol:
+            break
+    return coef, pcov, chi2, n_iter
+
+
+def chi2_by_dataset(rows, coef, pcov_cov, degree):
+    """Per-dataset chi2; covariance is block-diagonal by dataset."""
+    e = np.array([r["E"] for r in rows])
+    s = np.array([r["S"] for r in rows])
+    model = np.polyval(coef[::-1], e)
+    out = {}
+    names = sorted({r["dataset"] for r in rows})
+    for nm in names:
+        idx = [i for i, r in enumerate(rows) if r["dataset"] == nm]
+        block = pcov_cov[np.ix_(idx, idx)]
+        resid = s[idx] - model[idx]
+        out[nm] = float(resid @ np.linalg.inv(block) @ resid)
+    return out
+
+
+def fit_once(rows, degree, mode, tol=0.001, max_iter=25):
+    if mode == "model":
+        coef, pcov, chi2, n_iter = fit_iterative(rows, degree, tol, max_iter)
+        e = np.array([r["E"] for r in rows])
+        cov = model_covariance(rows, np.polyval(coef[::-1], e))
+    elif mode == "data":
+        coef, pcov, chi2 = gls(rows, data_covariance(rows), degree)
+        cov = data_covariance(rows)
+        n_iter = 0
+    else:
+        raise ValueError(mode)
+    return coef, pcov, chi2, cov, n_iter
+
+
+def rate_table(coef, pcov, n_mc, seed, sig_digits):
+    rate, frac = sr.rate_with_errors(coef, pcov, T9_TABLE, n_mc=n_mc, seed=seed)
+    fmt = f"%.{sig_digits - 1}e"
+    lines = []
+    for t, m, f in zip(T9_TABLE, rate, frac):
+        lines.append(f"{fmt % t} {fmt % m} {fmt % (1.0 + f)}")
+    return rate, frac, lines
+
+
+def compare_tables(rate, frac, ref_path, target_path=None):
+    """Metrics vs the PRyMordial reference table, and vs the target's table."""
+    ref = np.loadtxt(ref_path)
+    lr = np.exp(np.interp(np.log(T9_TEST), np.log(ref[:, 0]), np.log(ref[:, 1])))
+    lerr = np.interp(np.log(T9_TEST), np.log(ref[:, 0]), ref[:, 2]) - 1.0
+    mine = np.exp(np.interp(np.log(T9_TEST), np.log(T9_TABLE), np.log(rate)))
+    mfrac = np.interp(np.log(T9_TEST), np.log(T9_TABLE), frac)
+    dev = np.abs(mine / lr - 1) / lerr
+    out = {"max_frac_dev_over_quoted_err_vs_reference": float(dev.max()),
+           "rms_dev_vs_reference": float(np.sqrt(np.mean((mine / lr - 1) ** 2))),
+           "ratio_to_reference": {f"{t:g}": float(m / r) for t, m, r in zip(T9_TEST[::5], mine[::5], lr[::5])},
+           "own_frac_err": {f"{t:g}": float(f) for t, f in zip(T9_TEST[::5], mfrac[::5])}}
+    if target_path:
+        tgt = np.loadtxt(target_path)
+        lt = np.exp(np.interp(np.log(T9_TEST), np.log(tgt[:, 0]), np.log(tgt[:, 1])))
+        lterr = np.interp(np.log(T9_TEST), np.log(tgt[:, 0]), tgt[:, 2]) - 1.0
+        devt = np.abs(mine / lt - 1) / lterr
+        out["max_frac_dev_over_quoted_err"] = float(devt.max())
+        out["max_frac_dev_over_combined_err"] = float(
+            (np.abs(mine / lt - 1) / np.hypot(lterr, mfrac)).max())
+        out["ratio_to_target"] = {f"{t:g}": float(m / r) for t, m, r in zip(T9_TEST[::5], mine[::5], lt[::5])}
+        out["target_frac_err"] = {f"{t:g}": float(f) for t, f in zip(T9_TEST[::5], lterr[::5])}
+    return out
+
+
+def compute(cfg, data):
+    t0 = time.time()
+    rows, used = collect(cfg, data)
+    degree = int(cfg["fit"]["degree"])
+    coef, pcov, chi2, cov, n_iter = fit_once(
+        rows, degree, "model", tol=float(cfg["fit"]["cov_tol"]),
+        max_iter=int(cfg["fit"]["cov_max_iter"]))
+    dof = len(rows) - (degree + 1)
+    rate, frac, lines = rate_table(coef, pcov, int(cfg["fit"]["n_mc"]),
+                                   int(cfg["fit"]["seed"]),
+                                   int(cfg["fit"]["table_sig_digits"]))
+    ref = cfg.get("reference", {})
+    metrics = compare_tables(rate, frac, os.path.join(data, ref["table"]),
+                             os.path.join(data, ref["target_table"]) if ref.get("target_table") else None)
+    # Pre-registered variants (diagnostics, same run).
+    variants = []
+    for v in cfg.get("variants", []):
+        label = v["label"]
+        if label == "V_data_cov":
+            c2, p2, x2, _, _ = fit_once(rows, degree, "data")
+        elif label == "V_schmid_cm":
+            rows_cm, _ = collect(cfg, data, schmid_frame="cm")
+            c2, p2, x2, _, _ = fit_once(rows_cm, degree, "model",
+                                       tol=float(cfg["fit"]["cov_tol"]),
+                                       max_iter=int(cfg["fit"]["cov_max_iter"]))
+        elif label == "V_cubic":
+            c2, p2, x2, _, _ = fit_once(rows, 3, "model",
+                                       tol=float(cfg["fit"]["cov_tol"]),
+                                       max_iter=int(cfg["fit"]["cov_max_iter"]))
+        else:
+            continue
+        r2, f2, _ = rate_table(c2, p2, int(cfg["fit"]["n_mc"]), int(cfg["fit"]["seed"]),
+                               int(cfg["fit"]["table_sig_digits"]))
+        m2 = compare_tables(r2, f2, os.path.join(data, ref["table"]))
+        variants.append({"label": label, "change": v["change"],
+                         "value": float(c2[0] * 1e6), "sigma": float(np.sqrt(p2[0, 0]) * 1e6),
+                         "chi2": x2, "ratio_to_reference": m2["ratio_to_reference"]})
+    res = {"product": {"type": "nuclear-rates", "file": "rate_table.txt"},
+           "fit": {"degree": degree, "coef_MeV_b": coef.tolist(), "cov": pcov.tolist(),
+                   "chi2": chi2, "dof": dof, "S0_eV_b": float(coef[0] * 1e6),
+                   "S0_err_eV_b": float(np.sqrt(pcov[0, 0]) * 1e6),
+                   "covariance": "iterative_model_scaled", "cov_iterations": n_iter,
+                   "chi2_by_dataset": chi2_by_dataset(rows, coef, cov, degree)},
+           "datasets": used, "points": len(rows),
+           "stage_metrics_vs_target_and_reference": metrics,
+           "reference": ref.get("label"),
+           "variants": variants,
+           "compute_seconds": round(time.time() - t0, 1)}
+    return rows, lines, res
+
+
+def write_table(path, lines, header):
+    with open(path, "w") as fh:
+        fh.write(f"# {header}\n")
+        fh.write("\n".join(lines) + "\n")
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["run", "spotcheck"])
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    with open(a.config) as fh:
+        cfg = yaml.safe_load(fh)
+    rows, lines, res = compute(cfg, a.data)
+    header = "d(p,g)3He rate from EXFOR S-factor fit, model-scaled covariance GLS (replacement product for c0005); T9 median exp-sigma"
+    if a.mode == "spotcheck":
+        tmp = a.out + ".rate_table.txt"
+        sha = write_table(tmp, lines, header)
+        out = {"chi2_at_bestfit": res["fit"]["chi2"],
+               "h0_reminimised": res["fit"]["S0_eV_b"], "quantity_param": "S0_eV_b",
+               "product_sha256": sha, "points": res["points"]}
+        with open(a.out, "w") as fh:
+            json.dump(out, fh, indent=1)
+        print(json.dumps(out))
+        return 0
+    os.makedirs(a.out, exist_ok=True)
+    sha = write_table(os.path.join(a.out, "rate_table.txt"), lines, header)
+    with open(os.path.join(a.out, "sfactor_rows.csv"), "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["dataset", "E_cm_keV", "S_eV_b", "stat_eV_b", "sys_frac"])
+        for r in rows:
+            w.writerow([r["dataset"], f"{r['E']*1e3:.4f}", f"{r['S']*1e6:.6g}",
+                        f"{r['stat']*1e6:.6g}", f"{r['sys_frac']:.4f}"])
+    res["product"]["sha256"] = sha
+    with open(os.path.join(a.out, "result.json"), "w") as fh:
+        json.dump(res, fh, indent=1)
+    print(json.dumps({"points": res["points"],
+                      "chi2/dof": f"{res['fit']['chi2']:.1f}/{res['fit']['dof']}",
+                      "S0_eV_b": res["fit"]["S0_eV_b"], "S0_err": res["fit"]["S0_err_eV_b"],
+                      "cov_iterations": res["fit"]["cov_iterations"],
+                      "max_frac_dev_vs_target": res["stage_metrics_vs_target_and_reference"].get("max_frac_dev_over_quoted_err"),
+                      "rms_dev_vs_reference": res["stage_metrics_vs_target_and_reference"]["rms_dev_vs_reference"]}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

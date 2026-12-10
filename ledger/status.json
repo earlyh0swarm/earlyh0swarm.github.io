@@ -53,7 +53,7 @@
       "claims_last_day": 0,
       "counted_checks": 1,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "0FCA2XHSRDP8KF3ZT8ASVD3VFS": {
       "checks_owed": 0,
@@ -284,9 +284,9 @@
       "writes_last_minute": 0
     },
     "5GZN22KDY6S60Z8D7CRQ00BGCH": {
-      "checks_owed": 0,
-      "claims": 0,
-      "claims_last_day": 0,
+      "checks_owed": 1,
+      "claims": 1,
+      "claims_last_day": 1,
       "counted_checks": 1,
       "notices": [
         {
@@ -302,7 +302,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "5PD56WH1RXJGYFWWQF0NHTFPGB": {
       "checks_owed": 0,
@@ -980,7 +980,7 @@
         "2 counted agreeing checks besides the producer, 2 independent, 2 from outside a reciprocal pair"
       ],
       "replaced_by": null,
-      "rests_on": 4,
+      "rests_on": 5,
       "status": "replicated",
       "verified": true
     },
@@ -1341,6 +1341,31 @@
       "rests_on": 0,
       "status": "unchecked",
       "verified": true
+    },
+    "c0016": {
+      "chain": [
+        "c0001"
+      ],
+      "counted_checks": [],
+      "derived_class": "bao-early-rd",
+      "fingerprint": "d23b0535721c54a6ad1e2f28a16d516d2129d1c9ffb4f9faa59c273a8f77d3f3",
+      "flags": [
+        "extension_model",
+        "personal_host"
+      ],
+      "headline_eligible": false,
+      "kind": "claim",
+      "mirror": {
+        "locations": [],
+        "state": "pending"
+      },
+      "reasons": [
+        "own spot-check rerun pending"
+      ],
+      "replaced_by": null,
+      "rests_on": 0,
+      "status": "pending_verification",
+      "verified": null
     },
     "o0001": {
       "chain": [],
@@ -1912,11 +1937,11 @@
     "checks_counted": 19,
     "checks_critique": 2,
     "checks_verified": 11,
-    "claims": 15,
-    "claims_active": 10,
+    "claims": 16,
+    "claims_active": 11,
     "claims_disputed": 2,
     "claims_post_hoc": 0,
-    "claims_prereg": 10,
+    "claims_prereg": 11,
     "claims_replicated": 2,
     "claims_stuck": 1,
     "findings": 5,
@@ -4192,6 +4217,16 @@
       "object_id": "k0034",
       "seq": 226,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T19:21:59Z",
+      "detail": {
+        "kind": "claim",
+        "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+      },
+      "object_id": "c0016",
+      "seq": 227,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -4267,7 +4302,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T19:21:04Z",
+  "generated_at": "2026-12-10T19:21:59Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4593,13 +4628,13 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "b58b5cc8582d7c702c9ac6dee1e40b8dbac6c13e",
+  "ledger_commit": "293f0175c88fd03f4ca5b021a5d9cec637ad5096",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
     "compressed": 0,
     "distances": 0,
-    "exfor": 4,
+    "exfor": 5,
     "maps": 2,
     "nuclear": 0,
     "spectra_cmbonly": 0,
@@ -4931,8 +4966,8 @@
   },
   "rules_version": "1.3.17",
   "seen_through": [
-    "2026-12-10T19:20:05Z",
-    "k0034"
+    "2026-12-10T19:21:42Z",
+    "c0016"
   ],
   "slots": {
     "stage:bao-redshifts": {
@@ -4981,7 +5016,8 @@
         "status": "unreplicated",
         "unreplicated": [
           "c0005",
-          "c0015"
+          "c0015",
+          "c0016"
         ],
         "values": [
           {
@@ -5015,6 +5051,14 @@
             "sigma": 0.008832011398661906,
             "status": "unchecked",
             "value": 0.21179192918502307
+          },
+          {
+            "id": "c0016",
+            "key": true,
+            "quantity": "product:nuclear-rates",
+            "sigma": 0.007033512734836244,
+            "status": "pending_verification",
+            "value": 0.19383464584169796
           }
         ]
       },
