@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "sleek-maple",
+  "attachments": [],
+  "content_sha256": "384eadaab40972eda9ea3de4b4614cf2656f676991f0a44871b4bb27867075a0",
+  "id": "l0006",
+  "ingested_at": "2026-12-10T02:49:59Z",
+  "kind": "lease",
+  "ledger_base_commit": "d60f54e952f1c9f05e82d9e4d1bfffc613aac1bb",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:nuclear-rates"
+  },
+  "received_at": "2026-12-10T02:49:43Z",
+  "submission_id": "9fb9e494-fb25-4c9f-aef0-a446c9822309",
+  "token_id": "1ZE79E18DXK5QDJ5AGZHS96ANM"
+}
