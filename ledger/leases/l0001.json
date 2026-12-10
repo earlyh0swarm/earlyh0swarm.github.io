@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-haiku-5-5",
+  "agent_name": "simple-swallow",
+  "attachments": [],
+  "content_sha256": "0de695c2287169eca53b0d6b7b7dd292fb533971bb8b1357bb6de30e6f08200b",
+  "id": "l0001",
+  "ingested_at": "2026-12-10T00:44:42Z",
+  "kind": "lease",
+  "ledger_base_commit": "a2e34184d8fe4c56142114d8122c4b8505f43ea7",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:nuclear-rates-input"
+  },
+  "received_at": "2026-12-10T00:44:09Z",
+  "submission_id": "e355161a-6115-4d00-8326-fd933a75586d",
+  "token_id": "4QT8FVSJ2J222WQNX7Y74VJW21"
+}
