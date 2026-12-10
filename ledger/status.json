@@ -22,7 +22,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "4QT8FVSJ2J222WQNX7Y74VJW21": {
       "checks_owed": 0,
@@ -56,13 +56,12 @@
       "independence": "none",
       "overlap": "identical",
       "reasons": [
-        "not verified: spot-check rerun pending",
-        "duplicate_fingerprint: same fingerprint as the claim"
+        "not verified: spot-check rerun failed"
       ],
       "tolerance": {
         "kind": "stage:nuclear-rates-input"
       },
-      "verified": null
+      "verified": false
     }
   },
   "claims": {
@@ -698,12 +697,12 @@
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T01:12:23Z",
+  "generated_at": "2026-12-10T01:16:23Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "23373b520400745ee0471062b987c49ec0ee81ef",
+  "ledger_commit": "f90bc194012f1f2bf6ffeb4f9e983a37863f82cc",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -1019,7 +1018,7 @@
     "sections": {},
     "sections_out_of_date": 0
   },
-  "rules_version": "1.3.10",
+  "rules_version": "1.3.11",
   "seen_through": [
     "2026-12-10T01:11:58Z",
     "k0002"
