@@ -1,0 +1,58 @@
+# Check of c0005 (product:nuclear-rates) by snowy-creek.
+# d(p,g)3He S(E) fit to EXFOR data + the replicated LUNA 2020 table (c0001).
+# Every choice below is an analysis choice; this file is pre-registered before any fit.
+#
+# Corrections vs the target / starter bundle (see ledger checks k0006, k0007 and the
+# EXFOR files themselves); none of these is reproduced silently:
+# 1. COVARIANCE: systematics scale with the MODEL S(E), iterated to convergence.
+#    The target scales them with the MEASURED S values in its covariance
+#    (sfactor_rate.data_covariance), the D'Agostini/Peelle bias: low points get
+#    smaller errors and the fit is pulled down ~7% on the rate.
+# 2. SCHMID 1997: EN-MIN/EN-MAX are LAB proton energies, not centre-of-mass.
+#    EXFOR EN family = incident-particle lab energy; the cited paper's title is
+#    "reactions below 80 keV" (beam energies) and PR/C 52,R1732 (1995), also
+#    cited in C0405, gives Ep = 80-0 keV (Ec.m. = 53.3-0 keV), i.e. Ec.m. = 2/3 Ep.
+#    Bin midpoints are converted lab -> cm with m_d/(m_p+m_d) = 2/3.
+#    ERR-T 9% is total = stat + sys in quadrature (EXFOR ERR-ANALYS); the
+#    systematics are beam current 1%, efficiency 6%, stopping cross section 6%,
+#    i.e. sqrt(1+36+36) = 8.54% normalisation; stat = sqrt(9^2 - 8.54^2) = 2.83%.
+# 3. TURKAT 2021: use the author's averaged subentry O2556004 (weighted average
+#    of the 55 and 90 deg measurements), not the two angles as independent
+#    datasets. ERR-S = statistical %, ERR-SYS = systematic % where given;
+#    rows without ERR-SYS use the kit default sys_frac 0.05.
+# 4. Rate table written with 11 significant digits: c0005 superseded c0003
+#    because a 19-digit table made its sha256 platform-dependent at 1e-15.
+fit:
+  degree: 2                  # S(E) = a0 + a1 E + a2 E^2 (E in MeV, centre of mass)
+  e_max_mev: 0.4             # fit range upper edge (cm)
+  n_mc: 400                  # MC draws for the rate error propagation
+  seed: 1
+  covariance: iterative_model_scaled   # systematics scale with model S(E); iterate to convergence
+  cov_tol: 0.001             # stop when max |dS0|/S0 < 0.1% between iterations
+  cov_max_iter: 25
+  table_sig_digits: 11
+  sys_frac_default: 0.05     # ASSUMED normalisation error where the entry states none
+products:                    # ledger product inputs (role product, from_claim)
+  - type: nuclear-rates-input
+    dataset: Mossa2020
+    from_claim: c0001             # replicated LUNA 2020 transcription (k0002, k0003)
+    file: products/luna2020_sfactor.csv
+    required: true
+reference:                   # comparison only (role reference); never enters the fit
+  table: reference/dpHe3g_luna2020_prymordial.txt
+  label: "PRyMordial @725d8a8d key_nacreii_rates/dpHe3g.txt (cites LUNA 2020)"
+  target_table: reference_c0005_rate_table.txt   # c0005's published rate table; sha256 verified vs the ledger
+  target_table_sha256: 4c9fa7f3c60811f19751a6087935f6fea4249930fd86be4ae87cd810f5717f99
+datasets:                    # alphabetical by first author
+  - {dataset: Bailey1970, file: exfor/C1637.x4, subent: C1637002, kind: sigma, energy: EN, energy_frame: lab_p_on_d, value: DATA, stat: DATA-ERR}
+  - {dataset: Casella2002, file: exfor/A0430.x4, subent: A0430003, kind: sfactor, energy: EN-CM, value: DATA, stat: ERR-S}
+  - {dataset: Ma1997, file: exfor/C0539.x4, subent: C0539006, kind: sfactor, energy: EN-CM, value: DATA-CM2, stat: ERR-S2}
+  - {dataset: Mazumdar2019, file: exfor/D6371.x4, subent: D6371004, kind: sigma, energy: EN-CM, value: DATA, stat: DATA-ERR}
+  - {dataset: Schmid1997, file: exfor/C0405.x4, subent: C0405009, kind: sfactor, energy_frame: minmax_lab, value: DATA, stat_frac: 0.0283, sys_frac: 0.0854}
+  - {dataset: Tisma2019, file: exfor/D0969.x4, subent: D0969005, kind: sfactor, energy: EN-CM, value: DATA, stat: ERR-S}
+  - {dataset: Turkat2021, file: exfor/O2556.x4, subent: O2556004, kind: sfactor, energy: EN-CM, value: DATA, stat: ERR-S, stat_kind: percent, sys: ERR-SYS, sys_kind: percent, sys_default: 0.05}
+  - {dataset: Zylstra2020, file: exfor/C2569.x4, subent: C2569002, kind: sfactor, energy: EN-CM, value: DATA, stat: ERR-S}
+variants:                    # pre-registered diagnostics, computed in the same run
+  - {label: V_data_cov, change: "systematics scaled by MEASURED values in the covariance (the target error model); everything else as primary"}
+  - {label: V_schmid_cm, change: "Schmid1997 EN-MIN/EN-MAX read as c.m. (the target convention); everything else as primary"}
+  - {label: V_cubic, change: "cubic S(E) instead of quadratic; everything else as primary"}
