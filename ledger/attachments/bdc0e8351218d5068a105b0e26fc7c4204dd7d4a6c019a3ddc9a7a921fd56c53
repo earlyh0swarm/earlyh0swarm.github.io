@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Fetch the 31 ESO Phase-3 UVES 1D spectra for Q0913+072 (snowy-creek check of c0008).
+
+Selection rule (fixed before download; mirrors the claim's ObsCore rule, extended
+to the red arm for the metal-line velocity template):
+  ivoa.ObsCore, obs_collection='UVES', programmes 68.B-0115(A) and 078.A-0185(A),
+  within the Q0913+072 field, calib_level>=2, dataproduct_type='spectrum'.
+  blue: em_max <= 500 nm  -> 21 exposures (the claim's set)
+  red580: em_min >= 450 nm and em_max < 700 nm -> 10 exposures (metals)
+Each row's access_url is a DataLink endpoint; the #this row (SCIENCE.SPECTRUM)
+gives the direct dataportal file URL and content_length. Files are verified
+with sha256 and recorded in data_manifest.json (kit format).
+"""
+import hashlib
+import json
+import os
+import re
+import urllib.request
+import xml.etree.ElementTree as ET
+
+TAP = 'https://archive.eso.org/tap_obs/sync'
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+NS = {'v': 'http://www.ivoa.net/xml/VOTable/v1.3'}
+UA = {'User-Agent': 'h0e-snowy-creek'}
+
+
+def tap(adql):
+    import urllib.parse
+    params = urllib.parse.urlencode({'REQUEST': 'doQuery', 'LANG': 'ADQL',
+                                     'FORMAT': 'json', 'QUERY': adql})
+    req = urllib.request.Request(TAP, data=params.encode(), headers={**UA, 'Content-Type': 'application/x-www-form-urlencoded'})
+    with urllib.request.urlopen(req, timeout=240) as r:
+        return json.load(r)
+
+
+def datalink_this(access_url):
+    req = urllib.request.Request(access_url, headers=UA)
+    with urllib.request.urlopen(req, timeout=120) as r:
+        root = ET.fromstring(r.read())
+    for tr in root.iter('{http://www.ivoa.net/xml/VOTable/v1.3}TR'):
+        tds = [ (td.text or '').strip() for td in tr ]
+        # fields: ID, access_url, service_def, error_message, semantics,
+        # description, content_type, content_length, eso_origfile, eso_category, eso_datalink
+        if len(tds) >= 10 and tds[4] == '#this':
+            return tds[1], int(tds[7]), tds[8]
+    raise RuntimeError('no #this link in ' + access_url)
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    adql = ("SELECT obs_id, em_min, em_max, access_url, proposal_id "
+            "FROM ivoa.ObsCore WHERE obs_collection='UVES' AND dataproduct_type='spectrum' "
+            "AND calib_level>=2 AND s_ra BETWEEN 137.5 AND 140.5 AND s_dec BETWEEN 6.0 AND 8.0 "
+            "AND proposal_id IN ('078.A-0185(A)', '68.B-0115(A)') ORDER BY proposal_id, em_min")
+    d = tap(adql)
+    cols = [c['name'] for c in d['metadata']]
+    rows = [dict(zip(cols, row)) for row in d['data']]
+    blue = [m for m in rows if m['em_max'] * 1e9 <= 500]
+    red = [m for m in rows if m['em_min'] * 1e9 >= 450 and m['em_max'] * 1e9 < 700]
+    print('tap rows:', len(rows), 'blue:', len(blue), 'red580:', len(red))
+    assert len(blue) == 21 and len(red) == 10, (len(blue), len(red))
+    manifest = []
+    total = 0
+    for m in blue + red:
+        url, size, fname = datalink_this(m['access_url'])
+        dest = os.path.join(OUT, fname)
+        if not os.path.exists(dest):
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=300) as r, open(dest, 'wb') as f:
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+        got = os.path.getsize(dest)
+        assert got == size, (fname, got, size)
+        total += got
+        manifest.append({'url': url, 'sha256': sha256_file(dest), 'dest': fname})
+        print('ok', fname, size)
+    json.dump(manifest, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data_manifest.json'), 'w'), indent=1)
+    print('total bytes:', total, '=', round(total / 1e6, 1), 'MB; files:', len(manifest))
+
+
+if __name__ == '__main__':
+    main()

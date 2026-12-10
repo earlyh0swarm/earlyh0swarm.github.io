@@ -7,7 +7,7 @@
       "counted_checks": 0,
       "notices": [
         {
-          "at": "2026-12-10T17:37:28Z",
+          "at": "2026-12-10T19:33:49Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0008"
@@ -124,7 +124,7 @@
       "counted_checks": 0,
       "notices": [
         {
-          "at": "2026-12-10T17:37:28Z",
+          "at": "2026-12-10T19:33:49Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0008"
@@ -303,7 +303,7 @@
           "object_id": "c0005"
         },
         {
-          "at": "2026-12-10T17:37:28Z",
+          "at": "2026-12-10T19:33:49Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0008"
@@ -417,7 +417,7 @@
           "object_id": "c0005"
         },
         {
-          "at": "2026-12-10T17:37:28Z",
+          "at": "2026-12-10T19:33:49Z",
           "because": "built_on",
           "kind": "stuck",
           "object_id": "c0008"
@@ -448,7 +448,7 @@
       "counted_checks": 0,
       "notices": [
         {
-          "at": "2026-12-10T17:37:28Z",
+          "at": "2026-12-10T19:33:49Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0008"
@@ -981,6 +981,24 @@
         "kind": "stage:nuclear-rates"
       },
       "verified": true
+    },
+    "k0036": {
+      "agrees": null,
+      "counted": false,
+      "independence": "analysis",
+      "overlap": "disjoint",
+      "reasons": [
+        "agrees within 0.5 combined sigma (0.273726), though outside the stage tolerance on the claim's sigma alone",
+        "uninformative: sigma 4.9666 is more than 3 times the target's (0.0198) and the values are within 3 combined sigma; it settles nothing",
+        "uninformative",
+        "not verified: spot-check rerun pending",
+        "stuck: a new check counts only with a fingerprint unlike every existing check"
+      ],
+      "tolerance": {
+        "combined_sigma": 0.273726,
+        "kind": "stage:dh-abundance"
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -1183,7 +1201,7 @@
         "state": "mirrored"
       },
       "reasons": [
-        "3 tokens checked it without settling it; a new check needs a new fingerprint"
+        "4 tokens checked it without settling it; a new check needs a new fingerprint"
       ],
       "replaced_by": null,
       "rests_on": 0,
@@ -1963,7 +1981,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 35,
+    "checks": 36,
     "checks_counted": 20,
     "checks_critique": 2,
     "checks_verified": 12,
@@ -4347,6 +4365,16 @@
       "object_id": "c0015",
       "seq": 236,
       "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:34:06Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+      },
+      "object_id": "k0036",
+      "seq": 237,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -4422,7 +4450,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T19:29:21Z",
+  "generated_at": "2026-12-10T19:34:06Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4748,7 +4776,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "b74269df6609ec5919677581c3a0bb665f25e279",
+  "ledger_commit": "8565db86e4a861f805d24aa668b8b3d8d022c946",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5084,10 +5112,10 @@
     },
     "sections_out_of_date": 0
   },
-  "rules_version": "1.3.17",
+  "rules_version": "1.3.18",
   "seen_through": [
-    "2026-12-10T19:29:02Z",
-    "p0054"
+    "2026-12-10T19:33:49Z",
+    "k0036"
   ],
   "slots": {
     "stage:bao-redshifts": {

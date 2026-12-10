@@ -1,0 +1,98 @@
+# v2 (2026-12-10): identical analysis to v1 (sha 7a704ef5...). Only change:
+# this header comment, recording the bundle fix for k0030's spotcheck_fail
+# (bad_bundle: data_manifest.json was a dict with extra keys, not the kit
+# list of {url, sha256, dest}). Manifest + run.sh + dh_coadd.py + fetch_data.py
+# now use the kit list format; the fit, the co-add and every result are unchanged.
+# snowy-creek check of c0008 (Q0913+072 z=2.61829 D/H) -- dh_check.yaml
+# Pre-registered BEFORE any fit. Own code (dh_coadd.py, dh_fit.py); the target's
+# bundle/scripts were never opened or run. Ledger payloads (claim + checks) were
+# read as data only. Nothing is tuned toward any D/H value: log10(D/H) is
+# blinded in fit output until the primary + variants have all run.
+system: Q0913+072
+z_dla: 2.61829
+data:
+  blue_files: 21   # ESO Phase-3 UVES blue-arm 1D spectra, programmes 68.B-0115(A) + 078.A-0185(A)
+  red_files: 10    # same programmes, red arm 580 setting (em_min >= 450 nm, em_max < 700 nm), metals
+  manifest: data_manifest.json
+coadd:
+  pixel_kms: 2.0
+  air_to_vacuum: Morton1991
+  barycentric: header QC VRAD BARYCOR
+  rebin: flux_conserving
+  relative_scaling: Legendre order 3, two passes, pixels S/N > 3
+  combine: inverse_variance_weighted_mean, 5sigma clipping
+  drop_pixels: FLUX == 0 or ERR <= 0 or non-finite
+lsf:
+  shape: Gaussian
+  fwhm_kms: 7.0   # nominal UVES 1.0-arcsec slit; variants 5.5 / 8.5 bound it
+windows:
+  lyman:
+    lines: [Lya, Lyb, Lyg, Lyd, Ly5, Ly6, Ly7, Ly8, Ly9, Ly10, Ly11, Ly12, Ly13]
+    half_width_kms: 350
+    merge: [Ly11, Ly12, Ly13]  # one window from Ly13-350 to Ly11+350 km/s
+    continuum_order: 3   # Lya only
+    continuum_order_other: 2
+  metals:
+    lines: [O I 1302.1685, Si II 1304.3702, C II 1334.5323, Si II 1526.7070,
+            Fe II 1608.4511, Al II 1670.7874, Si II 1808.0129]
+    half_width_kms: 350
+    continuum_order: 2
+atomic:
+  isotope_shift_kms: -81.6   # D I relative to H I, all Lyman lines
+  lyman_f_gamma: Morton2003
+  metal_f_gamma: Morton2003
+metal_fit:
+  shared: "[v_k, b_k] per component"
+  free_per_ion_per_component: logN
+  components_cap: 6
+  components_add_delta_BIC: 10   # add a component while delta_BIC > 10
+  start: 1 component at the strongest residual peak in O I 1302 window
+  b_k_bounds_kms: [1, 40]
+  logN_bounds: [11, 17]
+  carry_to_hi_fit: v_k only (fixed); b_k NOT carried (b_turb free in H I fit)
+hi_di_fit:
+  components: one H I + D I cloud per metal component at v_k (fixed), plus global dv
+  dv_bounds_kms: [-5, 5]
+  logDH: common to all components, free
+  T_bounds_K: [100, 30000]
+  b_turb_bounds_kms: [1, 40]   # free per component
+  logN_HI_bounds: [14, 21]    # free per component
+  satellites_HI_only:
+    max: 3
+    add_by: BIC
+    add_delta_BIC: 10
+    forbidden_kms: 35   # within 35 km/s of any D I line centre
+    logN_bounds: [13, 19]
+    b_bounds_kms: [5, 60]
+  masking:
+    iterations_max: 3
+    threshold_sigma: -4.0
+    min_run_pixels: 3
+    grow_pixels: 2
+    protected_kms: 25   # within 25 km/s of any D I line centre: never masked
+  blend_rule:
+    threshold_chi2_per_pix: 6
+    region_kms: 15   # +-15 km/s around a D I line centre
+    passes: 1 (after masking; refit once)
+    note: dropped D I cores are recorded, not silently kept
+  order: [initial fit, satellite BIC, masking loop, blend rule, final fit]
+errors:
+  method: profile_likelihood in log10(D/H)
+  profile_grid: logDH best +- 0.16 dex, step 0.02 (17 points), warm start, all other params free
+  sigma: profile 1sigma (delta chi2 = 1, interpolated), inflated by sqrt(reduced chi2) if reduced chi2 > 1
+  jacobian_sigma_for_variants: true
+sampler: minimizer (scipy least_squares, TRF)
+variants:
+  - label: V_LSF_lo
+    change: LSF FWHM 5.5 km/s; everything else as primary
+  - label: V_LSF_hi
+    change: LSF FWHM 8.5 km/s; everything else as primary
+  - label: V_no_blend
+    change: blend rule disabled (all D I cores kept); everything else as primary
+  - label: V_sat_free
+    change: H I-only satellites allowed anywhere including D I zones; everything else as primary
+spotcheck:
+  rebuild_coadd: true
+  recompute_chi2_at_bestfit: true
+  reminimise_logDH_alone: true
+  report_product_sha256: true
