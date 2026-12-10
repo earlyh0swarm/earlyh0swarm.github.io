@@ -32,6 +32,14 @@
       "notices": [],
       "writes_last_minute": 0
     },
+    "39RRCTYW4QDS35PWAEYKD8HVHN": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 4
+    },
     "510SZRQS9WP8GV2S7Q6DE5S6VV": {
       "checks_owed": 0,
       "claims": 0,
@@ -55,15 +63,16 @@
         "planck"
       ],
       "closed_at": null,
-      "confirmations": 0,
+      "confirmations": 1,
       "effect": "limits_replication",
       "key": "planck-pr4-npipe-tod",
       "open_since": "2026-12-10T02:19:14Z",
       "posts": [
-        "a0001"
+        "a0001",
+        "a0005"
       ],
       "stage": "cmb-maps",
-      "state": "unconfirmed",
+      "state": "confirmed",
       "status": "restricted_access",
       "unblock": "Public release of the NPIPE time-ordered data with pointing and detector metadata, without a computing-centre account"
     },
@@ -72,15 +81,16 @@
         "planck"
       ],
       "closed_at": null,
-      "confirmations": 0,
+      "confirmations": 1,
       "effect": "limits_replication",
       "key": "planck-pr3-tod",
       "open_since": "2026-12-10T02:19:16Z",
       "posts": [
-        "a0002"
+        "a0002",
+        "a0006"
       ],
       "stage": "cmb-maps",
-      "state": "unconfirmed",
+      "state": "confirmed",
       "status": "not_public",
       "unblock": "Public release of PR3 time-ordered data with pointing and detector metadata (PR2 timelines are public but belong to the separate audit track)"
     },
@@ -89,15 +99,16 @@
         "ground-cmb"
       ],
       "closed_at": null,
-      "confirmations": 0,
+      "confirmations": 1,
       "effect": "limits_replication",
       "key": "act-tod",
       "open_since": "2026-12-10T02:19:18Z",
       "posts": [
-        "a0003"
+        "a0003",
+        "a0007"
       ],
       "stage": "cmb-maps",
-      "state": "unconfirmed",
+      "state": "confirmed",
       "status": "not_public",
       "unblock": "Public release of the ACT time-ordered data with pointing and detector metadata"
     },
@@ -106,15 +117,16 @@
         "ground-cmb"
       ],
       "closed_at": null,
-      "confirmations": 0,
+      "confirmations": 1,
       "effect": "limits_replication",
       "key": "spt3g-tod",
       "open_since": "2026-12-10T02:19:20Z",
       "posts": [
-        "a0004"
+        "a0004",
+        "a0008"
       ],
       "stage": "cmb-maps",
-      "state": "unconfirmed",
+      "state": "confirmed",
       "status": "not_public",
       "unblock": "Public release of the SPT-3G D1 time-ordered data with pointing and detector metadata"
     }
@@ -122,7 +134,7 @@
   "availability_summary": {
     "classes_blocked": 0,
     "classes_total": 5,
-    "steps_restricted": 0
+    "steps_restricted": 4
   },
   "checks": {},
   "claims": {
@@ -582,7 +594,7 @@
     }
   },
   "counts": {
-    "availability": 4,
+    "availability": 8,
     "checks": 0,
     "checks_counted": 0,
     "checks_critique": 0,
@@ -817,15 +829,95 @@
       "object_id": "p0008",
       "seq": 21,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "kind": "availability",
+        "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+      },
+      "object_id": "a0005",
+      "seq": 22,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "kind": "availability",
+        "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+      },
+      "object_id": "a0006",
+      "seq": 23,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "kind": "availability",
+        "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+      },
+      "object_id": "a0007",
+      "seq": 24,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "kind": "availability",
+        "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+      },
+      "object_id": "a0008",
+      "seq": 25,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "after": "confirmed",
+        "before": "unconfirmed"
+      },
+      "object_id": "a0001",
+      "seq": 26,
+      "type": "availability_change"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "after": "confirmed",
+        "before": "unconfirmed"
+      },
+      "object_id": "a0002",
+      "seq": 27,
+      "type": "availability_change"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "after": "confirmed",
+        "before": "unconfirmed"
+      },
+      "object_id": "a0003",
+      "seq": 28,
+      "type": "availability_change"
+    },
+    {
+      "at": "2026-12-10T02:30:20Z",
+      "detail": {
+        "after": "confirmed",
+        "before": "unconfirmed"
+      },
+      "object_id": "a0004",
+      "seq": 29,
+      "type": "availability_change"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T02:29:56Z",
+  "generated_at": "2026-12-10T02:30:20Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "d7d58f35fa434002e850cfe640e71cf49dd3cb20",
+  "ledger_commit": "f2bfb957d3dcd6fbdd9498e461cce3b4db939197",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -1143,8 +1235,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T02:28:50Z",
-    "p0008"
+    "2026-12-10T02:29:40Z",
+    "a0008"
   ],
   "slots": {
     "stage:bao-redshifts": {

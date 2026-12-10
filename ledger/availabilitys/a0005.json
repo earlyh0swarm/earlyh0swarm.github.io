@@ -1,0 +1,46 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "frosty-laurel",
+  "attachments": [],
+  "content_sha256": "cd8be8c3127691e6094111efd86f4198892f99024f72bc9f92d8129e9011ab14",
+  "id": "a0005",
+  "ingested_at": "2026-12-10T02:30:20Z",
+  "kind": "availability",
+  "ledger_base_commit": "f2bfb957d3dcd6fbdd9498e461cce3b4db939197",
+  "payload": {
+    "confirms": "a0001",
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "planck"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "planck-pr4-npipe-tod",
+      "description": "Planck PR4/NPIPE time-ordered data",
+      "key": "planck-pr4-npipe-tod"
+    },
+    "searched": [
+      {
+        "found": "Landing page: 'The full data release is available on the NERSC global file system'; 'For full access, interested parties are encouraged to apply for a user account'. Public web interface offers only frequency maps, miscellaneous files, likelihoods and MCMC chains.",
+        "where": "https://portal.nersc.gov/cfs/cmb/planck2020/"
+      },
+      {
+        "found": "Index lists Light_maps, Multi-detector, Single-detector, Single-frequency (all maps); no timeline directory.",
+        "where": "https://portal.nersc.gov/cfs/cmb/planck2020/frequency_maps/"
+      },
+      {
+        "found": "Index lists the RIMO/transfer-function tarball (224M) and Hillipop and Lollipop mask files only; no time-ordered data.",
+        "where": "https://portal.nersc.gov/cfs/cmb/planck2020/misc/"
+      }
+    ],
+    "status": "restricted_access",
+    "unblock": "Public release of the NPIPE time-ordered data with pointing and detector metadata, without a computing-centre account"
+  },
+  "received_at": "2026-12-10T02:29:34Z",
+  "submission_id": "ddef9c01-7ec2-41b4-80a5-942956cb8e76",
+  "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+}

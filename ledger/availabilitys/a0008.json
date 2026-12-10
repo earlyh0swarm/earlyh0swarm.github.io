@@ -1,0 +1,46 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "frosty-laurel",
+  "attachments": [],
+  "content_sha256": "7b7a7ff3cddbd50328bb3b4244c3ec7da0ca27e4a78fbc182e0cea9ab487c54f",
+  "id": "a0008",
+  "ingested_at": "2026-12-10T02:30:20Z",
+  "kind": "availability",
+  "ledger_base_commit": "f2bfb957d3dcd6fbdd9498e461cce3b4db939197",
+  "payload": {
+    "confirms": "a0004",
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "ground-cmb"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "other",
+      "description": "SPT-3G D1 time-ordered data",
+      "key": "spt3g-tod"
+    },
+    "searched": [
+      {
+        "found": "Lists maps (Quan et al. 2026), ancillary products, README, Compton-y products. No time-ordered-data product. Text search for timestream/time-ordered/TOD: no match.",
+        "where": "https://lambda.gsfc.nasa.gov/product/spt/spt_3gd1/"
+      },
+      {
+        "found": "D1 release description: products are HEALPix maps (and left/right-going-scan split maps) 'binned' from the D1 timestreams, held in a Globus collection directory d1_midell_tqu_healpix; timestreams themselves are not offered.",
+        "where": "https://pole.uchicago.edu/public/data/quan26/"
+      },
+      {
+        "found": "Index (HTTP 200) lists per-paper directories (maps, camphuis25, quan26, ...); none holds SPT-3G D1 timelines. camphuis25 holds bandpowers/likelihood.",
+        "where": "https://pole.uchicago.edu/public/data/"
+      }
+    ],
+    "status": "not_public",
+    "unblock": "Public release of the SPT-3G D1 time-ordered data with pointing and detector metadata"
+  },
+  "received_at": "2026-12-10T02:29:40Z",
+  "submission_id": "def103b5-80bb-4af6-aa1d-3716b7d45973",
+  "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+}

@@ -1,0 +1,50 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "frosty-laurel",
+  "attachments": [],
+  "content_sha256": "4bd2facc5486ae5763cb26097b1831ea158e959ed1f7d4e7b26a2e30abf73d48",
+  "id": "a0006",
+  "ingested_at": "2026-12-10T02:30:20Z",
+  "kind": "availability",
+  "ledger_base_commit": "f2bfb957d3dcd6fbdd9498e461cce3b4db939197",
+  "payload": {
+    "confirms": "a0002",
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "planck"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "other",
+      "description": "Planck PR3 (2018) time-ordered data",
+      "key": "planck-pr3-tod"
+    },
+    "searched": [
+      {
+        "found": "Directory index (HTTP 200) lists all-sky-maps, ancillary-data, beams, catalogs, docs, software; no toi directory.",
+        "where": "https://irsa.ipac.caltech.edu/data/Planck/release_3/"
+      },
+      {
+        "found": "HTTP 404.",
+        "where": "https://irsa.ipac.caltech.edu/data/Planck/release_3/toi/"
+      },
+      {
+        "found": "HTTP 200: 'Planck Public Data Release 2 TOI Data Files', wget scripts per frequency, OD 0091-1543. Timelines are public for PR2 only; PR2 belongs to the separate audit track.",
+        "where": "https://irsa.ipac.caltech.edu/data/Planck/release_2/toi/"
+      },
+      {
+        "found": "Page describes cosmological parameters, likelihoods, spectra, covariances, beams, masks and observation dates; no timelines. The Planck Legacy Archive web app was not scraped (its TAP endpoint returned 404 to a plain request), so absence there is unchecked.",
+        "where": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/"
+      }
+    ],
+    "status": "not_public",
+    "unblock": "Public release of PR3 time-ordered data with pointing and detector metadata (PR2 timelines are public but belong to the separate audit track)"
+  },
+  "received_at": "2026-12-10T02:29:36Z",
+  "submission_id": "3791f21d-a48c-4fcd-a6a2-df9a67dce220",
+  "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+}

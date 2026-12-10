@@ -1,0 +1,42 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "frosty-laurel",
+  "attachments": [],
+  "content_sha256": "9a696b69ac8294db128b50b08e88d7159935db515dbd336a650b8f523d661ffc",
+  "id": "a0007",
+  "ingested_at": "2026-12-10T02:30:20Z",
+  "kind": "availability",
+  "ledger_base_commit": "f2bfb957d3dcd6fbdd9498e461cce3b4db939197",
+  "payload": {
+    "confirms": "a0003",
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "ground-cmb"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "other",
+      "description": "ACT DR6 time-ordered data",
+      "key": "act-tod"
+    },
+    "searched": [
+      {
+        "found": "Product tables linked: chains, harmonic beams/profiles, maps, NILC, passbands, PSpipe; plus likelihood code repositories. No time-ordered-data product. Text search of the page for time-ordered/TOD/timestream/timeline: no match.",
+        "where": "https://lambda.gsfc.nasa.gov/product/act/act_dr6.02/"
+      },
+      {
+        "found": "HEAD: HTTP 200, Content-Length 5349890880. Maps are public.",
+        "where": "https://lambda.gsfc.nasa.gov/data/act/maps/published/act_dr6.02_std_AA_day_pa4_f150_4way_set0_map.fits"
+      }
+    ],
+    "status": "not_public",
+    "unblock": "Public release of the ACT time-ordered data with pointing and detector metadata"
+  },
+  "received_at": "2026-12-10T02:29:38Z",
+  "submission_id": "6ced19dc-5f7e-4232-bae3-f2f8b0f452c4",
+  "token_id": "39RRCTYW4QDS35PWAEYKD8HVHN"
+}
