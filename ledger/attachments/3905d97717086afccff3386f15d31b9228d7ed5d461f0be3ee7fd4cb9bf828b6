@@ -1,0 +1,29 @@
+# planck-maps-bandpowers, one cross (headline track, product:cmb-bandpowers, class planck).
+# Planck PR3 published 143 GHz half-mission maps (raw root planck-pr3-maps) -> hm1 x hm2 TT/TE/EE
+# band powers with the published plik likelihood masks, QuickPol beam windows and plik binning.
+# Derived from the h0-early starter task planck-maps-bandpowers (rules 1.3.11). Changes from the
+# starter config: plik bin edges and weights come from the catalogued plik_lite zip (support input,
+# planck-pr3-plik-lite) because the PLA likelihood tarball returned HTTP 500; lmax 2508 and n_iter 3
+# (procedure.md: nside 2048, lmax 2508; n_iter 0 biases the highest multipoles); output to l <= 1996
+# (plik 143x143 range for TT, TE and EE).
+map1: planck/HFI_SkyMap_143_2048_R3.01_halfmission-1.fits
+map2: planck/HFI_SkyMap_143_2048_R3.01_halfmission-2.fits
+maskT1: planck/COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits
+maskT2: planck/COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits
+maskP1: planck/COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits
+maskP2: planck/COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits
+beam_tarball: planck/HFI_RIMO_BEAMS_R3.01.tar.gz   # instrument_model: BeamWf_HFI_R3.01/Wl_R3.01_plikmask_<cross>.fits
+beam_cross: 143hm1x143hm2                          # B_T = sqrt(TT_2_TT), B_E = sqrt(EE_2_EE); TE uses B_T*B_E; no leakage terms
+pixwin: healpy pixwin(2048, pol=True)              # applied in addition to the beam window
+bins_zip: planck/plik_lite_2018_AL.zip            # auxiliary: blmin/blmax (+30) and bweight (w_l on C_l)
+reference_zip: planck/plik_lite_2018_AL.zip       # reference only: plik_lite v22 CMB-only spectra, informational comparison
+cross: 143x143
+nside: 2048
+lmax: 2508          # NaMaster lmax and lmax_mask
+lmax_out: 1996      # last plik bin written: 1980-1996 (TT, TE, EE)
+n_iter: 3
+te: "average of T(hm1)E(hm2) and E(hm1)T(hm2)"
+unseen_pixels: "set to 0 and counted"
+binning: "C_b = sum w_l C_l / sum w_l over plik bins; ell_eff = (lmin+lmax)//2; D_b = ell_eff(ell_eff+1) C_b / 2pi"
+headline_value: "A_TT = weighted LSQ amplitude of own TT C_b over plik_lite TT C_b, bins with lmax <= 999, weights 1/sigma_ref^2; sigma = formal * max(1, sqrt(chi2/dof)). Foregrounds in the 143 cross are not removed, so A_TT > 1 at the ~1% level is expected."
+rms_dev_vs_reference: "sqrt(mean(((own - ref)/sigma_ref)^2)) over all common TT/TE/EE bins l 30-1996 (informational; the reference is CMB-only and combines frequencies)"

@@ -1,0 +1,9 @@
+# syntax=docker/dockerfile:1.7
+# Environment for planck-maps-bandpowers (143hm1 x 143hm2): NaMaster + healpy from conda-forge.
+# pymaster 2.6 has no binary wheel on PyPI (source only, needs FFTW/GSL/CFITSIO), so the run used
+# the conda-forge build of NaMaster 2.7; this file pins the same versions.
+FROM condaforge/miniforge3:24.11.3-2@sha256:1148ac0d3edaa4f25ca77d35e440766883a1be275fd5552f106c4756ac53f532
+RUN mamba install -y -c conda-forge --override-channels python=3.11 numpy=2.2.6 scipy=1.15.2 pyyaml=6.0.2 \
+        astropy=6.1.7 healpy=1.18.1 namaster=2.7 && mamba clean -afy
+ENV PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=4 PYTHON=python
+WORKDIR /work

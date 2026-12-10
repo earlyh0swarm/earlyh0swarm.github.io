@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Half-mission cross spectra from Planck PR3 frequency maps with NaMaster (pymaster 2.x).
+
+One call = one frequency pair, all of TT, TE, EE (TE averaged over T1E2 and E1T2 as
+plik does). Output rows: spectrum cross lmin lmax ell_eff C_b[muK^2] D_b[muK^2].
+
+Derived from the h0-early starter task planck-maps-bandpowers. Changes from the starter:
+  * pixels that are UNSEEN/NaN in a map are set to 0 and counted (reported on stderr and in
+    the output header); a nonzero mask weight on such a pixel is reported too;
+  * binning follows plik: bin edges from the bins file (spectrum lmin lmax) and per-multipole
+    weights on C_l from the weights file (spectrum ell w; plik_lite_tools.py bins);
+    C_b = sum_l w_l C_l / sum_l w_l, ell_eff = (lmin + lmax) // 2;
+  * only bins with lmax <= --lmax-out are written;
+  * fix: decoupled spectra are placed at their own multipoles (NmtBin.from_lmax_linear(lmax, 1)
+    starts at ell = 2; the starter put element i at ell = i, a 2-multipole shift).
+
+  python spectra_namaster.py --map1 hm1.fits --map2 hm2.fits --maskT1 .. --maskT2 .. \
+      --maskP1 .. --maskP2 .. --beam beam.txt --bins bins.txt --weights weights.txt \
+      --cross 143x143 --lmax 2508 --lmax-out 1996 --n-iter 3 --out own.txt
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+
+import numpy as np
+
+K_TO_UK = 1e6
+
+
+def load_bins(path, spectrum):
+    lo, hi = [], []
+    with open(path) as fh:
+        for ln in fh:
+            if ln.strip() and not ln.startswith("#"):
+                s, a, b = ln.split()[:3]
+                if s == spectrum:
+                    lo.append(int(a)); hi.append(int(b))
+    return np.array(lo), np.array(hi)
+
+
+def load_weights(path, spectrum, nl):
+    """weights file: rows `spectrum ell w`; missing ell -> weight 1."""
+    w = np.ones(nl)
+    if path is None:
+        return w
+    with open(path) as fh:
+        for ln in fh:
+            if ln.strip() and not ln.startswith("#"):
+                s, l, v = ln.split()[:3]
+                if s == spectrum and int(l) < nl:
+                    w[int(l)] = float(v)
+    return w
+
+
+def bin_cl(cl, lo, hi, w):
+    """plik convention: C_b = sum_l w_l C_l / sum_l w_l, ell_eff = (lmin + lmax) // 2,
+    D_b = ell_eff (ell_eff + 1) C_b / 2 pi."""
+    cb, eff = [], []
+    for a, b in zip(lo, hi):
+        ww = w[a:b + 1]
+        cb.append(np.sum(ww * cl[a:b + 1]) / np.sum(ww))
+        eff.append((a + b) // 2)
+    eff = np.array(eff); cb = np.array(cb)
+    return eff, cb, eff * (eff + 1) * cb / (2 * np.pi)
+
+
+def read_iqu(path, hp):
+    maps, nbad = [], 0
+    for i in range(3):
+        m = hp.read_map(path, field=i, dtype=np.float64)
+        bad = ~np.isfinite(m) | (m == hp.UNSEEN) | (np.abs(m) > 1e10)
+        nbad = max(nbad, int(bad.sum()))
+        m = np.where(bad, 0.0, m) * K_TO_UK
+        maps.append(m)
+    return maps, nbad
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    for k in ("map1", "map2", "maskT1", "maskT2", "maskP1", "maskP2", "beam", "bins", "cross", "out"):
+        ap.add_argument(f"--{k}", required=True)
+    ap.add_argument("--weights", default=None)
+    ap.add_argument("--lmax", type=int, default=2508)
+    ap.add_argument("--lmax-out", type=int, default=None)
+    ap.add_argument("--n-iter", type=int, default=0)
+    a = ap.parse_args(argv)
+
+    import healpy as hp
+    import pymaster as nmt
+
+    nside = 2048
+    m1, bad1 = read_iqu(a.map1, hp)
+    m2, bad2 = read_iqu(a.map2, hp)
+    mT1, mT2 = hp.read_map(a.maskT1, dtype=np.float64), hp.read_map(a.maskT2, dtype=np.float64)
+    mP1, mP2 = hp.read_map(a.maskP1, dtype=np.float64), hp.read_map(a.maskP2, dtype=np.float64)
+    for name, mk, mm in (("maskT1", mT1, m1[0]), ("maskT2", mT2, m2[0]), ("maskP1", mP1, m1[1]), ("maskP2", mP2, m2[1])):
+        print(f"{name}: fsky={mk.mean():.4f} min={mk.min():.3g} max={mk.max():.3g}", file=sys.stderr)
+    print(f"unseen pixels set to 0: map1 {bad1}, map2 {bad2}", file=sys.stderr)
+    lmax = a.lmax
+    lmax_out = a.lmax_out if a.lmax_out is not None else lmax
+    kw = {"n_iter": a.n_iter, "lmax": lmax, "lmax_mask": lmax}
+    fT1 = nmt.NmtField(mT1, [m1[0]], **kw)
+    fT2 = nmt.NmtField(mT2, [m2[0]], **kw)
+    fP1 = nmt.NmtField(mP1, [m1[1], m1[2]], **kw)
+    fP2 = nmt.NmtField(mP2, [m2[1], m2[2]], **kw)
+    del m1, m2
+    unbinned = nmt.NmtBin.from_lmax_linear(lmax, 1)
+
+    def decoupled(f1, f2, tag):
+        w = nmt.NmtWorkspace()
+        w.compute_coupling_matrix(f1, f2, unbinned)
+        c = w.decouple_cell(nmt.compute_coupled_cell(f1, f2))
+        print(f"done {tag}", file=sys.stderr, flush=True)
+        return c
+
+    pix = hp.pixwin(nside, pol=True, lmax=lmax)
+    beam = np.loadtxt(a.beam)  # columns: B_T(ell), B_E(ell) for this hm cross, ell = 0..lmax
+    bT, bE = beam[: lmax + 1, 0], beam[: lmax + 1, 1]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        wTT = (bT * pix[0]) ** 2
+        wEE = (bE * pix[1]) ** 2
+        wTE = bT * bE * pix[0] * pix[1]
+
+    # NmtBin.from_lmax_linear(lmax, 1) starts at ell = 2: element i of a decoupled spectrum is
+    # ell = ells[i], not ell = i (the starter's pad() shifted every spectrum by 2 multipoles).
+    ells = np.rint(unbinned.get_effective_ells()).astype(int)
+
+    def pad(c):
+        out = np.zeros(lmax + 1)
+        out[ells] = c[: len(ells)]
+        return out
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cl_tt = pad(decoupled(fT1, fT2, "TT")[0]) / wTT
+        cl_ee = pad(decoupled(fP1, fP2, "EE")[0]) / wEE
+        cl_te = 0.5 * (pad(decoupled(fT1, fP2, "T1E2")[0]) + pad(decoupled(fP1, fT2, "E1T2")[0])) / wTE
+
+    with open(a.out, "w") as fh:
+        fh.write(f"# unseen pixels zeroed: map1 {bad1}, map2 {bad2}; lmax {lmax}; n_iter {a.n_iter}\n")
+        fh.write("# spectrum cross lmin lmax ell_eff C_b[muK^2] D_b[muK^2]\n")
+        for name, cl in (("TT", cl_tt), ("TE", cl_te), ("EE", cl_ee)):
+            lo, hi = load_bins(a.bins, name)
+            keep = hi <= lmax_out
+            lo, hi = lo[keep], hi[keep]
+            if len(lo) == 0:
+                continue
+            w = load_weights(a.weights, name, lmax + 1)
+            eff, cb, db = bin_cl(np.nan_to_num(cl), lo, hi, w)
+            for l0, l1, e, c, d in zip(lo, hi, eff, cb, db):
+                fh.write(f"{name} {a.cross} {l0} {l1} {e} {c:.10e} {d:.8e}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

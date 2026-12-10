@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Support tools around the catalogued plik_lite zip (planck-pr3-plik-lite,
+CobayaSampler/planck_native_data v1 plik_lite_2018_AL.zip, sha256 0630410322...fe7).
+
+Why: the plik bin edges are meant to come from the PLA likelihood tarball
+(COM_Likelihood_Data-baseline_R3.00.tar.gz), but the PLA endpoint returned HTTP 500 on
+2026-12-09/10. plik_lite (Planck 2018) uses the same bins as plik (215 TT bins 30-2508,
+199 TE/EE bins 30-1996: 30-99 width 5, 100-1503 width 9, 1504-2013 width 17, 2014-2508 width 33)
+and ships them with the per-multipole weights w_l = l(l+1)/sum_bin l(l+1), applied to C_l.
+
+  bins       zip -> bins.txt (spectrum lmin lmax) and weights.txt (spectrum ell w)
+  reference  zip -> reference table (spectrum lmin lmax ell_eff Cb sigma), CMB-only, for comparison only
+  compare    own table vs reference table -> JSON (informational rms_dev_vs_reference etc.)
+  amplitude  is part of compare: A_TT = weighted LSQ amplitude own/reference over TT bins with
+             lmax <= --amp-lmax; sigma_A = formal * max(1, sqrt(chi2/dof)).
+  selftest   identity checks of this script (reference vs itself gives zeros, binning identity).
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import math
+import sys
+import zipfile
+
+import numpy as np
+
+OFFSET = 30
+NL = 2479  # multipoles 30..2508 per spectrum block
+NB = {"TT": 215, "TE": 199, "EE": 199}
+ORDER = ("TT", "TE", "EE")
+
+
+def _load(z, name):
+    return np.loadtxt(io.BytesIO(z.read(name)))
+
+
+def read_zip(path):
+    with zipfile.ZipFile(path) as z:
+        blmin = _load(z, "blmin.dat").astype(int)
+        blmax = _load(z, "blmax.dat").astype(int)
+        w = _load(z, "bweight.dat")
+        cl = _load(z, "cl_cmb_plik_v22.dat")
+    out = {}
+    row = 0
+    for k, s in enumerate(ORDER):
+        n = NB[s]
+        lo = blmin[k * 215: k * 215 + n] - k * NL + OFFSET
+        hi = blmax[k * 215: k * 215 + n] - k * NL + OFFSET
+        ws = w[k * NL:(k + 1) * NL]
+        dat = cl[row: row + n]
+        row += n
+        if not np.all(dat[:, 0] == (lo + hi) // 2):
+            raise SystemExit(f"{s}: bin centres do not match the data file")
+        out[s] = {"lo": lo, "hi": hi, "w": ws, "lav": dat[:, 0].astype(int), "cb": dat[:, 1], "sig": dat[:, 2]}
+    return out
+
+
+def cmd_bins(a):
+    d = read_zip(a.zip)
+    with open(a.bins_out, "w") as fb, open(a.weights_out, "w") as fw:
+        fb.write("# spectrum lmin lmax  (plik bins, from plik_lite_2018_AL.zip blmin/blmax + 30)\n")
+        fw.write("# spectrum ell w  (plik bin weights on C_l, from plik_lite_2018_AL.zip bweight.dat)\n")
+        for s in ORDER:
+            for l0, l1 in zip(d[s]["lo"], d[s]["hi"]):
+                fb.write(f"{s} {l0} {l1}\n")
+            for i, v in enumerate(d[s]["w"]):
+                fw.write(f"{s} {i + OFFSET} {v:.18e}\n")
+    return 0
+
+
+def cmd_reference(a):
+    d = read_zip(a.zip)
+    with open(a.out, "w") as fh:
+        fh.write("# plik_lite v22 CMB-only binned spectra (reference only): spectrum lmin lmax ell_eff Cb[muK^2] sigma\n")
+        for s in ORDER:
+            r = d[s]
+            for l0, l1, e, c, g in zip(r["lo"], r["hi"], r["lav"], r["cb"], r["sig"]):
+                fh.write(f"{s} {l0} {l1} {e} {c:.10e} {g:.10e}\n")
+    return 0
+
+
+def read_table(path, col):
+    rows = {}
+    with open(path) as fh:
+        for ln in fh:
+            if not ln.strip() or ln.lstrip().startswith("#"):
+                continue
+            p = ln.split()
+            if col == "own":   # spectrum cross lmin lmax ell_eff Cb Db
+                rows[(p[0], int(p[2]), int(p[3]))] = (float(p[4]), float(p[5]), None)
+            else:              # spectrum lmin lmax ell_eff Cb sigma
+                rows[(p[0], int(p[1]), int(p[2]))] = (float(p[3]), float(p[4]), float(p[5]))
+    return rows
+
+
+def stats(own, ref, keys):
+    z = np.array([(own[k][1] - ref[k][1]) / ref[k][2] for k in keys])
+    ell = np.array([ref[k][0] for k in keys])
+    x = (ell - 1000.0) / 1000.0
+    A = np.column_stack([np.ones_like(x), x])
+    coef, *_ = np.linalg.lstsq(A, z, rcond=None)
+    resid = z - A @ coef
+    s2 = float(resid @ resid) / max(len(z) - 2, 1)
+    cov = s2 * np.linalg.inv(A.T @ A)
+    return {"n_bins": len(keys), "rms_dev_over_sigma": float(math.sqrt(np.mean(z * z))),
+            "slope_a": float(coef[0]), "slope_a_err": float(math.sqrt(cov[0, 0])),
+            "slope_b": float(coef[1]), "slope_b_err": float(math.sqrt(cov[1, 1])),
+            "max_abs_dev_over_sigma": float(np.abs(z).max())}
+
+
+def amplitude(own, ref, keys):
+    o = np.array([own[k][1] for k in keys]); p = np.array([ref[k][1] for k in keys])
+    s = np.array([ref[k][2] for k in keys])
+    wsum = np.sum(p * p / s ** 2)
+    A = float(np.sum(o * p / s ** 2) / wsum)
+    chi2 = float(np.sum((o - A * p) ** 2 / s ** 2)); dof = len(keys) - 1
+    sig = float(1 / math.sqrt(wsum) * max(1.0, math.sqrt(chi2 / dof)))
+    return {"A": A, "sigma_A": sig, "sigma_formal": float(1 / math.sqrt(wsum)), "chi2": chi2, "dof": dof,
+            "n_bins": len(keys)}
+
+
+def compare(own, ref, amp_lmax):
+    common = sorted(set(own) & set(ref), key=lambda k: (ORDER.index(k[0]), k[1]))
+    if not common:
+        raise SystemExit("no matching bins")
+    res = {"all": stats(own, ref, common)}
+    for s in ORDER:
+        ks = [k for k in common if k[0] == s]
+        if ks:
+            res[s] = stats(own, ref, ks)
+    tt = [k for k in common if k[0] == "TT" and k[2] <= amp_lmax]
+    res["A_TT"] = amplitude(own, ref, tt)
+    res["A_TT"]["lmax"] = amp_lmax
+    return res
+
+
+def cmd_compare(a):
+    own = read_table(a.own, "own")
+    ref = read_table(a.reference, "ref")
+    res = compare(own, ref, a.amp_lmax)
+    res["note"] = ("reference = plik_lite v22 CMB-only spectra (all frequencies combined, foregrounds "
+                   "marginalised); own = one 143hm1x143hm2 cross with foregrounds. Informational only.")
+    with open(a.out, "w") as fh:
+        json.dump(res, fh, indent=1, sort_keys=True)
+    print(json.dumps({"rms_dev_vs_reference": res["all"]["rms_dev_over_sigma"], "A_TT": res["A_TT"]}))
+    return 0
+
+
+def cmd_selftest(a):
+    d = read_zip(a.zip)
+    ref = {}
+    for s in ORDER:
+        r = d[s]
+        for l0, l1, e, c, g in zip(r["lo"], r["hi"], r["lav"], r["cb"], r["sig"]):
+            ref[(s, int(l0), int(l1))] = (float(e), float(c), float(g))
+    own = {k: (v[0], v[1], None) for k, v in ref.items()}
+    res = compare(own, ref, 999)
+    ok = (res["all"]["rms_dev_over_sigma"] == 0.0 and abs(res["all"]["slope_a"]) < 1e-12
+          and abs(res["all"]["slope_b"]) < 1e-12 and abs(res["A_TT"]["A"] - 1) < 1e-12)
+    # binning identity: weights sum to 1 in every bin and equal l(l+1)/sum l(l+1)
+    worst = 0.0
+    for s in ORDER:
+        r = d[s]
+        for l0, l1 in zip(r["lo"], r["hi"]):
+            ell = np.arange(l0, l1 + 1)
+            w = r["w"][l0 - OFFSET: l1 - OFFSET + 1]
+            worst = max(worst, float(np.max(np.abs(w - ell * (ell + 1) / np.sum(ell * (ell + 1))))))
+    ok = ok and worst < 1e-12
+    out = {"compare_identity": res["all"], "A_TT_identity": res["A_TT"]["A"],
+           "max_weight_dev_from_l(l+1)": worst, "pass": bool(ok)}
+    print(json.dumps(out))
+    with open(a.out, "w") as fh:
+        json.dump(out, fh, indent=1)
+    return 0 if ok else 1
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    b = sp.add_parser("bins"); b.add_argument("--zip", required=True); b.add_argument("--bins-out", required=True); b.add_argument("--weights-out", required=True)
+    r = sp.add_parser("reference"); r.add_argument("--zip", required=True); r.add_argument("--out", required=True)
+    c = sp.add_parser("compare"); c.add_argument("--own", required=True); c.add_argument("--reference", required=True)
+    c.add_argument("--amp-lmax", type=int, default=999); c.add_argument("--out", required=True)
+    t = sp.add_parser("selftest"); t.add_argument("--zip", required=True); t.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    return {"bins": cmd_bins, "reference": cmd_reference, "compare": cmd_compare, "selftest": cmd_selftest}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

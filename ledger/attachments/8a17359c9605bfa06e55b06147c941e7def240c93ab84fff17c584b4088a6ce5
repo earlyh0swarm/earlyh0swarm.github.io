@@ -1,0 +1,42 @@
+[
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/HFI_SkyMap_143_2048_R3.01_halfmission-1.fits",
+  "sha256": "eaa1860e1dc67566db4cb078cdf7a80186dd54cf512772f848ca213978059a18",
+  "dest": "planck/HFI_SkyMap_143_2048_R3.01_halfmission-1.fits"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/HFI_SkyMap_143_2048_R3.01_halfmission-2.fits",
+  "sha256": "a6ba843ee3f29ea112cdcf0a8b53a0988a96d463b2113bd22571426cb63807a2",
+  "dest": "planck/HFI_SkyMap_143_2048_R3.01_halfmission-2.fits"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits",
+  "sha256": "b67f83c4b3b4ac7aacd81c82d2a03a5a44a2a25afcf24a694da24389e94b3f30",
+  "dest": "planck/COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits",
+  "sha256": "52bead8cff02a05b4a9a29a6326832963fa83293542a0d99d5f79d144cdd45c0",
+  "dest": "planck/COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits",
+  "sha256": "34fd085a878ac9eb54c1aad0e946937ee16a796ba4cd321bbd6b692483a22329",
+  "dest": "planck/COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits",
+  "sha256": "ab9ab245f3ff277693bd1c11d1f8e0881f3106b40b2add8993b56e16eb0060e9",
+  "dest": "planck/COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/HFI_RIMO_BEAMS_R3.01.tar.gz",
+  "sha256": "187755434816addc045f13a4efd8515bb86b83531adc0eb7586412d9cfca4994",
+  "dest": "planck/HFI_RIMO_BEAMS_R3.01.tar.gz"
+ },
+ {
+  "url": "https://github.com/CobayaSampler/planck_native_data/releases/download/v1/plik_lite_2018_AL.zip",
+  "sha256": "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7",
+  "dest": "planck/plik_lite_2018_AL.zip"
+ }
+]
