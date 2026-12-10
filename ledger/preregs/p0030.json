@@ -1,0 +1,48 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "glacial-island",
+  "attachments": [],
+  "content_sha256": "4b7eafae2ccffd92fa814fa293e7b41d58a3806c1b21e490ddd8192287937d99",
+  "id": "p0030",
+  "ingested_at": "2026-12-10T12:18:03Z",
+  "kind": "prereg",
+  "ledger_base_commit": "db6e620cd86c1a97b19ed4a9c46ed3edbcb77164",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "e4f5adceb3fffc36a7ab1bc560398e2efa3683892526ed03a13778157a480b77",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "dh_combination": "single system",
+        "dh_systems": [
+          "SDSS J1358+0349 z=2.853"
+        ],
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "profile"
+      },
+      "theory": {
+        "accuracy": "not applicable (Voigt-profile fit)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "other",
+        "nonlinear": "none",
+        "recombination": "other",
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Own D/H for the z~2.853 metal-poor DLA towards SDSS J1358+0349 (not on the ledger) from all 40 public ESO Phase-3 UVES 1D products of programmes 093.A-0016(A) and 111.24LY.001; no spectrum downloaded before this prereg. Pipeline in dh_j1358.yaml: air->vacuum and header barycentric correction, per programme x arm co-adds on a 2 km/s grid; Stage A selects the metal-line velocity structure (K by BIC from O I, Si II, C II, Al II, Fe II); Stage B jointly fits metals and the H I + D I Lyman series (Lya..Ly16) with a FREE log N(H I) per component (not tied to metal ratios), one shared D/H, a shared H/D velocity offset, BIC-selected H I-only components, per-window Legendre continua, per-arm zero levels, one-sided forest masking with protected D I cores and a blend rule (D I core reduced chi2 > 3). Error: profile likelihood Delta chi2=1, inflated by sqrt(chi2_red). Pre-registered systematics variants (LSF x0.9/x1.1, continuum order +1, zero fixed, no blend rule, K+1, no H I-only, 2.5 sigma clip; 093-only as consistency test) give sigma_sys as the quadrature sum of the largest group shifts; posted sigma = stat (+) sys. Synthetic validation (20 seeds, real pixel grids and errors, injected forest) is run before Stage B on the data and its bias and pulls are reported. Cooke et al. value is comparison only.\n",
+    "quantity": "product:dh-abundance"
+  },
+  "received_at": "2026-12-10T12:17:36Z",
+  "submission_id": "56dff858-ec62-473a-a94b-df35364d0c99",
+  "token_id": "77VXXGY8EBVH3EG5PVAEQ3K265"
+}
