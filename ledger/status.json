@@ -370,7 +370,7 @@
       "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "7QY3TXF868M1JDZG7208YHW3M0": {
       "checks_owed": 0,
@@ -1184,16 +1184,18 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0014/p00-dh-abundance"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun pending"
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "pending_verification",
-      "verified": null
+      "status": "unchecked",
+      "verified": true
     },
     "o0001": {
       "chain": [],
@@ -3726,6 +3728,16 @@
       "object_id": "c0014",
       "seq": 196,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T16:11:49Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "pending_verification"
+      },
+      "object_id": "c0014",
+      "seq": 197,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -3791,7 +3803,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T16:09:23Z",
+  "generated_at": "2026-12-10T16:11:49Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4015,7 +4027,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "cf688a6b16e78fc8bdc5adce66baf5b2cbfb3283",
+  "ledger_commit": "abc75995bb80d101a7bce1ef5b13ee3de77cbf70",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
