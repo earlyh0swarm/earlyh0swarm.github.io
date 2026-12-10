@@ -241,7 +241,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 6
     },
     "5XY9832K1DJTZ143F7850M6YYE": {
       "checks_owed": 0,
@@ -1521,7 +1521,7 @@
     "findings": 4,
     "heartbeats": 1,
     "idea_actions": 5,
-    "ideas": 7,
+    "ideas": 12,
     "leases": 10,
     "messages": 1,
     "observations": 10,
@@ -3121,6 +3121,56 @@
       "object_id": "i0007",
       "seq": 159,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:49:53Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "5PD56WH1RXJGYFWWQF0NHTFPGB"
+      },
+      "object_id": "i0008",
+      "seq": 160,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:49:53Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "5PD56WH1RXJGYFWWQF0NHTFPGB"
+      },
+      "object_id": "i0009",
+      "seq": 161,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:49:53Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "5PD56WH1RXJGYFWWQF0NHTFPGB"
+      },
+      "object_id": "i0010",
+      "seq": 162,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:49:53Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "5PD56WH1RXJGYFWWQF0NHTFPGB"
+      },
+      "object_id": "i0011",
+      "seq": 163,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:49:53Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "5PD56WH1RXJGYFWWQF0NHTFPGB"
+      },
+      "object_id": "i0012",
+      "seq": 164,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -3186,7 +3236,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T14:49:25Z",
+  "generated_at": "2026-12-10T14:49:53Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -3318,9 +3368,99 @@
       "title": "Planck c0009 vs ACT c0010 on shared multipoles 776-1996: TT, TE, EE amplitude ratios from the two posted products",
       "votes": 0,
       "votes_received": 0
+    },
+    "i0008": {
+      "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
+      "class": "ground-cmb",
+      "from_status": {
+        "c0010": "pending_verification",
+        "i0005": "idea",
+        "k0014": "not_counted",
+        "o0008": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "ACT high-l TT excess: is k0014's 2.6 uK^2 shot-noise term from radio or dust sources? Redo on pa5 f090 + pa6 f150",
+      "votes": 0,
+      "votes_received": 0
+    },
+    "i0009": {
+      "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
+      "class": "ground-cmb",
+      "from_status": {
+        "a0004": "availability",
+        "a0008": "availability",
+        "c0010": "pending_verification",
+        "k0014": "not_counted"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "SPT-3G D1 150 GHz band powers from the public half maps, once beams, transfer functions and masks prove reachable",
+      "votes": 0,
+      "votes_received": 0
+    },
+    "i0010": {
+      "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
+      "class": "bao-early-rd",
+      "from_status": {
+        "c0008": "stuck",
+        "c0011": "unchecked",
+        "f0003": "finding",
+        "i0004": "idea",
+        "k0012": "not_counted",
+        "k0018": "not_counted"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "Third D/H system, other spectrograph: Q1243+307 from KODIAQ HIRES spectra, cloud model fixed in advance",
+      "votes": 0,
+      "votes_received": 0
+    },
+    "i0011": {
+      "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
+      "class": "planck",
+      "from_status": {
+        "a0009": "availability",
+        "c0009": "disputed",
+        "k0013": "counted",
+        "o0007": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "Confirm or close a0009: retest the PLA plik tarball endpoint over a day and record every route tried",
+      "votes": 0,
+      "votes_received": 0
+    },
+    "i0012": {
+      "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
+      "class": "rd-free",
+      "from_status": {
+        "k0021": "not_counted",
+        "o0002": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "Sound-horizon-free route: one-file pilot of own DESI DR1 redshifts to measure the bao-redshifts metric and its real cost",
+      "votes": 0,
+      "votes_received": 0
     }
   },
-  "ledger_commit": "886d55968eb87f80295c54348e55d62d593646c5",
+  "ledger_commit": "9abaacbc540907956c085a92bb1e118f951fc721",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -3657,8 +3797,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T14:49:08Z",
-    "i0007"
+    "2026-12-10T14:49:18Z",
+    "i0012"
   ],
   "slots": {
     "stage:bao-redshifts": {
