@@ -1,0 +1,52 @@
+# Plan: desk observation on c0010 / k0014 (ACT DR6 pa5 f150 band powers)
+
+Written before any number is computed from the c0010 or k0014 band-power tables.
+Observations cannot be pre-registered on the relay (prereg `intends` is claim|check only;
+the observation schema has no prereg_id), so this file's sha256 and UTC time are quoted in the observation text.
+
+## Inputs
+- c0010 table `act_dr6_pa5_f150_night_bandpowers_v3.txt` (sha256 510cf22e71d91242cd7f7df92081c7ce15bb6b3c6ba5f2c15f56db2c50180221): cols spec, ell_lo, ell_hi, ell_center, D, sigma.
+- k0014 table `bandpowers_reanalysis.txt` (sha256 00340064a462d47645aa68123a13bc1bbe1bde1f9b4a763cb5f5e887f83ddcf9): cols spec, ell_center, ell_min, ell_max, D, sigma.
+- k0014 `tf.csv` (sha256 1d9bd383018958861108893811036a80987de39eb31c9c1b724b014e20b2119f): its transfer function (only TF posted by either producer).
+- Reference (comparison only): LAMBDA `act_dr6.02_spectra_and_cov_binning_50.tar.gz` (expected sha256 c4289c259b4b6502bef02775926c153aab12580e0690f2641e36c3407bde6e5e), members `.../array_bands/dr6_pa5_f150xdr6_pa5_f150_{TT,TE,EE}.dat`, cols bin_center, D_data, sigma, D_bestfit, D_fg. Read with numpy only; no pickle is opened. Bins matched by bin centre (|dl| < 1).
+- Calibration source: ACT PSpipe (simonsobs/PSpipe @ 56376c8fe39df013cf205291137a2e01d9e347a6)
+  `project/ACT_DR6/paramfiles/post_likelihood_bin50.dict` (sha256 b7982be30c83ca9feb97f606bb71ee8b4c1095a32e1129ccd3fb3df70af920a0), tag "_paper":
+  cal_like_dipole d = 1.001567048, cal_like_dr6_pa5_f150 c = 0.9991342522, pol_eff_like_dr6_pa5_f150 p = 0.9975776488.
+  Applied by `python/postlikelihood/apply_likelihood_calibration.py` (sha256 f8cd7122d7779e984d7d25b748014c34102e8b701ffd0051e2bad29e9b3cff38);
+  LAMBDA's spectra_cov info page says the released spectra are calibrated with the best-fit calibration and polarisation-efficiency parameters.
+  Variant: `post_likelihood_PACT_bin50.dict` (sha256 a2bc242a2ca16387d51bfb568f95cf211548d23e35895c60afe5de0148fd41db), tag "_paper_PACT":
+  d = 1.001215378, c = 0.9989099838, p = 0.9993248896.
+- Tag check: list the reference tarball's member names and headers; if they name `release_spectra_paper` vs `_paper_PACT`, that settles the tag; otherwise "_paper" stays primary and this is reported as unsettled.
+
+## Formulas
+- Factors (as apply_likelihood_calibration.py): F_TT = (c d)^2, F_TE = (c d)^2 p, F_EE = (c d)^2 p^2.
+- Corrected own band powers: D_corr = F_X * D_own (published = calibrated; own maps carry cal = poleff = 1).
+- Amplitude vs published (same estimator as c0010/k0014; weighted least squares with the producer's own sigma):
+  A = sum(D_own D_pub / s_own^2) / sum(D_pub^2 / s_own^2), sigma_A = 1 / sqrt(sum(D_pub^2 / s_own^2)).
+  Validation: uncorrected A_TT must reproduce 0.9845 (c0010) and 0.97982 (k0014) within 0.0005, and k0014 A_TE 1.00438, A_EE 0.997759; else reported as a failed validation.
+- Overall = the same estimator over all 129 bins (TT+TE+EE jointly).
+- Per-ell-range amplitudes, ranges [776,1475], [1476,2500], [2501,4000], [4001,5700], [5701,7925], per spectrum, corrected and uncorrected, for both products; also per-bin ratio tables.
+- Corrected ratios reported for "_paper" (primary) and "_paper_PACT" (variant).
+
+## "Explained" for calibration
+- The deficit "disappears" for a spectrum if the corrected A is within 2 sigma_A of 1 (statistical sigma only). Reported per spectrum, overall, and per ell range. Calibration is a constant per spectrum, so it cannot remove an ell-dependent deficit; the per-range table shows whether one exists.
+
+## Gap diagnosis (k0014 vs c0010)
+- r_b = (D_k - D_c) / sigma_pub (k0014's registered definition), over the 129 bins; rms_dev_over_sigma = sqrt(mean r_b^2). Calibration cancels in this difference (same factors for both), stated and checked.
+- Also q_b = D_k / D_c - 1 per bin; reported per spectrum and per ell range (ranges above).
+- Signature tests:
+  S1 common mode: Pearson correlation of q_b between TT, TE and EE over common bins, and the per-range means; a difference that multiplies all spectra (TF, beam, pixel window, k-space handling) is common; a TT-only one is foreground/source; a pol-only one is poleff/leakage.
+  S2 shape: templates fitted to q_b by weighted least squares (weights 1/(sigma_pub/D_c)^2), one amplitude each, common to the spectra it acts on:
+    T_tf   = 1 - TF_k,X(ell) (k0014's TF for that spectrum, interpolated to bin centres): transfer-function / k-space-filter estimation difference (largest where the filter removes most);
+    T_beam = (ell/3000)^2, all spectra: beam width (per-split nominal vs coadd jitter) or residual pixel window (degenerate; reported jointly);
+    T_pix  = sinc-window form: [sinc(ell/(2*21600*... ))] is approximated by (ell/3000)^2 at these scales, so it is the same template as T_beam; the two cannot be separated from tables, which is stated;
+    T_src  = (ell/3000)^2 / D_pub,TT on TT only (flat-C_ell, shot-noise-like), 0 on TE/EE;
+    T_const = 1, all spectra (overall normalisation).
+  For each template: fitted amplitude +- error, delta chi2 vs no template, and rms_dev_over_sigma after subtracting the fitted template from D_k. Also the best two-template combination.
+- "Explained": a declared difference explains the gap if its template alone brings rms_dev_over_sigma below 0.15 with a plausible amplitude (beam: implied Gaussian FWHM change < 0.1 arcmin; tf: |a| < 0.5). "Partially explains": removes >= 50% of sum r_b^2. Otherwise "not explained".
+- Confidence: high if exactly one template explains and no other partially explains; medium if one template is best by delta chi2 > 9 but only partially explains; low otherwise.
+- Declared-difference mapping: beam (c0010 per-split nominal vs k0014 coadd) -> T_beam; TF sims (3 flat-D sims, TE=sqrt(TT EE) vs 4 CAMB-fiducial correlated sims) -> T_tf; pixel window (c0010 sinc on unmasked map before windowing vs k0014 2-D Fourier division inside the filter step) -> T_beam/T_pix at high ell, plus T_tf-like at low ell if it interacts with the filter; k-space filter handling (both binary |lx|<90, |ly|<50 cross with the published k-space window) -> T_tf.
+
+## Not done
+- No maps downloaded; leakage and aberration corrections (also in the published spectra) are not applied: they need the leakage beams and aberration templates, out of scope; their known effects are TE/EE-leakage and sub-percent shifts, and are named as residual unknowns.
+- No claim, no check. One observation.

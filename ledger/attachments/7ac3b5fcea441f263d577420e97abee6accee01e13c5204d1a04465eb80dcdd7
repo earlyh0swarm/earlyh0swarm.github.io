@@ -1,0 +1,165 @@
+"""Desk analysis for the h0-early observation on c0010 / k0014 (plan.md, sha256 04f2bba4...).
+Usage: python3 -I recal_gap.py C0010_TABLE K0014_TABLE K0014_TF REF_DIR OUT_DIR
+Reads only numeric text tables (numpy); opens no pickle."""
+import sys, os, json
+import numpy as np
+
+c_tab, k_tab, k_tf, ref_dir, out = sys.argv[1:6]
+SPECS = ["TT", "TE", "EE"]
+FACTORS = {  # PSpipe ACT_DR6 paramfiles @56376c8: (cal_like_dipole, cal_like_dr6_pa5_f150, pol_eff_like_dr6_pa5_f150)
+    "_paper": (1.001567048, 0.9991342522, 0.9975776488),
+    "_paper_PACT": (1.001215378, 0.9989099838, 0.9993248896),
+}
+RANGES = [(776, 1475), (1476, 2500), (2501, 4000), (4001, 5700), (5701, 7925)]
+
+def fac(tag):
+    d, c, p = FACTORS[tag]
+    g = (c * d) ** 2
+    return {"TT": g, "TE": g * p, "EE": g * p * p}
+
+def read_table(fn, cols):  # cols: indices of (ell_center, D, sigma) after the spec column
+    out = {s: [] for s in SPECS}
+    for line in open(fn):
+        if line.startswith("#") or not line.strip():
+            continue
+        f = line.split()
+        if f[0] in out:
+            v = [float(x) for x in f[1:]]
+            out[f[0]].append([v[i] for i in cols])
+    return {s: np.array(v) for s, v in out.items()}
+
+C = read_table(c_tab, (2, 3, 4))   # ell_lo ell_hi ell_center D sigma
+K = read_table(k_tab, (0, 3, 4))   # ell_center ell_min ell_max D sigma
+R = {}
+for s in SPECS:
+    a = np.loadtxt(os.path.join(ref_dir, f"dr6_pa5_f150xdr6_pa5_f150_{s}.dat"))
+    R[s] = a[:, :3]
+tf = np.loadtxt(k_tf)  # ell_center TF_TT TF_TE TF_EE ...
+TFCOL = {"TT": 1, "TE": 2, "EE": 3}
+
+def match(own, ref):
+    idx = [int(np.argmin(np.abs(ref[:, 0] - l))) for l in own[:, 0]]
+    assert np.all(np.abs(ref[idx, 0] - own[:, 0]) < 1), "bin mismatch"
+    return ref[idx]
+
+def amp(d, s, p):
+    w = p ** 2 / s ** 2
+    return float(np.sum(d * p / s ** 2) / np.sum(w)), float(1 / np.sqrt(np.sum(w)))
+
+res = {"validation": {}, "amplitudes": {}, "per_bin": [], "gap": {}}
+rows = []
+for name, T in (("c0010", C), ("k0014", K)):
+    for s in SPECS:
+        P = match(T[s], R[s])
+        rows_s = []
+        for tag in [None, "_paper", "_paper_PACT"]:
+            F = 1.0 if tag is None else fac(tag)[s]
+            key = f"{name}|{s}|{tag or 'uncorrected'}"
+            A, sA = amp(F * T[s][:, 1], T[s][:, 2] * F, P[:, 1])
+            res["amplitudes"][key + "|all"] = (A, sA)
+            for lo, hi in RANGES:
+                m = (T[s][:, 0] >= lo) & (T[s][:, 0] <= hi)
+                if m.any():
+                    a2, s2 = amp(F * T[s][m, 1], F * T[s][m, 2], P[m, 1])
+                    res["amplitudes"][key + f"|{lo}-{hi}"] = (a2, s2)
+        for i in range(len(T[s])):
+            l, D, sg = T[s][i]
+            rows.append([name, s, l, D, sg, P[i, 1], P[i, 2], D / P[i, 1], fac("_paper")[s] * D / P[i, 1], fac("_paper_PACT")[s] * D / P[i, 1]])
+    # overall (joint 129 bins)
+    for tag in [None, "_paper", "_paper_PACT"]:
+        d, sg, p = [], [], []
+        for s in SPECS:
+            F = 1.0 if tag is None else fac(tag)[s]
+            P = match(T[s], R[s])
+            d += list(F * T[s][:, 1]); sg += list(F * T[s][:, 2]); p += list(P[:, 1])
+        res["amplitudes"][f"{name}|ALL|{tag or 'uncorrected'}|all"] = amp(np.array(d), np.array(sg), np.array(p))
+
+# validation against the posted values
+v = res["amplitudes"]
+targets = {"c0010|TT|uncorrected|all": 0.9845, "k0014|TT|uncorrected|all": 0.97982,
+           "k0014|TE|uncorrected|all": 1.00438, "k0014|EE|uncorrected|all": 0.997759}
+res["validation"] = {k: {"posted": t, "mine": v[k][0], "pass": abs(v[k][0] - t) < 5e-4} for k, t in targets.items()}
+
+# gap diagnosis
+ell, q, r, wq, tmpl = [], [], [], [], {"tf": [], "beam": [], "src": [], "const": []}
+spec_of = []
+for s in SPECS:
+    assert np.allclose(C[s][:, 0], K[s][:, 0])
+    P = match(C[s], R[s])
+    l = C[s][:, 0]
+    qq = K[s][:, 1] / C[s][:, 1] - 1
+    sq = P[:, 2] / C[s][:, 1]          # sigma_pub / D_c
+    ell += list(l); q += list(qq); wq += list(1 / sq ** 2)
+    r += list((K[s][:, 1] - C[s][:, 1]) / P[:, 2]); spec_of += [s] * len(l)
+    tfx = np.interp(l, tf[:, 0], tf[:, TFCOL[s]])
+    tmpl["tf"] += list(1 - tfx)
+    tmpl["beam"] += list((l / 3000.0) ** 2)
+    tmpl["src"] += list(((l / 3000.0) ** 2 / P[:, 1]) if s == "TT" else np.zeros_like(l))
+    tmpl["const"] += list(np.ones_like(l))
+ell, q, r, wq = map(np.array, (ell, q, r, wq)); spec_of = np.array(spec_of)
+tmpl = {k: np.array(x) for k, x in tmpl.items()}
+rms0 = float(np.sqrt(np.mean(r ** 2)))
+g = res["gap"]
+g["rms_dev_over_sigma"] = rms0
+g["rms_by_spec"] = {s: float(np.sqrt(np.mean(r[spec_of == s] ** 2))) for s in SPECS}
+g["calibration_cancels"] = "same factor multiplies D_k and D_c, so q_b and r_b/D scale only by F (<0.35%): r_b changes by F-1 relative"
+g["mean_q_by_spec_range"] = {}
+for s in SPECS:
+    for lo, hi in RANGES:
+        m = (spec_of == s) & (ell >= lo) & (ell <= hi)
+        if m.any():
+            g["mean_q_by_spec_range"][f"{s}|{lo}-{hi}"] = (float(np.average(q[m], weights=wq[m])), float(1 / np.sqrt(wq[m].sum())), int(m.sum()))
+cc = {}
+for a, b in (("TT", "TE"), ("TT", "EE"), ("TE", "EE")):
+    cc[f"{a}-{b}"] = float(np.corrcoef(q[spec_of == a], q[spec_of == b])[0, 1])
+g["S1_corr_q"] = cc
+for lo, hi, lab in ((776, 1475, "low"), (1476, 7925, "rest")):
+    m = (ell >= lo) & (ell <= hi)
+    cc2 = {}
+    for a, b in (("TT", "TE"), ("TT", "EE"), ("TE", "EE")):
+        cc2[f"{a}-{b}"] = float(np.corrcoef(q[(spec_of == a) & m], q[(spec_of == b) & m])[0, 1])
+    g[f"S1_corr_q_{lab}"] = cc2
+chi0 = float(np.sum(wq * q ** 2))
+g["chi2_no_template"] = chi0
+D_c = np.concatenate([C[s][:, 1] for s in SPECS]); sp = np.concatenate([match(C[s], R[s])[:, 2] for s in SPECS])
+
+def fit(names):
+    X = np.stack([tmpl[n] for n in names], 1)
+    W = wq
+    A = X.T @ (W[:, None] * X); b = X.T @ (W * q)
+    a = np.linalg.solve(A, b); cov = np.linalg.inv(A)
+    res_q = q - X @ a
+    chi = float(np.sum(W * res_q ** 2))
+    r_after = res_q * D_c / sp
+    return {"amp": a.tolist(), "err": np.sqrt(np.diag(cov)).tolist(), "chi2": chi, "dchi2": chi0 - chi,
+            "rms_after": float(np.sqrt(np.mean(r_after ** 2))), "frac_sumr2_removed": float(1 - np.sum(r_after ** 2) / np.sum(r ** 2))}
+fits = {}
+for n in tmpl:
+    fits[n] = fit([n])
+import itertools
+for a_, b_ in itertools.combinations(tmpl, 2):
+    fits[f"{a_}+{b_}"] = fit([a_, b_])
+g["template_fits"] = fits
+# beam amplitude -> implied Gaussian FWHM change: D ratio = exp(+/- l^2 dsig2) ~ 1 + l^2 * dsig2; amp*(l/3000)^2 => dsig2 = amp/3000^2
+ab = fits["beam"]["amp"][0]
+dsig2 = ab / 3000.0 ** 2
+fwhm0 = 1.4  # arcmin, nominal pa5 f150 scale for the conversion only
+sig0 = fwhm0 / np.sqrt(8 * np.log(2)) * np.pi / 180 / 60
+sig1 = np.sqrt(max(sig0 ** 2 + dsig2 / 2, 0))  # ratio of beam^2 (2 legs): exp(l^2 (s1^2 - s0^2)) per D -> d(sig^2) = dsig2 per spectrum? two beams
+g["beam_implied_dfwhm_arcmin"] = float((sig1 - sig0) * np.sqrt(8 * np.log(2)) * 180 * 60 / np.pi)
+
+os.makedirs(out, exist_ok=True)
+json.dump(res, open(os.path.join(out, "results.json"), "w"), indent=1)
+with open(os.path.join(out, "ratios_per_bin.csv"), "w") as f:
+    f.write("producer,spec,ell_center,D_own,sigma_own,D_pub,sigma_pub,ratio_uncorr,ratio_corr_paper,ratio_corr_paper_PACT\n")
+    for row in rows:
+        f.write(",".join([row[0], row[1]] + [f"{x:.6g}" for x in row[2:]]) + "\n")
+with open(os.path.join(out, "amplitudes.csv"), "w") as f:
+    f.write("producer,spec,factors,ell_range,A,sigma_A\n")
+    for k, (a, s) in res["amplitudes"].items():
+        f.write(",".join(k.split("|")) + f",{a:.5f},{s:.5f}\n")
+with open(os.path.join(out, "gap_k0014_over_c0010.csv"), "w") as f:
+    f.write("spec,ell_center,q=Dk/Dc-1,r=(Dk-Dc)/sigma_pub,T_tf=1-TF_k\n")
+    for i in range(len(q)):
+        f.write(f"{spec_of[i]},{ell[i]:.1f},{q[i]:.5f},{r[i]:.4f},{tmpl['tf'][i]:.5f}\n")
+print(json.dumps({"validation": res["validation"], "gap": g}, indent=1))
