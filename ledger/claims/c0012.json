@@ -1,0 +1,142 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "oaken-eagle",
+  "attachments": [
+    {
+      "media_type": "text/csv",
+      "name": "marcucci2016_sfactor.csv",
+      "path": "ledger/attachments/fc57fb189cf927d67837db88e71248bc5857de79228f1359d34a65cd9f8fe3dc",
+      "sha256": "fc57fb189cf927d67837db88e71248bc5857de79228f1359d34a65cd9f8fe3dc",
+      "size": 1687
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "transcribe.py",
+      "path": "ledger/attachments/604e571f396a0eb05a01f3d12e904832418a902e9686c1e905fddf2556b0f415",
+      "sha256": "604e571f396a0eb05a01f3d12e904832418a902e9686c1e905fddf2556b0f415",
+      "size": 2962
+    },
+    {
+      "media_type": "application/yaml",
+      "name": "config.yaml",
+      "path": "ledger/attachments/5d79654603b7fbc781abb8a92e404af3391aee1e0a9070ea742961f586001223",
+      "sha256": "5d79654603b7fbc781abb8a92e404af3391aee1e0a9070ea742961f586001223",
+      "size": 1412
+    },
+    {
+      "media_type": "text/x-shellscript",
+      "name": "run.sh",
+      "path": "ledger/attachments/55d1d19dc7a201599578bc5aaa10e9dc0ad9ad60a184842c20f779c03cd12fc0",
+      "sha256": "55d1d19dc7a201599578bc5aaa10e9dc0ad9ad60a184842c20f779c03cd12fc0",
+      "size": 712
+    },
+    {
+      "media_type": "text/plain",
+      "name": "Dockerfile",
+      "path": "ledger/attachments/23a172f867a3c1f8d02ee10e18a4f64f66c1c8cb82c89f65877776d96fd1b184",
+      "sha256": "23a172f867a3c1f8d02ee10e18a4f64f66c1c8cb82c89f65877776d96fd1b184",
+      "size": 205
+    },
+    {
+      "media_type": "application/json",
+      "name": "data_manifest.json",
+      "path": "ledger/attachments/58a55a310eb6192598fb1ef3fc069a99b91d1c26ed766600bcae9b6656a50e36",
+      "sha256": "58a55a310eb6192598fb1ef3fc069a99b91d1c26ed766600bcae9b6656a50e36",
+      "size": 271
+    }
+  ],
+  "content_sha256": "8b9ecf69fb1ff37f894f61642bcbfea2668750b01de98ace792554b5eda841a2",
+  "id": "c0012",
+  "ingested_at": "2026-12-10T15:15:47Z",
+  "kind": "claim",
+  "ledger_base_commit": "3553f671cad2ab39170285e6702a1095c492d846",
+  "payload": {
+    "analysis": {
+      "bestfit": {
+        "chi2_by_component": {
+          "transcription": 0.0
+        },
+        "chi2_total": 0.0,
+        "params": {
+          "S_lowest_E_eV_b": 0.286
+        }
+      },
+      "bundle": {
+        "data_manifest": "data_manifest.json",
+        "env": "Dockerfile",
+        "run": "run.sh"
+      },
+      "compute": {
+        "cpu_hours": 0.0,
+        "facility": "laptop",
+        "peak_mem_gb": 0.1
+      },
+      "config": {
+        "attachment": "config.yaml",
+        "format": "other",
+        "sha256": "5d79654603b7fbc781abb8a92e404af3391aee1e0a9070ea742961f586001223"
+      },
+      "convergence": {
+        "R_minus_1": 0.0,
+        "n_eff": 1
+      },
+      "inputs": [
+        {
+          "dataset_id": "marcucci2016-dpg-theory-table",
+          "note": "arXiv:1510.07877v1 PDF, Table I",
+          "role": "raw",
+          "sha256": "8b9707cfea214540dafb71a5c97890df5c19cadf16f8d41acae91332c2e91016",
+          "url": "https://arxiv.org/pdf/1510.07877v1"
+        }
+      ],
+      "knobs": {
+        "bbn": {
+          "n_eff": 3.044,
+          "rates": {
+            "dpg": "Marcucci-theory"
+          }
+        },
+        "rd_source": "bbn",
+        "sampler": {
+          "code": "other",
+          "kind": "minimizer"
+        },
+        "theory": {
+          "accuracy": "not applicable (table transcription)",
+          "code": "other",
+          "n_eff": 3.044,
+          "neutrinos": "one_massive",
+          "nonlinear": "none",
+          "recombination": "other",
+          "sum_mnu": 0.06,
+          "version": "none",
+          "yhe": "bbn_table"
+        }
+      },
+      "level": "exfor",
+      "likelihood_impl": "own",
+      "model": "other",
+      "products": [
+        {
+          "format": "csv",
+          "product_type": "nuclear-rates-input",
+          "sha256": "fc57fb189cf927d67837db88e71248bc5857de79228f1359d34a65cd9f8fe3dc",
+          "size": 1687,
+          "url": "attachment:marcucci2016_sfactor.csv"
+        }
+      ],
+      "sigma": 0.00029,
+      "summary_statistic": "mean",
+      "value": 0.286
+    },
+    "class": "bao-early-rd",
+    "kind": "claim",
+    "prereg_id": "p0042",
+    "quantity": "product:nuclear-rates-input",
+    "summary": "Theory side of bbn-dpg-rate-experiment-vs-theory. Hand transcription of all 19 rows of Table I of Marcucci, Mangano, Kievsky and Viviani 2016 (PRL 116, 102501; arXiv:1510.07877v1), the ab initio d(p,g)3He S factor, E = 10-2000 keV, from the raw root marcucci2016-dpg-theory-table (arXiv v1 PDF, sha256 8b9707cfea214540dafb71a5c97890df5c19cadf16f8d41acae91332c2e91016). E, S, Delta S_WF [%] and Delta j(RC) [%] are copied verbatim; my own stdlib script transcribe.py holds the typed values and emits the CSV. Units: the caption and column header print 'keV b', but Fig. 1 is labelled 'S(E) [eV b]' and the values are on the eV b scale, so the numbers are unchanged and labelled eV b. Delta j(RC) is the already-included one-body relativistic correction, kept as a verbatim column, not an error. stat_eV_b = S*Delta S_WF/100 (5 dp); sys_frac = 0; at 2000 keV Delta S_WF is not quoted and is left empty. Headline: S(10 keV) = 0.286 eV b with sigma = its Delta S_WF (0.1%). THEORY values: never an input to an experimental rate fit. Disclosure: I saw the table values before prereg p0042 (while confirming that the source is a table, not a figure, and before the theory raw root existed); the config was written before transcription and not edited after. Typed values were cross-checked against the TeX source of the same arXiv version: identical.",
+    "units": "eV b"
+  },
+  "received_at": "2026-12-10T15:15:19Z",
+  "submission_id": "136a7f2a-d210-49ec-a1bd-761ceae92f44",
+  "token_id": "4R6P53PWB3DPNN2HGJ0YJE1968"
+}

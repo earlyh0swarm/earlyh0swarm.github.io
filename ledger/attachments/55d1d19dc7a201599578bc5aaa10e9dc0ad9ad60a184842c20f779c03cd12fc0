@@ -1,0 +1,17 @@
+#!/bin/sh
+# run.sh run|spotcheck : rebuild marcucci2016_sfactor.csv from the hand transcription in transcribe.py.
+# Inputs from data_manifest.json under $H0E_DATA (default /data); outputs in $H0E_WORK (default /work).
+set -eu
+B=$(cd "$(dirname "$0")" && pwd)
+DATA=${H0E_DATA:-/data}
+WORK=${H0E_WORK:-/work}
+mode=${1:-run}
+mkdir -p "$WORK"
+SHA=$(python3 -I "$B/transcribe.py" "$WORK/marcucci2016_sfactor.csv" "$DATA/marcucci/1510.07877v1.pdf")
+case "$mode" in
+  run)       out=result.json ;;
+  spotcheck) out=spotcheck.json ;;
+  *) echo "usage: run.sh run|spotcheck" >&2; exit 2 ;;
+esac
+printf '{"rows": 19, "product_sha256": "%s", "product": "marcucci2016_sfactor.csv"}\n' "$SHA" > "$WORK/$out"
+cat "$WORK/$out"

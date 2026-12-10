@@ -1,0 +1,20 @@
+# marcucci2016-dpg-transcription (theory side of bbn-dpg-rate-experiment-vs-theory; product:nuclear-rates-input)
+# Hand transcription of Table I of Marcucci, Mangano, Kievsky and Viviani 2016 (PRL 116, 102501; arXiv:1510.07877v1)
+# from the raw root marcucci2016-dpg-theory-table (the arXiv v1 PDF), into the sfactor CSV columns plus two verbatim columns.
+source: marcucci/1510.07877v1.pdf     # sha256 8b9707cfea214540dafb71a5c97890df5c19cadf16f8d41acae91332c2e91016
+table: "Table I"
+dataset_label: Marcucci2016
+expected_rows: 19
+e_cm_kev_range: [10.0, 2000.0]
+units:
+  S: "eV b (caption and column header print 'keV b'; Fig. 1 axis is 'S(E) [eV b]' and the values are eV b scale; numbers copied unchanged)"
+columns: [dataset, E_cm_keV, S_eV_b, stat_eV_b, sys_frac, dS_WF_pct, dj_RC_pct]
+rules:
+  E_cm_keV: "E column verbatim (the paper's E is the p-d c.m. energy)"
+  S_eV_b: "S(E) column verbatim"
+  dS_WF_pct: "Delta S_WF [%] verbatim; empty for E = 2000 keV (not quoted, below the permil level)"
+  dj_RC_pct: "Delta j(RC) [%] verbatim with sign; an already-included correction, NOT an uncertainty"
+  stat_eV_b: "S * dS_WF_pct / 100, rounded to 5 decimals (the theory uncertainty); empty where dS_WF_pct is empty"
+  sys_frac: "0 (no separate systematic is quoted; Delta j(RC) is not an error)"
+headline: "value = S at the lowest energy (10 keV); sigma = its stat_eV_b"
+transcription: marcucci2016_sfactor.csv
