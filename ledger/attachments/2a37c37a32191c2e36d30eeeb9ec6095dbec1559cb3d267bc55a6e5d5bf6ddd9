@@ -1,0 +1,636 @@
+#!/usr/bin/env python3
+"""d(p,g)3He S-factor fit and thermonuclear rate; independent check of c0015.
+
+Modes (all read /data per data_manifest.json and the pre-registered config.yaml):
+  spotcheck : LODO model selection, primary fit, rate_table.txt, spotcheck.json (deterministic, one thread)
+  run       : spotcheck + variants, per-model rates, stage metrics against c0015's table, LODO influence -> result.json
+  validate  : pull test of the primary model's fitting code -> validation.json
+Own code: EXFOR fixed-width reader, ML fit with analytic gradient, Laplace covariance, LODO predictive score.
+"""
+import os
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+import argparse, hashlib, json, math, sys
+import numpy as np
+from scipy.optimize import minimize
+from scipy.interpolate import PchipInterpolator
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+EMAXS = 0.4  # basis scale (MeV), numerical conditioning only
+
+
+def load_cfg(path=None):
+    return json.load(open(path or os.path.join(HERE, "config.yaml")))
+
+
+# ---------------------------------------------------------------- physics
+class Phys:
+    def __init__(self, cfg):
+        c = cfg["constants"]
+        self.mp, self.md = c["m_p_u"], c["m_d_u"]
+        self.mu = self.mp * self.md / (self.mp + self.md)
+        self.cmf = self.md / (self.mp + self.md)
+        self.pref = c["N_A_rate_prefactor"]
+        self.kB = c["kB_MeV_per_GK"]
+        self.ec = c["eta_coeff_MeV"]
+
+    def tpe(self, E_MeV):
+        return self.ec * np.sqrt(self.mu / E_MeV)
+
+    def S_from_sigma(self, E_keV, sigma_b):
+        return sigma_b * E_keV * 1e3 * np.exp(self.tpe(E_keV * 1e-3))  # eV b
+
+    def rate_integrals(self, T9, order):
+        """I_k(T9) so that rate = sum_k a_k I_k for S = sum a_k E^k [eV b, E in MeV]."""
+        kT = self.kB * T9
+        lo, hi = math.log(1e-7), math.log(max(50 * kT, 1e-3))
+        lnE = np.linspace(lo, hi, 8001)
+        E = np.exp(lnE)
+        w = np.exp(-E / kT - self.tpe(E)) * E  # dE = E dlnE
+        pre = self.pref * T9 ** -1.5 / math.sqrt(self.mu) * 1e-6
+        return np.array([pre * np.trapz(w * E ** k, lnE) for k in range(order + 1)])
+
+
+# ---------------------------------------------------------------- data
+def _block(path, sub):
+    out, on = [], False
+    for l in open(path).read().split("\n"):
+        if l.startswith("SUBENT"):
+            on = l.split()[1] == sub
+        if on:
+            out.append(l)
+    return out
+
+
+def exfor_table(path, sub):
+    b = _block(path, sub)
+    for k, l in enumerate(b):
+        if l.startswith("DATA "):
+            p = l.split()
+            nc, nr = int(p[1]), int(p[2])
+            break
+    else:
+        raise ValueError("no DATA in " + sub)
+    names = [b[k + 1][11 * j:11 * (j + 1)].strip() for j in range(nc)]
+    rows = []
+    for l in b[k + 3:k + 3 + nr]:
+        row = []
+        for j in range(nc):
+            t = l[11 * j:11 * (j + 1)].strip()
+            row.append(float(t) if t else float("nan"))
+        rows.append(row)
+    return names, np.array(rows)
+
+
+def load_data(cfg, ph, data_dir, schmid_frame="lab", assumed_norm=None, emax=None):
+    """Return dict of per-point arrays (all points; range cut applied by mask), sorted by dataset order."""
+    rec = []  # (ds, E_MeV, y, s, q(pointwise sys), flaggroups)
+    gsig = {}
+    ds_ids = []
+
+    def add(dsid, E_keV, y, s, groups, q=0.0):
+        rec.append((dsid, E_keV * 1e-3, y, s, q, groups))
+
+    dd = {d["id"]: d for d in cfg["data"]["datasets"]}
+    P = lambda rel: os.path.join(data_dir, rel)
+    an = assumed_norm
+    # Casella
+    d = dd["Casella2002"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    for E, sg, er in t[:, :3]:
+        f = ph.S_from_sigma(E, 1.0)
+        add("Casella2002", E, sg * f, er * f, ["Casella"])
+    gsig["Casella"] = d["norm_groups"][0][1]
+    # Schmid
+    d = dd["Schmid1997"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    stat = math.sqrt(0.09 ** 2 - (0.01 ** 2 + 0.06 ** 2 + 0.06 ** 2))
+    for lo, hi, S in t[:, :3]:
+        E = 0.5 * (lo + hi) * (ph.cmf if schmid_frame == "lab" else 1.0)
+        add("Schmid1997", E, S, stat * S, ["Schmid"])
+    gsig["Schmid"] = d["norm_groups"][0][1]
+    # Ma
+    d = dd["Ma1997"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    for row in t:
+        add("Ma1997", row[0], row[3], row[4], ["Ma"])
+    gsig["Ma"] = d["norm_groups"][0][1]
+    # Bailey (lab -> cm)
+    d = dd["Bailey1970"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    for E, sg, er in t[:, :3]:
+        Ecm = E * ph.cmf
+        f = ph.S_from_sigma(Ecm, 1e-6)
+        add("Bailey1970", Ecm, sg * f, er * f, ["Bailey"])
+    gsig["Bailey"] = an if an is not None else d["norm_groups"][0][1]
+    # Zylstra
+    d = dd["Zylstra2020"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    for row in t:
+        add("Zylstra2020", row[0], row[2], math.hypot(row[3], row[4]), [])
+    # Tisma
+    d = dd["Tisma2019"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    for row in t:
+        add("Tisma2019", row[0], row[1], row[2], ["Tisma"])
+    gsig["Tisma"] = d["norm_groups"][0][1]
+    # Mazumdar
+    d = dd["Mazumdar2019"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    for E, sg, er in t[:, :3]:
+        f = ph.S_from_sigma(E, 1e-6)
+        add("Mazumdar2019", E, sg * f, er * f, ["Mazumdar"])
+    gsig["Mazumdar"] = an if an is not None else d["norm_groups"][0][1]
+    # Turkat
+    d = dd["Turkat2021"]; _, t = exfor_table(P(d["file"]), d["subent"])
+    ng = {c[0]: c[1] for c in d["norm_groups"]}
+    for E, S, es, esys, flag in t:
+        tg = "TurkatT3" if int(flag) == 1 else "TurkatT4"
+        add("Turkat2021", E, S, S * es / 100.0, ["TurkatCommon", tg])
+    gsig.update(ng)
+    # LUNA
+    d = dd["LUNA2020"]
+    sysf = []
+    for l in open(P(d["file"])):
+        if l.startswith("#") or l.startswith("dataset"):
+            continue
+        p = l.strip().split(",")
+        E, S, st, sf = float(p[1]), float(p[2]), float(p[3]), float(p[4])
+        sysf.append(sf)
+        add("LUNA2020", E, S, st, ["LUNA"], q=sf)
+    gsig["LUNA"] = float(np.mean(sysf))
+
+    ds_ids = [d["id"] for d in cfg["data"]["datasets"]]
+    gnames = list(gsig.keys())
+    n = len(rec)
+    out = dict(
+        ds=np.array([ds_ids.index(r[0]) for r in rec]),
+        E=np.array([r[1] for r in rec]), y=np.array([r[2] for r in rec]), s=np.array([r[3] for r in rec]),
+        q=np.array([r[4] for r in rec]),
+        ds_ids=ds_ids, gnames=gnames, gsig=np.array([gsig[g] for g in gnames]),
+    )
+    Gm = np.zeros((n, len(gnames)))
+    for i, r in enumerate(rec):
+        for g in r[5]:
+            Gm[i, gnames.index(g)] = gsig[g]
+    out["Gm"] = Gm
+    em = emax if emax is not None else cfg["data"]["fit_range_Ecm_MeV"][1]
+    out["inr"] = out["E"] <= em
+    return out
+
+
+# ---------------------------------------------------------------- fit
+class Fit:
+    pass
+
+
+def basis(E, order):
+    return np.vander(E / EMAXS, order + 1, increasing=True)
+
+
+def _fit_core(D, use, order, fmode, qmode, scale_d, gdrop):
+    """Minimise -2lnL. fmode: 'none' | 'perds' | 'common'. qmode: bool use pointwise sys q for LUNA.
+    scale_d: per-dataset multiplier of stat errors. gdrop: group names whose nuisance is dropped."""
+    idx = np.where(use)[0]
+    E, y, ds = D["E"][idx], D["y"][idx], D["ds"][idx]
+    s = D["s"][idx] * scale_d[ds]
+    Gm = D["Gm"][idx].copy()
+    for g in gdrop:
+        Gm[:, D["gnames"].index(g)] = 0
+    active = [j for j in range(Gm.shape[1]) if np.any(Gm[:, j] != 0)]
+    Gm = Gm[:, active]
+    q2 = (D["q"][idx] ** 2) if qmode else np.zeros(len(idx))
+    B = basis(E, order)
+    P, G = order + 1, len(active)
+    nds = len(D["ds_ids"])
+    if fmode == "perds":
+        fds = [d for d in range(nds) if np.sum(ds == d) >= 5]
+        fmap = {d: j for j, d in enumerate(fds)}
+        fidx = np.array([fmap.get(d, -1) for d in ds])
+        nf = len(fds)
+    elif fmode == "common":
+        fds, fidx, nf = [None], np.zeros(len(idx), int), 1
+    else:
+        fds, fidx, nf = [], -np.ones(len(idx), int), 0
+    s2 = s * s
+    has_f = fidx >= 0
+
+    def og(x):
+        a, nu, f = x[:P], x[P:P + G], x[P + G:]
+        mu = B @ a
+        phi = 1 + Gm @ nu
+        p = mu * phi
+        fi = np.where(has_f, f[np.where(has_f, fidx, 0)] if nf else 0.0, 0.0)
+        kk = fi * fi + q2
+        V = s2 + kk * p * p
+        r = y - p
+        F = np.sum(r * r / V + np.log(V)) + nu @ nu
+        dV = 2 * kk * p
+        dFp = -2 * r / V - r * r * dV / V ** 2 + dV / V
+        g_a = B.T @ (dFp * phi)
+        g_nu = Gm.T @ (dFp * mu) + 2 * nu
+        g_f = np.zeros(nf)
+        if nf:
+            w = (1 / V - r * r / V ** 2) * 2 * fi * p * p
+            np.add.at(g_f, fidx[has_f], w[has_f])
+        return F, np.concatenate([g_a, g_nu, g_f])
+
+    # start: weighted linear LS
+    W = 1 / s2
+    a0 = np.linalg.solve((B * W[:, None]).T @ B, (B * W[:, None]).T @ y)
+    x0 = np.concatenate([a0, np.zeros(G), np.full(nf, 0.03)])
+    bounds = [(None, None)] * (P + G) + [(0.0, 2.0)] * nf
+    res = minimize(og, x0, jac=True, method="L-BFGS-B", bounds=bounds,
+                   options=dict(maxiter=20000, maxfun=50000, ftol=1e-15, gtol=1e-10, maxcor=30))
+    x = res.x.copy()
+    free = [j for j in range(len(x)) if j < P + G or x[j] > 1e-5]
+    fr = np.array(free)
+
+    def hess(x):
+        H = np.zeros((len(fr), len(fr)))
+        for c, j in enumerate(fr):
+            h = 1e-5 * (1 + abs(x[j]))
+            xp, xm = x.copy(), x.copy()
+            xp[j] += h; xm[j] -= h
+            H[:, c] = (og(xp)[1][fr] - og(xm)[1][fr]) / (2 * h)
+        return 0.5 * (H + H.T)
+
+    for _ in range(6):  # Newton polish on free variables
+        F0, g0 = og(x)
+        H = hess(x)
+        try:
+            step = np.linalg.solve(H, g0[fr])
+        except np.linalg.LinAlgError:
+            break
+        t = 1.0
+        while t > 1e-4:
+            xn = x.copy(); xn[fr] -= t * step
+            if np.all(xn[P + G:] >= 0) and og(xn)[0] <= F0 + 1e-12:
+                x = xn
+                break
+            t *= 0.5
+        else:
+            break
+        if np.max(np.abs(t * step)) < 1e-11:
+            break
+    H = hess(x)
+    cov = 2 * np.linalg.inv(H)
+    F, _ = og(x)
+    fit = Fit()
+    T = np.diag([EMAXS ** -k for k in range(P)])
+    fit.a = T @ x[:P]
+    fit.cov_a = T @ cov[:P, :P] @ T
+    fit.cov_as = cov[:P, :P]
+    fit.x = x
+    fit.F = F
+    fit.order = order
+    fit.nu = dict(zip([D["gnames"][j] for j in active], x[P:P + G]))
+    fit.f = {}
+    if fmode == "perds":
+        for d, j in fmap.items():
+            fit.f[D["ds_ids"][d]] = float(x[P + G + j])
+    elif fmode == "common":
+        fit.f["all"] = float(x[P + G])
+    # chi2 per dataset (stat part with fitted norm)
+    mu = B @ x[:P]
+    p = mu * (1 + Gm @ x[P:P + G])
+    fit.chi2_d = {D["ds_ids"][d]: float(np.sum(((y - p)[ds == d] / s[ds == d]) ** 2)) for d in np.unique(ds)}
+    fit.n_d = {D["ds_ids"][d]: int(np.sum(ds == d)) for d in np.unique(ds)}
+    return fit
+
+
+MODELS = ["M0", "M1", "M2", "M3", "M4"]
+
+
+def fit_model(D, model, use, order=2):
+    nds = len(D["ds_ids"])
+    ones = np.ones(nds)
+    use = use & D["inr"]
+    if model == "M0":
+        fi = _fit_core(D, use, order, "none", False, ones, [])
+    elif model == "M1":
+        fi = _fit_core(D, use, order, "perds", False, ones, [])
+    elif model == "M4":
+        fi = _fit_core(D, use, order, "common", False, ones, [])
+    elif model == "M3":
+        fi = _fit_core(D, use, order, "none", True, ones, ["LUNA"])
+    elif model == "M2":
+        f0 = _fit_core(D, use, order, "none", False, ones, [])
+        sc = ones.copy()
+        for d, name in enumerate(D["ds_ids"]):
+            n = f0.n_d.get(name, 0)
+            if n >= 3:
+                sc[d] = max(1.0, math.sqrt(f0.chi2_d[name] / (n - 1)))
+        fi = _fit_core(D, use, order, "none", False, sc, [])
+        fi.scale_d = sc
+    else:
+        raise ValueError(model)
+    fi.model = model
+    if not hasattr(fi, "scale_d"):
+        fi.scale_d = ones
+    fi.use = use
+    return fi
+
+
+def lodo_score(D, model, h, order=2):
+    """log predictive density of dataset index h given a fit of all other datasets."""
+    use = D["ds"] != h
+    fi = fit_model(D, model, use, order)
+    ho = np.where((D["ds"] == h) & D["inr"])[0]
+    if len(ho) == 0:
+        return 0.0, fi
+    E, y = D["E"][ho], D["y"][ho]
+    B = basis(E, order)
+    mu = B @ (fi.a * np.array([EMAXS ** k for k in range(order + 1)]))
+    s = D["s"][ho].copy()
+    k = np.zeros(len(ho))
+    gm = D["Gm"][ho].copy()
+    if model == "M1":
+        k[:] = float(np.median(list(fi.f.values())))
+    elif model == "M4":
+        k[:] = fi.f["all"]
+    elif model == "M2":
+        sc = [fi.scale_d[d] for d in range(len(D["ds_ids"])) if fi.n_d.get(D["ds_ids"][d], 0) >= 3]
+        s = s * float(np.median(sc))
+    elif model == "M3" and D["ds_ids"][h] == "LUNA2020":
+        k = D["q"][ho].copy()
+        gm[:, D["gnames"].index("LUNA")] = 0
+    C = np.diag(s ** 2 + (k * mu) ** 2)
+    C += (gm * mu[:, None]) @ (gm * mu[:, None]).T
+    C += B @ fi.cov_as @ B.T
+    r = y - mu
+    sign, ld = np.linalg.slogdet(C)
+    ll = -0.5 * (r @ np.linalg.solve(C, r) + ld + len(ho) * math.log(2 * math.pi))
+    return float(ll), fi
+
+
+# ---------------------------------------------------------------- rates
+def rate_and_sigma(fi, I):
+    """I: (nT, order+1) integrals -> rate, stat sigma."""
+    R = I @ fi.a
+    sg = np.sqrt(np.einsum("ij,jk,ik->i", I, fi.cov_a, I))
+    return R, sg
+
+
+def grid_T9(cfg):
+    return 10 ** (-3 + np.arange(81) / 20.0)
+
+
+def run_selection(D, cfg, order=2, verbose=False):
+    scores = {m: {} for m in MODELS}
+    for m in MODELS:
+        for h, name in enumerate(D["ds_ids"]):
+            ll, _ = lodo_score(D, m, h, order)
+            scores[m][name] = ll
+        if verbose:
+            print(m, "LODO sum %.2f" % sum(scores[m].values()), file=sys.stderr)
+    tot = {m: sum(v.values()) for m, v in scores.items()}
+    best = max(tot, key=tot.get)
+    return best, tot, scores
+
+
+def compose(D, cfg, ph, best, tot, order=2):
+    T9 = grid_T9(cfg)
+    I = np.array([ph.rate_integrals(t, order) for t in T9])
+    fits = {m: fit_model(D, m, np.ones(len(D["E"]), bool), order) for m in MODELS}
+    out = {}
+    for m in MODELS:
+        R, sg = rate_and_sigma(fits[m], I)
+        out[m] = (R, sg)
+    inc = [m for m in MODELS if tot[m] >= tot[best] - 5.0]
+    Rb, sb = out[best]
+    Rs = np.array([out[m][0] for m in inc])
+    half = 0.5 * (Rs.max(0) - Rs.min(0))
+    sigma_rate = np.sqrt(sb ** 2 + half ** 2)
+    S0s = np.array([fits[m].a[0] for m in inc])
+    half0 = 0.5 * (S0s.max() - S0s.min())
+    sigS0 = math.sqrt(fits[best].cov_a[0, 0] + half0 ** 2)
+    return dict(T9=T9, I=I, fits=fits, out=out, inc=inc, Rb=Rb, sb=sb, half=half, sigma_rate=sigma_rate,
+                S0=fits[best].a[0], sigS0=sigS0, statS0=math.sqrt(fits[best].cov_a[0, 0]), half0=half0)
+
+
+def write_table(path, cfg, comp, best, fit):
+    a = fit.a
+    L = ["# d(p,gamma)3He thermonuclear rate N_A<sigma v> [cm^3 mol^-1 s^-1] (product:nuclear-rates), independent check of c0015",
+         "# fit: E_cm<=0.4 MeV, quadratic S(E), model-scaled normalisation nuisances; excess-scatter model %s chosen by leave-one-dataset-out score" % best,
+         "# S0 = %.5f +- %.5f eV b (Laplace stat %.5f, half model range %.5f)" % (comp["S0"], comp["sigS0"], comp["statS0"], comp["half0"]),
+         "# S(E) = a0 + a1 E + a2 E^2 [eV b, E_cm in MeV]: a0=%.6f a1=%.5f a2=%.5f" % tuple(a[:3]),
+         "# columns: T9  rate  sigma_rate (1 sigma: Laplace stat + half range over models within 5 of the best LODO score, in quadrature)"]
+    for t, r, s in zip(comp["T9"], comp["Rb"], comp["sigma_rate"]):
+        L.append("%.8g %.8e %.8e" % (t, r, s))
+    open(path, "w").write("\n".join(L) + "\n")
+
+
+def sha(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+def read_table(path):
+    T, R, S = [], [], []
+    for l in open(path):
+        if l.startswith("#") or not l.strip():
+            continue
+        t, r, s = l.split()[:3]
+        T.append(float(t)); R.append(float(r)); S.append(float(s))
+    return np.array(T), np.array(R), np.array(S)
+
+
+def stage_metrics(comp, c15, cfg):
+    T9, Rc, Sc = c15
+    Rm, sm = comp["Rb"], comp["sigma_rate"]
+    assert np.allclose(T9, comp["T9"], rtol=1e-5)
+    dev = np.abs(Rm / Rc - 1)
+    qe = Sc / Rc
+    lo, hi = cfg["stage_metric"]["primary_range_T9"]
+    m_pri = (T9 >= lo * (1 - 1e-9)) & (T9 <= hi * (1 + 1e-9))
+    m_bbn = (T9 >= 0.05 * (1 - 1e-9)) & (T9 <= 0.5 * (1 + 1e-9))
+    out = dict(
+        max_frac_dev_over_quoted_err=float(np.max((dev / qe)[m_pri])),
+        full_table=float(np.max(dev / qe)),
+        T9_0p05_0p5=float(np.max((dev / qe)[m_bbn])),
+        own_sigma_primary_range=float(np.max((dev / (sm / Rm))[m_pri])),
+        combined_sigma_primary_range=float(np.max((dev / np.sqrt((sm / Rm) ** 2 + qe ** 2))[m_pri])),
+        T9_at_max=float(T9[m_pri][np.argmax((dev / qe)[m_pri])]),
+        max_frac_dev=float(np.max(dev[m_pri])),
+    )
+    for t in (0.05, 0.1, 0.2, 0.5):
+        j = int(np.argmin(np.abs(T9 - t)))
+        out["ratio_T9_%g" % t] = float(Rm[j] / Rc[j])
+        out["quoted_frac_err_c0015_T9_%g" % t] = float(qe[j])
+    return out
+
+
+# ---------------------------------------------------------------- validation
+def truth_funcs(cfg, data_dir, fit, kind):
+    if kind == "T1":
+        a = fit.a
+        S = lambda E: a[0] + a[1] * E + a[2] * E ** 2
+    else:
+        rows = [l.strip().split(",") for l in open(os.path.join(data_dir, "products/marcucci2016_sfactor.csv"))
+                if not l.startswith("#") and not l.startswith("dataset")]
+        Ek = np.array([float(r[1]) for r in rows]) * 1e-3
+        Sk = np.array([float(r[2]) for r in rows])
+        S0 = Sk[0] - (Sk[1] - Sk[0]) / (Ek[1] - Ek[0]) * Ek[0]  # linear in E below the first point
+        pc = PchipInterpolator(np.concatenate([[0.0], Ek]), np.concatenate([[S0], Sk]))
+        S = lambda E: pc(np.minimum(E, Ek[-1]))
+    return S
+
+
+def true_rate(ph, S, T9):
+    kT = ph.kB * T9
+    lnE = np.linspace(math.log(1e-7), math.log(max(50 * kT, 1e-3)), 8001)
+    E = np.exp(lnE)
+    w = np.exp(-E / kT - ph.tpe(E)) * E * S(E)
+    return ph.pref * T9 ** -1.5 / math.sqrt(ph.mu) * 1e-6 * np.trapz(w, lnE)
+
+
+def _pull_worker(args):
+    cfg, data_dir, model, kind, seed, nsets, truth_cache = args
+    ph = Phys(cfg)
+    D = load_data(cfg, ph, data_dir)
+    fit0 = fit_model(D, model, np.ones(len(D["E"]), bool))
+    S = truth_funcs(cfg, data_dir, fit0, kind)
+    Tq = [0.05, 0.1, 0.2, 0.5]
+    Iq = np.array([ph.rate_integrals(t, 2) for t in Tq])
+    S0_true = float(S(np.array([0.0]))[0])
+    R_true = np.array([true_rate(ph, S, t) for t in Tq])
+    rng = np.random.default_rng(seed)
+    inr = D["inr"]
+    idx = np.where(inr)[0]
+    mu_t = S(D["E"])
+    # true excess scatter per point as fitted on the real data
+    kfrac = np.zeros(len(D["E"]))
+    sscale = np.ones(len(D["E"]))
+    if model == "M1":
+        for d, name in enumerate(D["ds_ids"]):
+            kfrac[D["ds"] == d] = fit0.f.get(name, 0.0)
+    elif model == "M4":
+        kfrac[:] = fit0.f["all"]
+    elif model == "M2":
+        sscale = fit0.scale_d[D["ds"]]
+    elif model == "M3":
+        kfrac = np.where(D["ds"] == D["ds_ids"].index("LUNA2020"), D["q"], 0.0)
+    pulls = []
+    for _ in range(nsets):
+        nu = rng.standard_normal(len(D["gnames"]))
+        if model == "M3":
+            nu[D["gnames"].index("LUNA")] = 0.0
+        phi = 1 + D["Gm"] @ nu
+        p = mu_t * phi
+        V = (D["s"] * sscale) ** 2 + (kfrac * p) ** 2
+        Dy = dict(D)
+        Dy["y"] = np.where(inr, p + rng.standard_normal(len(p)) * np.sqrt(V), D["y"])
+        fi = fit_model(Dy, model, np.ones(len(D["E"]), bool))
+        R = Iq @ fi.a
+        sg = np.sqrt(np.einsum("ij,jk,ik->i", Iq, fi.cov_a, Iq))
+        row = [(fi.a[0] - S0_true) / math.sqrt(fi.cov_a[0, 0])] + list((R - R_true) / sg)
+        pulls.append(row)
+    return np.array(pulls), S0_true, R_true
+
+
+def do_validate(cfg, data_dir, out, model, nproc=4, seeds=8, nsets=100):
+    from multiprocessing import Pool
+    res = {}
+    jobs = [(cfg, data_dir, model, kind, 1000 * (1 if kind == "T1" else 2) + s, nsets, None)
+            for kind in ("T1", "T2") for s in range(seeds)]
+    with Pool(nproc) as pool:
+        outs = pool.map(_pull_worker, jobs)
+    names = ["S0", "rate_T9_0.05", "rate_T9_0.1", "rate_T9_0.2", "rate_T9_0.5"]
+    ok = True
+    summ = {}
+    for kind in ("T1", "T2"):
+        P = np.concatenate([o[0] for o, j in zip(outs, jobs) if j[3] == kind])
+        o0 = [o for o, j in zip(outs, jobs) if j[3] == kind][0]
+        summ[kind] = {"n_sets": int(len(P)), "truth_S0": o0[1], "truth_rate_T9_0.05_0.1_0.2_0.5": [float(x) for x in o0[2]]}
+        for k, nm in enumerate(names):
+            m, sd = float(np.mean(P[:, k])), float(np.std(P[:, k]))
+            # per-seed spread of the mean pull for information
+            seed_means = [float(np.mean(o[0][:, k])) for o, j in zip(outs, jobs) if j[3] == kind]
+            summ[kind][nm] = {"mean_pull": m, "std_pull": sd, "seed_mean_min": min(seed_means), "seed_mean_max": max(seed_means)}
+            ok &= (abs(m) <= 0.3) and (0.85 <= sd <= 1.20)
+    return {"passed": bool(ok), "model": model, "seeds": seeds, "sets_per_seed": nsets, "results": summ,
+            "criterion": cfg["validation"]["pass"]}
+
+
+# ---------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["spotcheck", "run", "validate"])
+    ap.add_argument("--data", default="/data")
+    ap.add_argument("--out", default="/work")
+    ap.add_argument("--model", default=None)
+    ap.add_argument("--procs", type=int, default=4)
+    ap.add_argument("--cfg", default=None)
+    a = ap.parse_args()
+    cfg = load_cfg(a.cfg)
+    ph = Phys(cfg)
+    os.makedirs(a.out, exist_ok=True)
+    D = load_data(cfg, ph, a.data)
+    if a.mode == "validate":
+        model = a.model
+        if model is None:
+            model = json.load(open(os.path.join(a.out, "result.json")))["primary_model"]
+        v = do_validate(cfg, a.data, a.out, model, nproc=a.procs)
+        json.dump(v, open(os.path.join(a.out, "validation.json"), "w"), indent=1)
+        print("validation passed:", v["passed"])
+        return
+    best, tot, scores = run_selection(D, cfg, verbose=True)
+    comp = compose(D, cfg, ph, best, tot)
+    fit = comp["fits"][best]
+    tab = os.path.join(a.out, "rate_table.txt")
+    write_table(tab, cfg, comp, best, fit)
+    json.dump({"product_sha256": sha(tab), "primary_model": best, "S0_eV_b": comp["S0"]},
+              open(os.path.join(a.out, "spotcheck.json"), "w"), indent=1)
+    print("primary", best, "S0 %.5f +- %.5f" % (comp["S0"], comp["sigS0"]), "sha", sha(tab))
+    if a.mode == "spotcheck":
+        return
+    # ---- full run
+    res = {"primary_model": best, "lodo_total": tot, "lodo_by_dataset": scores,
+           "models_within_5": comp["inc"], "S0": comp["S0"], "sigma_S0": comp["sigS0"],
+           "stat_S0": comp["statS0"], "half_range_S0": comp["half0"],
+           "a": [float(x) for x in fit.a], "cov_a": fit.cov_a.tolist(),
+           "chi2_total_minus2lnL": fit.F, "excess_f": fit.f, "scale_d": [float(x) for x in fit.scale_d],
+           "chi2_d_stat_only": fit.chi2_d, "n_d": fit.n_d, "nu": fit.nu, "n_points": int(np.sum(fit.use))}
+    Tq = [0.05, 0.1, 0.2, 0.5]
+    res["rate_at"] = {str(t): {"rate": float(np.interp(math.log(t), np.log(comp["T9"]), comp["Rb"])),
+                               "sigma": float(np.interp(math.log(t), np.log(comp["T9"]), comp["sigma_rate"]))} for t in Tq}
+    res["models"] = {}
+    for m in MODELS:
+        f = comp["fits"][m]
+        R, sg = comp["out"][m]
+        res["models"][m] = {"S0": float(f.a[0]), "S0_stat": math.sqrt(f.cov_a[0, 0]), "a": [float(x) for x in f.a],
+                            "lodo_total": tot[m], "excess_f": f.f, "-2lnL": f.F,
+                            "rate_ratio_to_primary": {str(t): float(np.interp(math.log(t), np.log(comp["T9"]), R / comp["Rb"])) for t in Tq}}
+    # stage metrics vs c0015
+    c15 = read_table(os.path.join(a.data, "ref/c0015_rate_table.txt"))
+    res["stage_metrics"] = stage_metrics(comp, c15, cfg)
+    # rate integral check with c0015's published S(E) coefficients is done by the table comparison below
+    ac = np.array([0.21179192918502307, 5.841939799759253, 5.456324460678996])
+    Rch = comp["I"] @ ac
+    res["integral_check_vs_c0015_table_using_its_coefficients"] = float(np.max(np.abs(Rch / c15[1] - 1)))
+    # variants (primary model)
+    var = {}
+    def vfit(label, Dv, order=2):
+        f = fit_model(Dv, best, np.ones(len(Dv["E"]), bool), order)
+        I = np.array([ph.rate_integrals(t, order) for t in comp["T9"]])
+        R = I @ f.a
+        var[label] = {"S0": float(f.a[0]), "S0_stat": math.sqrt(f.cov_a[0, 0]),
+                      "rate_ratio_to_primary_T9_0.05_0.5": [float(np.min((R / comp["Rb"])[(comp["T9"] >= 0.05) & (comp["T9"] <= 0.5)])),
+                                                         float(np.max((R / comp["Rb"])[(comp["T9"] >= 0.05) & (comp["T9"] <= 0.5)]))]}
+    vfit("cubic", D, 3)
+    vfit("Emax_0.3", load_data(cfg, ph, a.data, emax=0.3))
+    vfit("Schmid_as_cm", load_data(cfg, ph, a.data, schmid_frame="cm"))
+    vfit("assumed_norm_5pct", load_data(cfg, ph, a.data, assumed_norm=0.05))
+    vfit("assumed_norm_15pct", load_data(cfg, ph, a.data, assumed_norm=0.15))
+    res["variants"] = var
+    # leave-one-dataset-out influence
+    infl = {}
+    for h, name in enumerate(D["ds_ids"]):
+        f = fit_model(D, best, D["ds"] != h)
+        row = {}
+        for t in (0.05, 0.1, 0.2):
+            Rt = ph.rate_integrals(t, 2) @ f.a
+            Rp = ph.rate_integrals(t, 2) @ fit.a
+            row[str(t)] = float(Rt / Rp)
+        row["S0"] = float(f.a[0])
+        infl[name] = row
+    res["loo_influence_rate_ratio"] = infl
+    json.dump(res, open(os.path.join(a.out, "result.json"), "w"), indent=1, default=float)
+    print(json.dumps(res["stage_metrics"], indent=1))
+
+
+if __name__ == "__main__":
+    main()

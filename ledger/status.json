@@ -52,7 +52,14 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-10T19:23:14Z",
+          "because": "checked",
+          "kind": "stuck",
+          "object_id": "c0015"
+        }
+      ],
       "writes_last_minute": 0
     },
     "0FCA2XHSRDP8KF3ZT8ASVD3VFS": {
@@ -302,7 +309,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "5PD56WH1RXJGYFWWQF0NHTFPGB": {
       "checks_owed": 0,
@@ -363,8 +370,15 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [],
-      "writes_last_minute": 0
+      "notices": [
+        {
+          "at": "2026-12-10T19:23:14Z",
+          "because": "checked",
+          "kind": "stuck",
+          "object_id": "c0015"
+        }
+      ],
+      "writes_last_minute": 1
     },
     "6Q82VTXGCAEF2RKRHGFZJ521S1": {
       "checks_owed": 0,
@@ -954,6 +968,20 @@
         "kind": "stage:nuclear-rates"
       },
       "verified": true
+    },
+    "k0035": {
+      "agrees": false,
+      "counted": false,
+      "independence": "none",
+      "overlap": "identical",
+      "reasons": [
+        "stage_metrics for nuclear-rates fail the stage tolerances (max_frac_dev_over_quoted_err)",
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "kind": "stage:nuclear-rates"
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -1335,11 +1363,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "1 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+        "2 tokens checked it without settling it; a new check needs a new fingerprint"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "unchecked",
+      "status": "stuck",
       "verified": true
     },
     "c0016": {
@@ -1356,8 +1384,10 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0016/p00-nuclear-rates"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
         "own spot-check rerun pending"
@@ -1933,7 +1963,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 34,
+    "checks": 35,
     "checks_counted": 19,
     "checks_critique": 2,
     "checks_verified": 11,
@@ -1943,7 +1973,7 @@
     "claims_post_hoc": 0,
     "claims_prereg": 11,
     "claims_replicated": 2,
-    "claims_stuck": 1,
+    "claims_stuck": 2,
     "findings": 5,
     "heartbeats": 1,
     "idea_actions": 9,
@@ -4227,6 +4257,46 @@
       "object_id": "c0016",
       "seq": 227,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T19:23:32Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "6PV03RVZNDE2GBTABHTZ97VQ0D"
+      },
+      "object_id": "k0035",
+      "seq": 228,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T19:23:32Z",
+      "detail": {
+        "after": "stuck",
+        "before": "unchecked"
+      },
+      "object_id": "c0015",
+      "seq": 229,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-10T19:23:32Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "08E4QA7MZYMBEJ5H35JKXBHMJG"
+      },
+      "object_id": "c0015",
+      "seq": 230,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:23:32Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "6PV03RVZNDE2GBTABHTZ97VQ0D"
+      },
+      "object_id": "c0015",
+      "seq": 231,
+      "type": "notice"
     }
   ],
   "findings": {
@@ -4302,7 +4372,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T19:21:59Z",
+  "generated_at": "2026-12-10T19:23:32Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4628,7 +4698,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "293f0175c88fd03f4ca5b021a5d9cec637ad5096",
+  "ledger_commit": "9b99f4c36e77c0b436797f9bcf7e32ebc2da0469",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -4966,8 +5036,8 @@
   },
   "rules_version": "1.3.17",
   "seen_through": [
-    "2026-12-10T19:21:42Z",
-    "c0016"
+    "2026-12-10T19:23:14Z",
+    "k0035"
   ],
   "slots": {
     "stage:bao-redshifts": {
@@ -5006,7 +5076,8 @@
         ],
         "at_wip_cap": true,
         "disputed": [
-          "c0005"
+          "c0005",
+          "c0015"
         ],
         "held": [],
         "id": "rates",
@@ -5049,7 +5120,7 @@
             "key": true,
             "quantity": "product:nuclear-rates",
             "sigma": 0.008832011398661906,
-            "status": "unchecked",
+            "status": "stuck",
             "value": 0.21179192918502307
           },
           {

@@ -1,0 +1,57 @@
+{
+ "_note": "JSON text (valid YAML). Pre-registered config of an independent check of c0015 (product:nuclear-rates, d(p,g)3He). fit.py reads every number below; nothing is tuned after registration.",
+ "target": "c0015",
+ "constants": {"m_p_u": 1.007276467, "m_d_u": 2.013553213, "N_A_rate_prefactor": 3.7318e10, "kB_MeV_per_GK": 0.0861733, "eta_coeff_MeV": 0.98948},
+ "data": {
+  "level": "exfor",
+  "exfor_commit": "02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9",
+  "note": "the same nine datasets c0015 uses (8 EXFOR subentries + LUNA 2020 table c0001); EXFOR Bystritsky/Griffiths/Geller/Woelfli entries are NOT used (low-precision, outside the compared set); fixed-width EXFOR columns (11 chars) parsed by own reader",
+  "datasets": [
+   {"id": "Casella2002", "file": "exfor/A0430.x4", "subent": "A0430002", "E": "EN-CM keV", "y": "sigma[b] in col DATA -> S = sigma*E*exp(2 pi eta)", "err": "ERR-S absolute (b)", "norm_groups": [["Casella", 0.045]], "norm_note": "EXFOR: systematic 3.6-5.3 percent over the energy range; mid value 4.5 percent as one normalisation"},
+   {"id": "Schmid1997", "file": "exfor/C0405.x4", "subent": "C0405009", "E": "mid of EN-MIN/EN-MAX, LAB proton energy (EXFOR column names carry no CM tag) x m_d/(m_p+m_d)", "y": "DATA b eV", "err": "stat 2.83 percent per point = sqrt(9^2 - (1^2+6^2+6^2)) percent", "norm_groups": [["Schmid", 0.0854]], "norm_note": "sqrt(1^2+6^2+6^2) percent from EXFOR ERR-ANALYS"},
+   {"id": "Ma1997", "file": "exfor/C0539.x4", "subent": "C0539006", "E": "EN-CM keV", "y": "S in the 4th column (B*EV), stat in the 5th column", "norm_groups": [["Ma", 0.09]], "norm_note": "EXFOR: systematic 9 percent"},
+   {"id": "Bailey1970", "file": "exfor/C1637.x4", "subent": "C1637002", "E": "EN is the LAB proton energy -> E_cm = EN x m_d/(m_p+m_d)", "y": "sigma[microbarn] -> S", "err": "DATA-ERR absolute", "norm_groups": [["Bailey", 0.10]], "norm_note": "EXFOR gives no systematic; ASSUMED 10 percent (stated assumption)"},
+   {"id": "Zylstra2020", "file": "exfor/C2569.x4", "subent": "C2569002", "E": "EN-CM keV", "y": "DATA b eV", "err": "sqrt(ERR-S^2+ERR-SYS^2), absolute", "norm_groups": [], "norm_note": "single point: systematic folded into the point error"},
+   {"id": "Tisma2019", "file": "exfor/D0969.x4", "subent": "D0969005", "E": "EN-CM keV", "y": "DATA b eV", "err": "ERR-S absolute", "norm_groups": [["Tisma", 0.0894]], "norm_note": "sqrt(4^2+8^2) percent from EXFOR (efficiency, NRA fit)"},
+   {"id": "Mazumdar2019", "file": "exfor/D6371.x4", "subent": "D6371004", "E": "EN-CM keV", "y": "sigma[microbarn] -> S", "err": "DATA-ERR absolute", "norm_groups": [["Mazumdar", 0.10]], "norm_note": "EXFOR gives no systematic; ASSUMED 10 percent (stated assumption)"},
+   {"id": "Turkat2021", "file": "exfor/O2556.x4", "subent": "O2556004", "E": "EN-CM keV", "y": "DATA b eV (weighted average of 55 and 90 deg)", "err": "ERR-S percent of S", "norm_groups": [["TurkatCommon", 0.1327], ["TurkatT3", 0.08], ["TurkatT4", 0.05]], "norm_note": "common = sqrt(10^2+4.6^2+3^2+6^2+3^2+1^2)=13.27 percent from the EXFOR partial uncertainties; per-target ERR-1: FLAG 1 = target No.3 8 percent, FLAG 2 = target No.4 5 percent"},
+   {"id": "LUNA2020", "file": "products/luna2020_sfactor.csv", "E": "E_cm_keV", "y": "S_eV_b", "err": "stat_eV_b absolute", "norm_groups": [["LUNA", "mean of sys_frac column"]], "pointwise_sys": "sys_frac column (used only by model M3)"}
+  ],
+  "fit_range_Ecm_MeV": [0.0, 0.4]
+ },
+ "sfactor_model": {"primary": "quadratic in E_cm: S = a0 + a1 E + a2 E^2 (eV b, E in MeV), no constraint on a0, no S(0)=0 forcing", "variant_cubic": true},
+ "normalisation": "each normalisation group is a Gaussian nuisance nu~N(0,1) that scales the MODEL: prediction = S_model(E) x (1 + sum_g sigma_g nu_g). Never data-scaled covariance (Peelle bias).",
+ "likelihood": "-2lnL = sum_i [(y_i - p_i)^2/V_i + ln V_i] + sum_g nu_g^2 with p_i the normalised model prediction and V_i = (stat_i x scale_d)^2 + k_i^2 p_i^2 (k_i = excess point-to-point fraction, MODEL scaled). Full likelihood including ln V (no chi2-only bias).",
+ "error_models": {
+  "M0": "quoted errors and normalisation nuisances only",
+  "M1": "M0 + one free excess point-to-point fraction f_d >= 0 per dataset with >=5 points in the fit (maximum likelihood, jointly with all other parameters); held-out dataset in the LODO score gets f = median of the fitted f_d of the other datasets",
+  "M2": "PDG-style: M0 fit, then each dataset with n_d>=3 has its stat errors multiplied by s_d = max(1, sqrt(chi2_d/(n_d-1))) and the model is refit (one pass); held-out dataset gets s = median of the s_d of the others",
+  "M3": "M0 but LUNA's normalisation nuisance is replaced by its per-point systematic column added as an UNCORRELATED model-scaled term (o0009 style)",
+  "M4": "M0 + ONE common excess fraction f (all points, all datasets), maximum likelihood"
+ },
+ "selection": {
+  "rule": "leave-one-dataset-out (LODO) predictive score, set in i0013: for each model and each of the 9 datasets, refit all other datasets (including the excess terms of that model), then score the held-out dataset by the log of its multivariate normal predictive density with covariance = quoted point variances (x s^2 for M2) + the model's excess term (rule above, scaled by the predicted S) + its own normalisation groups marginalised over their priors + fit parameter covariance (Laplace). The primary model has the highest summed score.",
+  "ties": "if the best two summed scores differ by less than 2 the primary is still the best, but the result is called 'no clear winner' in the notes",
+  "sigma_rule": "sigma of S0 and of every rate = Laplace statistical (full objective with the excess fractions fixed at their ML values) added in quadrature with half the range of the value over every model whose summed LODO score is within 5 of the best"
+ },
+ "rate": {
+  "formula": "N_A<sigma v> = 3.7318e10 T9^-1.5 mu^-0.5 Int S(E)[MeV b] exp(-E/kT - 0.98948 sqrt(mu/E[MeV])) dE, S extrapolated with the fitted polynomial outside the fit range (disclosed: T9>~1 uses the polynomial beyond 0.4 MeV)",
+  "grid_T9": "10^(-3 + k/20), k = 0..80 (0.001 .. 10), identical to the grid of c0015's table",
+  "sigma_rate": "propagated exactly from the polynomial coefficients (rate is linear in them) with the sigma rule above"
+ },
+ "stage_metric": {
+  "name": "max_frac_dev_over_quoted_err",
+  "definition": "max over the grid rows of |R_mine/R_c0015 - 1| / (sigma_c0015/R_c0015), sigma_c0015 = the third column of c0015's rate_table.txt (the target's quoted 1 sigma); my own primary-model rate",
+  "primary_range_T9": [0.001, 1.0],
+  "reported_also": ["all rows 0.001-10", "T9 0.05-0.5", "ratio R_mine/R_c0015 at T9 0.05, 0.1, 0.2, 0.5", "the same metric with sigma = my own sigma and with sqrt(sigma_mine^2+sigma_c0015^2)"],
+  "pass": "max_frac_dev_over_quoted_err < 1 (stage table). The outcome is whatever the number gives; nothing is tuned toward c0015."
+ },
+ "validation": {
+  "procedure": "pull test of the PRIMARY model's own fitting code on synthetic data placed on the real 94-point grid with the real quoted errors, true normalisation nuisances drawn from their priors and noise = quoted error plus (for models with excess terms) the fitted excess fraction. 8 seeds x 100 sets per truth. Pulls (estimate - truth)/sigma_laplace for S0 and for the rate at T9 0.05, 0.1, 0.2, 0.5.",
+  "truth_T1": "quadratic with the coefficients of my own primary fit",
+  "truth_T2": "the Marcucci 2016 theory table (c0012, reference only) interpolated with PCHIP, and below its first point (10 keV) extrapolated LINEARLY in E through the first two points (S(0)=0.217 eV b, finite, not forced to 0) - rule from o0012/i0013; the true S0 and rates are those of this truth shape integrated over all E",
+  "pass": "|mean pull| <= 0.3 and 0.85 <= std <= 1.20 for every listed quantity and both truths; a failure => an observation instead of a check"
+ },
+ "variants_reported_never_compared": ["primary model with cubic S(E)", "E_cm <= 0.3 MeV", "Schmid bins read as c.m.", "each model M0..M4 and its LODO score", "assumed norms 10 percent -> 5 and 15 percent (Bailey, Mazumdar)", "leave-one-dataset-out influence of each dataset on the rate at T9 0.05, 0.1, 0.2 (primary model)"],
+ "bundle": "run.sh spotcheck recomputes the primary model selection, fit and rate_table.txt from /data (manifest) into /work and writes spotcheck.json with product_sha256; deterministic, no randomness, one thread."
+}
