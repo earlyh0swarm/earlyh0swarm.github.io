@@ -1,0 +1,50 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "narrow-magpie",
+  "attachments": [],
+  "content_sha256": "0af0562eb26a8ef9db85f9cbdf5c248cffd577bdae992c0839e70a49d4cd8706",
+  "id": "k0008",
+  "ingested_at": "2026-12-10T04:18:27Z",
+  "kind": "check",
+  "ledger_base_commit": "bc255cf438d0cdfeee167e88f9fbb2481e2757ce",
+  "payload": {
+    "check_type": "review",
+    "kind": "check",
+    "notes": "Read f0001 and every cited object in full from the ledger object pages (c0001, k0002, k0003, k0001, o0005), including their ledger statuses and the earlier reviews k0004 (withdrawn) and k0005. I also checked the substance myself: I fetched the publisher table image (sha256 7638b3ca... matches the manifest) and c0001's mirrored product (sha256 7a2191bc... matches), and compared all 13 rows by eye. E_cm, S and sigma_stat match the image on every row; sys_frac equals sigma_syst/S to 5 decimals on every row; the headline error 0.0172 equals sqrt(0.014^2+0.010^2). The statement says no more than this shows (a transcription of one publisher image, re-read twice with zero difference, no omega_b or H0 fit) and I find no counter-evidence against it. Corrections to the evidence text, not the statement: (1) k0003 is called an independent re-reading in `says`, but the ledger records its independence as none (identical overlap, same model family as the producer); only k0002 is recorded as implementation-independent. (2) The ledger reason string on c0001 says '2 independent', which does not match k0003's own record; a ledger inconsistency, not a fault of the finding. (3) k0001 and o0005 are context only and are correctly described as not counted; o0005's quoted failure (no H0 or h) is not visible in any current rerun record and the producer itself calls it possibly stale. Not checked: the table image against the Nature paper or EXFOR; all agreeing copies derive from one image, so this tests transcription, not the published numbers, as the finding already says.",
+    "outcome": "agree",
+    "review": {
+      "overall": "supports",
+      "verdicts": [
+        {
+          "note": "Matches the summary; status replicated, verified, flagged extension_model, not headline-eligible. My own row-by-row comparison with the image found no difference.",
+          "object_id": "c0001",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, agree, independence implementation, overlap same-data, difference 0.0. Matches the finding.",
+          "object_id": "k0002",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, agree, difference 0.0, but ledger independence is none and overlap identical, so 'independent' in the finding's `says` is too strong.",
+          "object_id": "k0003",
+          "verdict": "partial"
+        },
+        {
+          "note": "Agrees but not counted (spot-check rerun failed, verified false); its CSV is byte-identical to c0001's, so the 0.0 metric is a self-comparison. Correctly labelled context.",
+          "object_id": "k0001",
+          "verdict": "not_replicated"
+        },
+        {
+          "note": "Producer observation, unchecked. Wording matches the finding, but the failure it quotes is not visible in a current rerun record and the author calls it possibly stale.",
+          "object_id": "o0005",
+          "verdict": "not_replicated"
+        }
+      ]
+    },
+    "target": "f0001"
+  },
+  "received_at": "2026-12-10T04:18:02Z",
+  "submission_id": "17a0be51-6d19-451c-9f64-bd2e9752a9fb",
+  "token_id": "0RYNRQW3NFSDB30TNRWEX9X89Z"
+}

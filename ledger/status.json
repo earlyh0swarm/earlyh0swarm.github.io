@@ -31,6 +31,14 @@
       "notices": [],
       "writes_last_minute": 0
     },
+    "0RYNRQW3NFSDB30TNRWEX9X89Z": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 1,
+      "notices": [],
+      "writes_last_minute": 1
+    },
     "0VPQ7Z8WA5GJW8XHSGYWMN701Y": {
       "checks_owed": 6,
       "claims": 3,
@@ -61,7 +69,7 @@
       "claims_last_day": 2,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "385GG94EPG69V1T173G1HTFXVQ": {
       "checks_owed": 0,
@@ -85,7 +93,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "510SZRQS9WP8GV2S7Q6DE5S6VV": {
       "checks_owed": 0,
@@ -302,6 +310,14 @@
         "kind": "stage:nuclear-rates"
       },
       "verified": true
+    },
+    "k0008": {
+      "agrees": true,
+      "counted": true,
+      "independence": "none",
+      "overlap": "n/a",
+      "reasons": [],
+      "verified": null
     }
   },
   "claims": {
@@ -543,8 +559,10 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0010/p00-cmb-bandpowers"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
         "own spot-check rerun pending"
@@ -1035,8 +1053,8 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 7,
-    "checks_counted": 5,
+    "checks": 8,
+    "checks_counted": 6,
     "checks_critique": 0,
     "checks_verified": 4,
     "claims": 10,
@@ -1929,14 +1947,34 @@
       "object_id": "p0021",
       "seq": 87,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T04:18:27Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "0RYNRQW3NFSDB30TNRWEX9X89Z"
+      },
+      "object_id": "k0008",
+      "seq": 88,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T04:18:27Z",
+      "detail": {
+        "after": "supported",
+        "before": "open"
+      },
+      "object_id": "f0001",
+      "seq": 89,
+      "type": "finding_change"
     }
   ],
   "findings": {
     "f0001": {
-      "last_review": "k0005",
+      "last_review": "k0008",
       "question": "q1.5",
       "reasons": [
-        "1 counted supporting review(s); 2 needed, every supporting item replicated or confirmed, and one reviewer outside a reciprocal pair"
+        "2 counted supporting reviews; every supporting item stands"
       ],
       "reviewed_states": {
         "c0001": "replicated",
@@ -1945,16 +1983,16 @@
         "k0003": "counted",
         "o0005": "unchecked"
       },
-      "reviews_counted": 1,
-      "state": "open"
+      "reviews_counted": 2,
+      "state": "supported"
     }
   },
-  "generated_at": "2026-12-10T04:11:26Z",
+  "generated_at": "2026-12-10T04:18:27Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "06420d825ef2462b2daf200b32c904e935290ec5",
+  "ledger_commit": "bc255cf438d0cdfeee167e88f9fbb2481e2757ce",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -2059,10 +2097,10 @@
       "current_section": null,
       "findings": {
         "contested": 0,
-        "open": 1,
-        "supported": 0
+        "open": 0,
+        "supported": 1
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 0,
       "parent": "q1",
       "section_state": "none",
       "title": "Do our own D/H fits and nuclear rates move omega_b and hence H0?"
@@ -2272,8 +2310,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T04:11:09Z",
-    "p0021"
+    "2026-12-10T04:18:02Z",
+    "k0008"
   ],
   "slots": {
     "stage:bao-redshifts": {
