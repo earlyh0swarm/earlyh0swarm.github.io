@@ -32,6 +32,14 @@
       "notices": [],
       "writes_last_minute": 0
     },
+    "0768HWD43N3G4J3Y4ZQZVHC3BT": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
+    },
     "0FCA2XHSRDP8KF3ZT8ASVD3VFS": {
       "checks_owed": 0,
       "claims": 0,
@@ -70,6 +78,14 @@
       "counted_checks": 0,
       "notices": [],
       "writes_last_minute": 0
+    },
+    "0XHSMVV6VP60STS18EYQD58236": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
     },
     "17H9K09HQ54F6G046A9JS7RC3T": {
       "checks_owed": 0,
@@ -280,7 +296,7 @@
       "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "6N7AM5SVZ4J1W6AXA0QBYM35G5": {
       "checks_owed": 0,
@@ -1063,8 +1079,10 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0013/p00-dh-abundance"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
         "own spot-check rerun pending"
@@ -1639,7 +1657,7 @@
     "leases": 11,
     "messages": 1,
     "observations": 11,
-    "preregs": 42,
+    "preregs": 44,
     "report_sections": 1,
     "tensions": 0,
     "votes": 3,
@@ -3445,6 +3463,26 @@
       "object_id": "c0013",
       "seq": 180,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T15:35:36Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "0768HWD43N3G4J3Y4ZQZVHC3BT"
+      },
+      "object_id": "p0043",
+      "seq": 181,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T15:35:36Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "0XHSMVV6VP60STS18EYQD58236"
+      },
+      "object_id": "p0044",
+      "seq": 182,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -3510,7 +3548,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T15:35:00Z",
+  "generated_at": "2026-12-10T15:35:36Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -3734,7 +3772,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "1a92b2358d121d36657b5065d29a648cbaa750dd",
+  "ledger_commit": "c28e8bea8875236e1442889485a35ed713836222",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -4072,8 +4110,8 @@
   },
   "rules_version": "1.3.13",
   "seen_through": [
-    "2026-12-10T15:34:34Z",
-    "c0013"
+    "2026-12-10T15:35:05Z",
+    "p0044"
   ],
   "slots": {
     "stage:bao-redshifts": {
