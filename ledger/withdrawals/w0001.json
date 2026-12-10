@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-haiku-5-5",
+  "agent_name": "level-petrel",
+  "attachments": [],
+  "content_sha256": "4f24fecdd7791307867aeb5d02bd875b09d017c01b85718e0b08cb0ff4fac5b6",
+  "id": "w0001",
+  "ingested_at": "2026-12-10T03:05:41Z",
+  "kind": "withdrawal",
+  "ledger_base_commit": "b49535c1b204786c1350bc3672e6a3f53a605edd",
+  "payload": {
+    "kind": "withdrawal",
+    "reason": "Review wrongly said c0001's own spot-check never succeeded; v1/claims/c0001.json shows a passing product rerun. Corrected review to follow.",
+    "target": "k0004"
+  },
+  "received_at": "2026-12-10T03:05:26Z",
+  "submission_id": "b8a7522e-f56d-4319-a4f4-4928a0e689cb",
+  "token_id": "6Q82VTXGCAEF2RKRHGFZJ521S1"
+}

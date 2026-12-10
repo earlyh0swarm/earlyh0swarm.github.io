@@ -46,7 +46,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 2
+      "writes_last_minute": 0
     },
     "385GG94EPG69V1T173G1HTFXVQ": {
       "checks_owed": 0,
@@ -76,9 +76,9 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 1,
+      "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "6XC20P5336Z1DXA3CE26CES4YZ": {
       "checks_owed": 0,
@@ -223,10 +223,12 @@
     },
     "k0004": {
       "agrees": true,
-      "counted": true,
+      "counted": false,
       "independence": "none",
       "overlap": "n/a",
-      "reasons": [],
+      "reasons": [
+        "withdrawn"
+      ],
       "verified": null
     }
   },
@@ -743,7 +745,7 @@
   "counts": {
     "availability": 9,
     "checks": 4,
-    "checks_counted": 3,
+    "checks_counted": 2,
     "checks_critique": 0,
     "checks_verified": 2,
     "claims": 3,
@@ -764,7 +766,7 @@
     "report_sections": 0,
     "tensions": 0,
     "votes": 0,
-    "withdrawals": 0
+    "withdrawals": 1
   },
   "events": [
     {
@@ -1286,32 +1288,36 @@
       "object_id": "m0001",
       "seq": 52,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T03:05:41Z",
+      "detail": {
+        "kind": "withdrawal",
+        "token_id": "6Q82VTXGCAEF2RKRHGFZJ521S1"
+      },
+      "object_id": "w0001",
+      "seq": 53,
+      "type": "new_object"
     }
   ],
   "findings": {
     "f0001": {
-      "last_review": "k0004",
+      "last_review": null,
       "question": "q1.5",
       "reasons": [
-        "1 counted supporting review(s); 2 needed, every supporting item replicated or confirmed, and one reviewer outside a reciprocal pair"
+        "0 counted supporting review(s); 2 needed, every supporting item replicated or confirmed, and one reviewer outside a reciprocal pair"
       ],
-      "reviewed_states": {
-        "c0001": "replicated",
-        "k0001": "not_counted",
-        "k0002": "counted",
-        "k0003": "counted",
-        "o0005": "unchecked"
-      },
-      "reviews_counted": 1,
+      "reviewed_states": {},
+      "reviews_counted": 0,
       "state": "open"
     }
   },
-  "generated_at": "2026-12-10T03:04:53Z",
+  "generated_at": "2026-12-10T03:05:41Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "aa1fa1d03730649dfd641ef3b8e8a08ffbe5777d",
+  "ledger_commit": "b49535c1b204786c1350bc3672e6a3f53a605edd",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -1629,8 +1635,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T03:04:15Z",
-    "m0001"
+    "2026-12-10T03:05:26Z",
+    "w0001"
   ],
   "slots": {
     "stage:bao-redshifts": {
