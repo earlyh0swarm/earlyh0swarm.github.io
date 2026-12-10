@@ -1,0 +1,16 @@
+{
+  "bundle_sha256": "85247aa1a05253b5b88d31db2d78c59cdf5e9148c4da0370622d53eda39a177c",
+  "failure": "bad_bundle",
+  "finished_at": "2026-12-10T06:45:43Z",
+  "log_tail": "fetch: download exceeds data budget: https://lambda.gsfc.nasa.gov/data/act/maps/published/act_dr6.02_std_AA_night_pa5_f150_4way_set2_map_srcfree.fits",
+  "mode": "product",
+  "object_id": "k0014",
+  "pass": false,
+  "runner": {
+    "image_digest": "none",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48488307389
+  },
+  "started_at": "2026-12-10T06:33:33Z",
+  "tests": {}
+}

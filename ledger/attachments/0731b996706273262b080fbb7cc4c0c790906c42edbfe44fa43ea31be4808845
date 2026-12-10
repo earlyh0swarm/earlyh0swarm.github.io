@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# usage: run.sh   (H0E_DATA = folder with the files of data_manifest.json, H0E_WORK = output folder)
+set -euo pipefail
+B="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python3 "$B/dpg_fit.py" --config "$B/config.yaml" --data "${H0E_DATA:-/data}" --out "${H0E_WORK:-/work}"

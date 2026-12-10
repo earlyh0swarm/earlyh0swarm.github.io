@@ -1,0 +1,5 @@
+FROM python:3.11-slim
+RUN pip install --no-cache-dir numpy==1.26.4 scipy==1.11.4 pyyaml==6.0.1
+COPY . /bundle
+ENV H0E_DATA=/data H0E_WORK=/work
+CMD ["bash", "/bundle/run.sh"]

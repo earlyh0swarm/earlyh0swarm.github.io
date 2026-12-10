@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Own d(p,g)3He S-factor fit with model-scaled normalisation nuisances and thermonuclear rate table.
+Uses exfor.py (starter EXFOR reader) only to parse x4 files. numpy/scipy/pyyaml. Python 3.8 compatible."""
+import argparse, csv, hashlib, json, math, os, sys
+import numpy as np, yaml
+from scipy.optimize import least_squares
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exfor
+
+MP, MD = exfor.M_P, exfor.M_D
+MU = MP * MD / (MP + MD)
+T9 = np.logspace(-3, 1, 500)
+
+def rows_for(d, data, emax):
+    sub = exfor.read_subentries(os.path.join(data, d["file"]))[d["subent"]]
+    dd = dict(d)
+    if dd.get("energy_frame") == "minmax_lab_p":
+        u = sub["data"]["EN-MIN"][0]
+        e = [(a + b) / 2 * exfor.E_UNITS[u] * MD / (MP + MD) for a, b in zip(sub["data"]["EN-MIN"][1], sub["data"]["EN-MAX"][1])]
+        vu, vals = sub["data"][d["value"]]
+        out = []
+        for E, v in zip(e, vals):
+            S = v * exfor.S_UNITS[vu]
+            out.append((E, S, S * d["stat_frac_if_missing"]))
+        return out
+    dd.pop("sys_frac", None)
+    r = exfor.to_sfactor_rows(dict(dd, sys_frac=0.0), sub)
+    return [(x["E"], x["S"], x["stat"]) for x in r]
+
+def collect(cfg, data):
+    emax = cfg["fit"]["e_max_mev"]; pts = []; norms = {}
+    for p in cfg["products"]:
+        rows = [l for l in open(os.path.join(data, p["file"])) if not l.lstrip().startswith("#")]
+        rd = list(csv.DictReader(rows)); fr = float(np.mean([float(r["sys_frac"]) for r in rd]))
+        norms[p["dataset"]] = fr
+        for r in rd:
+            pts.append((p["dataset"], float(r["E_cm_keV"]) * 1e-3, float(r["S_eV_b"]) * 1e-6, float(r["stat_eV_b"]) * 1e-6))
+    for d in cfg["datasets"]:
+        norms[d["dataset"]] = float(d.get("sys_frac", cfg["fit"]["sys_frac_default"]))
+        for E, S, s in rows_for(d, data, emax):
+            pts.append((d["dataset"], E, S, s))
+    pts = [p for p in pts if 0 < p[1] <= emax]
+    return pts, norms
+
+def fit(pts, norms, deg):
+    names = sorted(set(p[0] for p in pts)); idx = {n: i for i, n in enumerate(names)}
+    E = np.array([p[1] for p in pts]); S = np.array([p[2] for p in pts]); sg = np.array([p[3] for p in pts])
+    di = np.array([idx[p[0]] for p in pts]); sn = np.array([norms[n] for n in names])
+    nd = len(names)
+    def resid(x):
+        a, f = x[:deg + 1], x[deg + 1:]
+        model = np.polyval(a[::-1], E) * f[di]
+        return np.concatenate([(S - model) / sg, (f - 1) / sn])
+    x0 = np.concatenate([[0.2e-6 * 0 + 2e-7] + [0.0] * deg, np.ones(nd)])
+    x0[0] = 2e-7
+    sol = least_squares(resid, x0, x_scale=np.concatenate([[1e-7, 1e-6, 1e-5][:deg + 1], np.ones(nd)]), xtol=1e-14, ftol=1e-14, gtol=1e-14)
+    J = sol.jac; cov = np.linalg.inv(J.T @ J)
+    chi2 = float(np.sum(sol.fun ** 2)); r = sol.fun
+    return sol.x, cov, chi2, len(pts) - (deg + 1), names, float(np.sum(r[:len(pts)] ** 2)), float(np.sum(r[len(pts):] ** 2))
+
+def rate(a, t9):
+    out = np.empty(len(t9)); b = 0.989534 * math.sqrt(MU)
+    for i, t in enumerate(t9):
+        kt = t / 11.605; e0 = (b * kt / 2) ** (2 / 3); w = 4 * math.sqrt(e0 * kt / 3)
+        e = np.linspace(max(e0 - 6 * w, 1e-7), e0 + 10 * w, 4000)
+        out[i] = 3.7318e10 / math.sqrt(MU) * t ** -1.5 * np.trapz(np.polyval(a[::-1], e) * np.exp(-11.605 * e / t - b / np.sqrt(e)), e)
+    return out
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--config"); ap.add_argument("--data"); ap.add_argument("--out")
+    A = ap.parse_args(); cfg = yaml.safe_load(open(A.config)); deg = cfg["fit"]["degree"]
+    pts, norms = collect(cfg, A.data)
+    x, cov, chi2, dof, names, chi2d, chi2n = fit(pts, norms, deg)
+    a = x[:deg + 1]; pc = cov[:deg + 1, :deg + 1]
+    rng = np.random.default_rng(cfg["fit"]["seed"])
+    draws = rng.multivariate_normal(a, pc, size=cfg["fit"]["n_mc"])
+    central = rate(a, T9); mc = np.array([rate(d, T9) for d in draws])
+    lo, med, hi = np.percentile(mc, [15.865, 50, 84.135], axis=0); frac = 0.5 * (hi - lo) / med
+    os.makedirs(A.out, exist_ok=True)
+    tp = os.path.join(A.out, "rate_table.txt")
+    with open(tp, "w") as fh:
+        fh.write("# d(p,g)3He rate, own quadratic S-factor fit, model-scaled normalisation nuisances; T9, N_A<sv> cm3/mol/s (central), 1+frac_err\n")
+        for t, m, f in zip(T9, central, frac):
+            fh.write("%.18e %.18e %.18e\n" % (t, m, 1 + f))
+    sha = hashlib.sha256(open(tp, "rb").read()).hexdigest()
+    refp = os.path.join(A.data, cfg["reference"]["table"])
+    tt = np.logspace(math.log10(0.05), math.log10(0.5), 50)
+    mine = np.exp(np.interp(np.log(tt), np.log(T9), np.log(central)))
+    cmp_ = {}
+    if os.path.exists(refp):   # optional comparison-only table; not in data_manifest.json of this check
+        ref = np.loadtxt(refp)
+        lr = np.exp(np.interp(np.log(tt), np.log(ref[:, 0]), np.log(ref[:, 1]))); lerr = np.interp(np.log(tt), np.log(ref[:, 0]), ref[:, 2]) - 1
+        cmp_ = {"ratio_to_reference_range": [float((mine / lr).min()), float((mine / lr).max())],
+                "max_frac_dev_vs_reference_over_quoted_err": float((np.abs(mine / lr - 1) / lerr).max())}
+    res = {"S0_eV_b": a[0] * 1e6, "S0_err_eV_b": math.sqrt(pc[0, 0]) * 1e6, "coef_MeV_b": a.tolist(), "chi2": chi2, "chi2_data": chi2d,
+           "chi2_nuisance": chi2n, "dof": dof, "npts": len(pts), "norm_factors": dict(zip(names, x[deg + 1:].tolist())),
+           **cmp_,
+           "rate_sha256": sha, "size": os.path.getsize(tp), "points_per_dataset": {n: sum(1 for p in pts if p[0] == n) for n in names}}
+    json.dump(res, open(os.path.join(A.out, "result.json"), "w"), indent=1)
+    print(json.dumps({k: res[k] for k in ["S0_eV_b", "S0_err_eV_b", "chi2", "dof", "npts", "rate_sha256"]}))
+main()
