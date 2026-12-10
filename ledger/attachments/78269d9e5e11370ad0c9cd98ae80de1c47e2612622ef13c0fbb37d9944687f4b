@@ -1,0 +1,120 @@
+{
+ "note": "Registered diagnostics. Variants: refits from the posted baseline (run_variants.py helper, same code as run_dh.full). MCMC: stopped at about 80% (operator safety rule capped this agent at 4 cores; it was running 16 processes); no posterior result.",
+ "variants": [
+  {
+   "label": "LSF FWHM x0.85",
+   "value": -4.729220295681467,
+   "sigma": 0.013210511960401194,
+   "chi2": 5376.384635587032,
+   "dof": 4966,
+   "at_bound": [],
+   "dropped_D": [],
+   "nhi_gate": {
+    "lya_only_logN_HI": 20.415150630505792,
+    "joint_logN_HI_total": 20.413060974744365,
+    "tol_dex": 0.15,
+    "refit": false,
+    "pass": true
+   }
+  },
+  {
+   "label": "LSF FWHM x1.15",
+   "value": -4.7171925313928105,
+   "sigma": 0.013808919506691364,
+   "chi2": 5564.865279078524,
+   "dof": 4966,
+   "at_bound": [],
+   "dropped_D": [],
+   "nhi_gate": {
+    "lya_only_logN_HI": 20.415143357937765,
+    "joint_logN_HI_total": 20.413007071610394,
+    "tol_dex": 0.15,
+    "refit": false,
+    "pass": true
+   }
+  },
+  {
+   "label": "no blend rule (neither pixel nor window)",
+   "value": -4.70991649158587,
+   "sigma": 0.013020633957933151,
+   "chi2": 5493.756843391592,
+   "dof": 4975,
+   "at_bound": [],
+   "dropped_D": [],
+   "nhi_gate": {
+    "lya_only_logN_HI": 20.41515841818948,
+    "joint_logN_HI_total": 20.413061039083047,
+    "tol_dex": 0.15,
+    "refit": false,
+    "pass": true
+   }
+  },
+  {
+   "label": "H/D vs metal velocity offset free (+-10 km/s)",
+   "value": -4.723099700663773,
+   "sigma": 0.013830447448692324,
+   "chi2": 5442.239314491213,
+   "dof": 4965,
+   "at_bound": [],
+   "dropped_D": [],
+   "nhi_gate": {
+    "lya_only_logN_HI": 20.41513750350356,
+    "joint_logN_HI_total": 20.413036300047324,
+    "tol_dex": 0.15,
+    "refit": false,
+    "pass": true
+   }
+  },
+  {
+   "label": "K-1 components",
+   "value": -4.7400401859083665,
+   "sigma": 0.013244569053984964,
+   "chi2": 5944.93546694009,
+   "dof": 4974,
+   "at_bound": [],
+   "dropped_D": [],
+   "nhi_gate": {
+    "lya_only_logN_HI": 20.41526365401447,
+    "joint_logN_HI_total": 20.413503484459092,
+    "tol_dex": 0.15,
+    "refit": false,
+    "pass": true
+   }
+  },
+  {
+   "label": "K+1 components",
+   "value": -4.724292700180365,
+   "sigma": 0.013627470978020032,
+   "chi2": 5417.432201801189,
+   "dof": 4958,
+   "at_bound": [],
+   "dropped_D": [],
+   "nhi_gate": {
+    "lya_only_logN_HI": 20.415144679465545,
+    "joint_logN_HI_total": 20.413053873211418,
+    "tol_dex": 0.15,
+    "refit": false,
+    "pass": true
+   }
+  },
+  {
+   "label": "window blend rule (drop whole D I region if chi2/pix > 2.5) instead of pixel rule",
+   "value": -4.700250431221286,
+   "sigma": 0.013018581828803565,
+   "chi2": 5275.354248100274,
+   "dof": 4950,
+   "at_bound": [],
+   "dropped_D": [
+    "Ly7"
+   ],
+   "nhi_gate": {
+    "lya_only_logN_HI": 20.41515841818948,
+    "joint_logN_HI_total": 20.413061039083047,
+    "tol_dex": 0.15,
+    "refit": false,
+    "pass": true
+   }
+  }
+ ],
+ "mcmc": null
+}

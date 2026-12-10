@@ -1,0 +1,15 @@
+#!/bin/sh
+# Bundle contract: run.sh [full|spotcheck].
+#   spotcheck: writes $H0E_WORK/spotcheck.json with chi2_at_bestfit (chi2 of the posted best fit in
+#              dh_result.json, recomputed from the 16 raw UVES files under $H0E_DATA/uves) and
+#              product_sha256 (sha256 of the dh_result.json it read). Needs about 1 CPU-min.
+#   full:      the whole analysis (co-add, metal stage, joint fit, emcee, variants) -> $H0E_WORK/dh_result_full.json
+set -eu
+mode="${1:-full}"
+B="${H0E_BUNDLE:-/bundle}"; D="${H0E_DATA:-/data}"; W="${H0E_WORK:-/work}"
+export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 MPLCONFIGDIR=/tmp
+if [ "$mode" = "spotcheck" ]; then
+  python "$B/dh_check.py" spotcheck --config "$B/dh_j1419_check_config.json" --data "$D/uves" --result "$B/dh_result.json" --out "$W"
+else
+  python "$B/dh_check.py" full --config "$B/dh_j1419_check_config.json" --data "$D/uves" --out "$W"
+fi

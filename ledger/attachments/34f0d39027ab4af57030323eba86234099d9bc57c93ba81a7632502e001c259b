@@ -1,0 +1,268 @@
+{
+ "_about": "Independent D/H check of the z=3.0497 DLA towards SDSS J1419+0829 from the 16 UVES Phase-3 1D spectra of 085.A-0109(A). Own co-add and own Voigt code. Velocities relative to z_guess.",
+ "z_guess": 3.04973,
+ "coadd": {
+  "dv_kms": 2.5,
+  "flux_column": "FLUX",
+  "clip_sigma": 4.0,
+  "air_to_vacuum": "Morton2000",
+  "frame": "barycentric (ESO QC VRAD BARYCOR)"
+ },
+ "lsf": "Gaussian, FWHM = c/SPEC_RES per arm (header) x lsf_scale",
+ "lsf_scale": 1.0,
+ "fine_dv": 0.5,
+ "metal_windows": {
+  "OI_1302": [
+   -150,
+   150,
+   1
+  ],
+  "SiII_1304": [
+   -150,
+   150,
+   1
+  ],
+  "SiII_1260": [
+   -150,
+   150,
+   1
+  ],
+  "SiII_1526": [
+   -150,
+   150,
+   1
+  ],
+  "CII_1334": [
+   -150,
+   150,
+   1
+  ],
+  "FeII_1608": [
+   -150,
+   150,
+   1
+  ]
+ },
+ "lyman_windows": {
+  "Lya": [
+   -4000,
+   4000,
+   5
+  ],
+  "Lyb": [
+   -1500,
+   1500,
+   3
+  ],
+  "Lyg": [
+   -700,
+   700,
+   2
+  ],
+  "Lyd": [
+   -500,
+   500,
+   2
+  ],
+  "Ly5": [
+   -300,
+   300,
+   1
+  ],
+  "Ly6": [
+   -300,
+   300,
+   1
+  ],
+  "Ly7": [
+   -300,
+   300,
+   1
+  ],
+  "Ly8": [
+   -300,
+   300,
+   1
+  ],
+  "Ly9": [
+   -300,
+   260,
+   1
+  ],
+  "Ly10": [
+   -260,
+   195,
+   1
+  ],
+  "Ly11": [
+   -200,
+   150,
+   1
+  ],
+  "Ly12": [
+   -155,
+   120,
+   1
+  ]
+ },
+ "K_max": 3,
+ "bic_delta": 10.0,
+ "metal_stage_T": 10000.0,
+ "dh_init": -4.6,
+ "dv_HD_free": false,
+ "dv_HD_bound": 10.0,
+ "extra_order": 0,
+ "max_nfev": 400,
+ "mask": {
+  "iterations": 5,
+  "neg_sigma": 3.0,
+  "min_run": 2,
+  "pad": 1,
+  "pos_sigma": 4.0,
+  "protect_D_kms": 20.0,
+  "protect_metal_kms": 40.0
+ },
+ "blend": {
+  "region_kms": 15.0,
+  "chi2pp": 2.5,
+  "min_pix": 5,
+  "drop_kms": 25.0,
+  "mode": "pixel",
+  "pix_sigma": 3.0,
+  "pix_pad": 1,
+  "pix_iterations": 3,
+  "about": "mode=pixel (registered): after masking, inside the D I region (|v| < drop_kms about each component's D I line) of every Lyman window, mask only pixels whose data lie below the model by more than pix_sigma, padded by pix_pad, refit, up to pix_iterations times. mode=window (the old rule: drop the whole D I region if its chi2/pixel > chi2pp) is kept as a variant. Chosen over window and none by synthetic tests (6 seeds each): rms pull window 2.75, none 5.87 (all positive), pixel 2.00."
+ },
+ "error": "Jacobian (Laplace) covariance at the optimum, parameters at bounds excluded, inflated by sqrt(reduced chi2) if > 1, then multiplied by error_inflation.factor",
+ "variants": [
+  {
+   "label": "LSF FWHM x0.85",
+   "set": {
+    "lsf_scale": 0.85
+   },
+   "masks": "baseline"
+  },
+  {
+   "label": "LSF FWHM x1.15",
+   "set": {
+    "lsf_scale": 1.15
+   },
+   "masks": "baseline"
+  },
+  {
+   "label": "continuum order +1 in every Lyman window",
+   "set": {
+    "extra_order": 1
+   },
+   "masks": "rederive"
+  },
+  {
+   "label": "no blend rule (neither pixel nor window)",
+   "set": {},
+   "masks": "rederive",
+   "blend": false
+  },
+  {
+   "label": "H/D vs metal velocity offset free (+-10 km/s)",
+   "set": {
+    "dv_HD_free": true
+   },
+   "masks": "baseline"
+  },
+  {
+   "label": "K-1 components",
+   "K_offset": -1,
+   "masks": "baseline"
+  },
+  {
+   "label": "K+1 components",
+   "K_offset": 1,
+   "masks": "baseline"
+  },
+  {
+   "label": "co-add from FLUX_REDUCED (uncalibrated) instead of FLUX",
+   "coadd_flux_column": "FLUX_REDUCED",
+   "masks": "rederive"
+  },
+  {
+   "label": "window blend rule (drop whole D I region if chi2/pix > 2.5) instead of pixel rule",
+   "set": {
+    "blend": {
+     "region_kms": 15.0,
+     "chi2pp": 2.5,
+     "min_pix": 5,
+     "drop_kms": 25.0,
+     "mode": "window",
+     "pix_sigma": 3.0,
+     "pix_pad": 1,
+     "pix_iterations": 3,
+     "about": "mode=pixel (registered): after masking, inside the D I region (|v| < drop_kms about each component's D I line) of every Lyman window, mask only pixels whose data lie below the model by more than pix_sigma, padded by pix_pad, refit, up to pix_iterations times. mode=window (the old rule: drop the whole D I region if its chi2/pixel > chi2pp) is kept as a variant. Chosen over window and none by synthetic tests (6 seeds each): rms pull window 2.75, none 5.87 (all positive), pixel 2.00."
+    }
+   },
+   "masks": "rederive"
+  }
+ ],
+ "mcmc": {
+  "run": true,
+  "walkers": 64,
+  "steps": 5000,
+  "processes": 16,
+  "conv_factor": 30,
+  "burn": "first third",
+  "prior": "flat within fit bounds",
+  "seed": 12345,
+  "role": "diagnostic only; not the reported value"
+ },
+ "reporting_rule": "Report the deterministic Laplace optimum of logDH (no random numbers; recomputed by run.sh spotcheck) with sigma = Laplace sigma x error_inflation.factor. The emcee posterior (mcmc block) is a reported diagnostic only. Variants are refits at the optimum (no mcmc) and are never combined into the value.",
+ "continuum": "per-window Legendre polynomial of the given order, coefficients solved by weighted linear least squares at every model evaluation (profiled, variable projection)",
+ "new_comp_v_grid": [
+  -60,
+  -45,
+  -30,
+  -20,
+  -10,
+  -5,
+  5,
+  10,
+  20,
+  30,
+  45,
+  60
+ ],
+ "joint_multistart": {
+  "run": true,
+  "start_logN_HI": [
+   20.3
+  ],
+  "gate_dex": 0.15,
+  "about": "Before masking: refit from 2K starts (each component in turn carries the main H I column, logN = 20.3 or the Lya-only estimate; others 17.0); keep the lowest chi2. After masking, before the blend rule: N(HI) gate |log N_HI,total(joint) - log N_HI(Lya-only damped fit, b=15 km/s, same mask)| <= gate_dex; if it fails, repeat the multistart with the current masks and keep the lowest chi2; the gate result is recorded (nhi_gate) and not used to select anything else."
+ },
+ "error_inflation": {
+  "factor": 3.04,
+  "seeds": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18
+  ],
+  "source": "rms of the pulls of 18 runs of code/synth_pipeline_test.py (seeds 1-18, truth log D/H = -4.60, real co-add pixel grid and errors, random forest H I lines) with this config: rms pull 3.041",
+  "measured_bias_dex": -0.0205,
+  "measured_bias_se_dex": 0.011,
+  "synthetic_logDH_scatter_dex": 0.0465,
+  "bias_correction": "none (the measured bias is reported, not subtracted)"
+ }
+}

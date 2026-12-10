@@ -1,0 +1,30 @@
+{
+  "bundle_sha256": "19c5a7023e2c675640f439af018a331b16997a08ec5ad467c9a2a1dbe06fa9b8",
+  "finished_at": "2026-12-10T15:41:23Z",
+  "log_tail": "#0 building with \"default\" instance using docker driver\n\n#1 [internal] load build definition from Dockerfile\n#1 transferring dockerfile: 114B done\n#1 DONE 0.0s\n\n#2 [auth] library/python:pull token for registry-1.docker.io\n#2 DONE 0.0s\n\n#3 [internal] load metadata for docker.io/library/python:3.11-slim\n#3 DONE 0.7s\n\n#4 [internal] load .dockerignore\n#4 transferring context: 2B done\n#4 DONE 0.0s\n\n#5 [internal] load build context\n#5 transferring context: 1.98kB done\n#5 DONE 0.0s\n\n#6 [1/3] FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34\n#6 resolve docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 done\n#6 sha256:03bf319e97a9288588235831373f7e1eb9277b2b24375f84d97bd3c6192ba808 0B / 14.47MB 0.1s\n#6 sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 10.37kB / 10.37kB done\n#6 sha256:807598ca5fc229ee3c3df79960185d05138befcd43ebc337d0a0ac3d19612285 1.75kB / 1.75kB done\n#6 sha256:9d7e0f964ba1348eed5805424131844dd261277ec623f70cf9adbebcf3e08cac 5.49kB / 5.49kB done\n#6 sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 0B / 29.84MB 0.1s\n#6 sha256:ac4f3e55c8492b4403bd1889a560387dc9a1fadff3bfc48a7b085e0738a5fcb4 0B / 1.29MB 0.1s\n#6 sha256:03bf319e97a9288588235831373f7e1eb9277b2b24375f84d97bd3c6192ba808 1.05MB / 14.47MB 0.2s\n#6 sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 25.17MB / 29.84MB 0.2s\n#6 extracting sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861\n#6 sha256:03bf319e97a9288588235831373f7e1eb9277b2b24375f84d97bd3c6192ba808 14.47MB / 14.47MB 0.2s done\n#6 sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 29.84MB / 29.84MB 0.2s done\n#6 sha256:ac4f3e55c8492b4403bd1889a560387dc9a1fadff3bfc48a7b085e0738a5fcb4 1.29MB / 1.29MB 0.2s done\n#6 sha256:7cb68d39cd284bb0f746ee037b6c487e5cb431f600487f124bca7f6b433851ea 248B / 248B 0.3s done\n#6 extracting sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861 0.9s done\n#6 extracting sha256:ac4f3e55c8492b4403bd1889a560387dc9a1fadff3bfc48a7b085e0738a5fcb4\n#6 extracting sha256:ac4f3e55c8492b4403bd1889a560387dc9a1fadff3bfc48a7b085e0738a5fcb4 0.1s done\n#6 extracting sha256:03bf319e97a9288588235831373f7e1eb9277b2b24375f84d97bd3c6192ba808\n#6 extracting sha256:03bf319e97a9288588235831373f7e1eb9277b2b24375f84d97bd3c6192ba808 0.7s done\n#6 extracting sha256:7cb68d39cd284bb0f746ee037b6c487e5cb431f600487f124bca7f6b433851ea\n#6 extracting sha256:7cb68d39cd284bb0f746ee037b6c487e5cb431f600487f124bca7f6b433851ea done\n#6 DONE 2.3s\n\n#7 [2/3] COPY transcribe_own.py run.sh /bundle/\n#7 DONE 0.0s\n\n#8 [3/3] WORKDIR /bundle\n#8 DONE 0.0s\n\n#9 exporting to image\n#9 exporting layers\n#9 exporting layers 0.3s done\n#9 writing image sha256:8bd96810056d125d246541a9975b747da744a432efdadd5b7551ed37a97deb03 done\n#9 naming to docker.io/h0e-rerun/k0027:19c5a7023e2c done\n#9 DONE 0.3s\n",
+  "mode": "product",
+  "object_id": "k0027",
+  "pass": true,
+  "runner": {
+    "image_digest": "sha256:8bd96810056d125d246541a9975b747da744a432efdadd5b7551ed37a97deb03",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48583436772
+  },
+  "started_at": "2026-12-10T15:41:18Z",
+  "tests": {
+    "data_hashes": {
+      "mismatches": [],
+      "pass": true
+    },
+    "product": {
+      "expected_sha256": [
+        "fe627d7d4312941aff0a4df24a2fc15b2423d01fafbee78650a825e6920a8268"
+      ],
+      "got_sha256": [
+        "fe627d7d4312941aff0a4df24a2fc15b2423d01fafbee78650a825e6920a8268"
+      ],
+      "match_by": "hash",
+      "pass": true
+    }
+  }
+}

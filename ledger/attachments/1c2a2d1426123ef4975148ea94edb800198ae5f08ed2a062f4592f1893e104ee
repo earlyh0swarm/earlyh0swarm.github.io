@@ -1,0 +1,865 @@
+"""dh_check.py: brisk-hawk's D/H check code for J1419+0829, merged from atomic.py, voigt.py, reduce.py, fit.py and
+run_dh.py (identical source, local imports removed) so the bundle fits the attachment limit.
+Usage: python dh_check.py full|spotcheck --config CFG --data DIR --out DIR [--result RESULT.json]"""
+
+# ======================= atomic.py =======================
+"""Atomic data (vacuum wavelengths, Angstrom; oscillator strengths; damping Gamma s^-1).
+H I Lyman series from Morton (2003, ApJS 149, 205) as tabulated in common VP compilations.
+D I wavelengths derived from H I by the reduced-mass isotope shift (same f, Gamma).
+Metal lines: Morton (2003)."""
+import numpy as np
+
+ME_OVER_MP = 5.44617021e-4
+MD_OVER_MP = 1.99900750   # deuteron / proton mass ratio
+# lambda_D / lambda_H = (1 + me/M_D) / (1 + me/M_H)  (reduced mass, energies scale with mu)
+ISO = (1.0 + ME_OVER_MP / MD_OVER_MP) / (1.0 + ME_OVER_MP)
+
+# (name, lambda0, f, Gamma)
+HI = [
+    ("Lya",  1215.6701, 0.416400, 6.265e8),
+    ("Lyb",  1025.7223, 0.079120, 1.897e8),
+    ("Lyg",   972.5368, 0.029000, 8.127e7),
+    ("Lyd",   949.7431, 0.013940, 4.204e7),
+    ("Ly5",   937.8035, 0.007799, 2.450e7),
+    ("Ly6",   930.7483, 0.004814, 1.236e7),
+    ("Ly7",   926.2257, 0.003183, 8.255e6),
+    ("Ly8",   923.1504, 0.002216, 5.785e6),
+    ("Ly9",   920.9631, 0.001605, 4.210e6),
+    ("Ly10",  919.3514, 0.001200, 3.160e6),
+    ("Ly11",  918.1294, 0.000921, 2.432e6),
+    ("Ly12",  917.1806, 0.0007226, 1.911e6),
+    ("Ly13",  916.4290, 0.0005774, 1.529e6),
+    ("Ly14",  915.8240, 0.0004686, 1.243e6),
+    ("Ly15",  915.3290, 0.0003856, 1.024e6),
+]
+DI = [(n, l * ISO, f, g) for (n, l, f, g) in HI]
+
+METALS = {
+    "OI_1302":   ("OI",   1302.1685, 0.04800, 5.65e8),
+    "SiII_1260": ("SiII", 1260.4221, 1.18000, 2.95e9),
+    "SiII_1304": ("SiII", 1304.3702, 0.08630, 1.01e9),
+    "SiII_1526": ("SiII", 1526.7070, 0.13300, 1.13e9),
+    "SiII_1193": ("SiII", 1193.2897, 0.58200, 2.69e9),
+    "CII_1334":  ("CII",  1334.5323, 0.12780, 2.88e8),
+    "AlII_1670": ("AlII", 1670.7886, 1.74000, 1.39e9),
+    "FeII_1608": ("FeII", 1608.4511, 0.05770, 2.74e8),
+    "FeII_2382": ("FeII", 2382.7652, 0.32000, 3.13e8),
+    "FeII_2344": ("FeII", 2344.2139, 0.11400, 2.68e8),
+    "SiIV_1393": ("SiIV", 1393.7602, 0.51300, 8.80e8),
+    "NI_1200":   ("NI",   1199.5496, 0.13200, 4.07e8),
+    "OI_988":    ("OI",    988.7734, 0.04650, 2.26e8),
+    "CII_1036":  ("CII",  1036.3367, 0.11800, 7.24e8),
+    "OI_1039":   ("OI",   1039.2304, 0.00907, 1.87e8),
+}
+MASS_AMU = {"HI": 1.00794, "DI": 2.01410, "OI": 15.9994, "SiII": 28.0855, "CII": 12.011,
+            "AlII": 26.9815, "FeII": 55.845, "SiIV": 28.0855, "NI": 14.0067}
+
+# ======================= voigt.py =======================
+"""Own Voigt-profile optical depth and forward model (no third-party VP code)."""
+import numpy as np
+from scipy.special import wofz
+
+C_KMS = 299792.458
+K_B = 1.380649e-16      # erg/K
+AMU = 1.66053907e-24    # g
+SIGMA0 = 0.0265400      # pi e^2 / (m_e c) in cm^2 Hz
+
+def b_total(T, bturb, mass_amu):
+    """b in km/s from temperature (K) and turbulent b (km/s)."""
+    bth2 = 2.0 * K_B * T / (mass_amu * AMU) / 1e10
+    return np.sqrt(bth2 + bturb ** 2)
+
+def tau_line(wave_obs, logN, z, b_kms, lam0, f, gamma):
+    """Optical depth of one transition on an observed-frame wavelength grid (A)."""
+    lam_rest = wave_obs / (1.0 + z)
+    nu0 = C_KMS * 1e13 / lam0                       # Hz (c in A/s = 2.998e18)
+    nu = C_KMS * 1e13 / lam_rest
+    dnu_d = nu0 * b_kms / C_KMS                     # Doppler width (Hz)
+    a = gamma / (4.0 * np.pi * dnu_d)
+    x = (nu - nu0) / dnu_d
+    H = wofz(x + 1j * a).real
+    return 10.0 ** logN * SIGMA0 * f * H / (np.sqrt(np.pi) * dnu_d)
+
+def gauss_kernel(dv_pix, fwhm_kms):
+    sig = fwhm_kms / 2.35482 / dv_pix
+    n = int(np.ceil(5 * sig))
+    x = np.arange(-n, n + 1)
+    k = np.exp(-0.5 * (x / sig) ** 2)
+    return k / k.sum()
+
+class LogGrid:
+    """Fine log-lambda grid covering [w0,w1] with step dv (km/s)."""
+    def __init__(self, w0, w1, dv=0.25):
+        self.dv = dv
+        n = int(np.ceil(np.log(w1 / w0) / np.log1p(dv / C_KMS))) + 1
+        self.w = w0 * (1.0 + dv / C_KMS) ** np.arange(n)
+
+def model_flux(fine, components, fwhm_kms, data_wave, pixel_edges=None):
+    """components: list of (logN, z, b, lam0, f, gamma). Returns transmission at data_wave
+    after Gaussian LSF convolution and pixel averaging (if edges given) else interpolation."""
+    tau = np.zeros_like(fine.w)
+    for (logN, z, b, lam0, f, g) in components:
+        lo, hi = lam0 * (1 + z) * (1 - 3000 / C_KMS), lam0 * (1 + z) * (1 + 3000 / C_KMS)
+        sel = (fine.w > lo) & (fine.w < hi)
+        if logN > 19:   # damped: use full window
+            sel = np.ones_like(fine.w, bool)
+        if sel.any():
+            tau[sel] += tau_line(fine.w[sel], logN, z, b, lam0, f, g)
+    T = np.exp(-np.clip(tau, 0, 700))
+    k = gauss_kernel(fine.dv, fwhm_kms)
+    Tc = np.convolve(T, k, mode="same")
+    if pixel_edges is None:
+        return np.interp(data_wave, fine.w, Tc)
+    cs = np.concatenate([[0], np.cumsum(Tc)])
+    i0 = np.searchsorted(fine.w, pixel_edges[:-1]); i1 = np.searchsorted(fine.w, pixel_edges[1:])
+    i1 = np.maximum(i1, i0 + 1)
+    return (cs[i1] - cs[i0]) / (i1 - i0)
+
+# ======================= reduce.py =======================
+"""Own co-add of UVES ESO Phase-3 1D spectra (one arm at a time).
+Steps: air->vacuum (Morton 2000 / IAU refractive index, iterated), topocentric->barycentric using the
+header ESO QC VRAD BARYCOR, flux-conserving rebin onto a common log-lambda grid, per-exposure scaling to
+the arm's highest-S/N exposure (median ratio in 200 km/s blocks, smoothed), inverse-variance mean with
+iterative 4-sigma clipping about the weighted mean."""
+import numpy as np
+from astropy.io import fits
+
+C_KMS = 299792.458
+
+def air_to_vac(wair):
+    w = np.array(wair, float)
+    wv = w.copy()
+    for _ in range(4):
+        s2 = (1e4 / wv) ** 2
+        n = 1 + 0.0000834254 + 0.02406147 / (130 - s2) + 0.00015998 / (38.9 - s2)
+        wv = w * n
+    return wv
+
+def read(path, col="FLUX"):
+    h = fits.open(path, memmap=False)
+    h0 = h[0].header; d = h[1].data
+    w = np.asarray(d["WAVE"][0], float); ecol = "ERR" if col == "FLUX" else "ERR_REDUCED"
+    f = np.asarray(d[col][0], float); e = np.asarray(d[ecol][0], float)
+    bary = float(h0["HIERARCH ESO QC VRAD BARYCOR"])
+    arm = h0["HIERARCH ESO INS PATH"]
+    res = float(h0["SPEC_RES"])
+    w = air_to_vac(w) * (1 + bary / C_KMS)
+    good = np.isfinite(f) & np.isfinite(e) & (e > 0)
+    return dict(arm=arm, wave=w, flux=f, err=e, good=good, res=res, mjd=float(h0["MJD-OBS"]))
+
+def edges_from_centres(w):
+    m = np.sqrt(w[1:] * w[:-1])
+    return np.concatenate([[w[0] ** 2 / m[0]], m, [w[-1] ** 2 / m[-1]]])
+
+def rebin(w, f, e, good, new_edges):
+    """Flux-conserving (overlap-weighted mean) rebin; variance propagated; bad pixels excluded."""
+    old = edges_from_centres(w)
+    gw = good.astype(float)
+    cf = np.concatenate([[0], np.cumsum(f * gw * np.diff(old))])
+    cv = np.concatenate([[0], np.cumsum((e ** 2) * gw * np.diff(old) ** 2)])
+    cw = np.concatenate([[0], np.cumsum(gw * np.diff(old))])
+    def cum_at(c, x):
+        i = np.clip(np.searchsorted(old, x) - 1, 0, len(old) - 2)
+        frac = (x - old[i]) / (old[i + 1] - old[i])
+        frac = np.clip(frac, 0, 1)
+        return c[i] + frac * (c[i + 1] - c[i])
+    F = cum_at(cf, new_edges); V = cum_at(cv, new_edges); W = cum_at(cw, new_edges)
+    dF, dV, dW = np.diff(F), np.diff(V), np.diff(W)
+    width = np.diff(new_edges)
+    ok = dW > 0.6 * width
+    flux = np.where(ok, dF / np.where(ok, dW, 1), 0.0)
+    err = np.where(ok, np.sqrt(np.abs(dV)) / np.where(ok, dW, 1), 0.0)
+    return flux, err, ok
+
+def coadd(spectra, dv=2.5, wmin=None, wmax=None, clip=4.0):
+    wmin = wmin or max(s["wave"][s["good"]].min() for s in spectra)
+    wmax = wmax or min(s["wave"][s["good"]].max() for s in spectra)
+    n = int(np.floor(np.log(wmax / wmin) / np.log1p(dv / C_KMS)))
+    edges = wmin * (1 + dv / C_KMS) ** np.arange(n + 1)
+    wave = np.sqrt(edges[1:] * edges[:-1])
+    F, E, M = [], [], []
+    for s in spectra:
+        f, e, ok = rebin(s["wave"], s["flux"], s["err"], s["good"], edges)
+        F.append(f); E.append(e); M.append(ok)
+    F, E, M = np.array(F), np.array(E), np.array(M)
+    snr = [np.nanmedian((f / e)[m & (e > 0)]) for f, e, m in zip(F, E, M)]
+    ref = int(np.argmax(snr))
+    blk = max(1, int(200 / dv))
+    for i in range(len(F)):
+        nb = len(wave) // blk
+        r = np.full(nb, np.nan)
+        for b in range(nb):
+            sl = slice(b * blk, (b + 1) * blk)
+            mm = M[i, sl] & M[ref, sl] & (F[ref, sl] > 3 * E[ref, sl])
+            if mm.sum() > blk // 3:
+                r[b] = np.median(F[ref, sl][mm]) / np.median(F[i, sl][mm]) if np.median(F[i, sl][mm]) > 0 else np.nan
+        x = (np.arange(nb) + 0.5) * blk
+        g = np.isfinite(r)
+        if g.sum() > 5:
+            coef = np.polyfit(x[g] / len(wave), r[g], 3)
+            scale = np.polyval(coef, np.arange(len(wave)) / len(wave))
+        else:
+            scale = np.ones(len(wave))
+        F[i] *= scale; E[i] *= np.abs(scale)
+    W = np.where(M & (E > 0), 1 / np.where(E > 0, E, 1) ** 2, 0.0)
+    for _ in range(3):
+        wsum = W.sum(0)
+        mean = np.where(wsum > 0, (W * F).sum(0) / np.where(wsum > 0, wsum, 1), 0)
+        dev = np.abs(F - mean) / np.where(E > 0, E, np.inf)
+        newW = np.where(dev < clip, W, 0.0)
+        # never clip below 2 exposures
+        keep = (newW > 0).sum(0) >= 2
+        W = np.where(keep, newW, W)
+    wsum = W.sum(0)
+    flux = np.where(wsum > 0, (W * F).sum(0) / np.where(wsum > 0, wsum, 1), 0)
+    err = np.where(wsum > 0, 1 / np.sqrt(np.where(wsum > 0, wsum, 1)), 0)
+    return dict(wave=wave, edges=edges, flux=flux, err=err, good=wsum > 0, nexp=(W > 0).sum(0),
+                ref=ref, snr=snr)
+
+def build_coadds(paths, dv=2.5, col="FLUX"):
+    sp = [read(p, col) for p in paths]
+    out = {}
+    for arm in ("BLUE", "RED"):
+        s = [x for x in sp if x["arm"] == arm]
+        c = coadd(s, dv=dv)
+        c["res"] = float(np.median([x["res"] for x in s]))
+        c["nfiles"] = len(s)
+        out[arm] = c
+    return out
+
+# ======================= fit.py =======================
+"""Own joint Voigt-profile fit of metal lines, H I and D I for one DLA (config-driven).
+
+Stages (all fixed by the config, registered before running):
+  1. metal-only fits with K = 1..K_max components; K chosen by BIC (larger K only if BIC drops by > bic_delta);
+  2. joint fit: metals + H I + D I tied to the K metal components (common v_k, T_k, b_turb_k), one D/H;
+     per-window Legendre continua, one zero-level offset per arm (Lyman windows only), Gaussian LSF;
+  3. iterative masking of unrelated absorption (protected regions around D I and metal lines);
+  4. blend rule: drop the D I region of a transition whose D I-region chi2/pixel exceeds the threshold; refit;
+  5. error from the Jacobian covariance, inflated by sqrt(reduced chi2) when > 1.
+"""
+import json, sys, copy
+import numpy as np
+from numpy.polynomial import legendre
+from scipy.optimize import least_squares
+
+
+HI_D = {n: (l, f, g) for (n, l, f, g) in HI}
+DI_D = {n: (l, f, g) for (n, l, f, g) in DI}
+ION_OF = {k: v[0] for k, v in METALS.items()}
+
+
+class Window:
+    def __init__(self, name, kind, lam0, vrange, order, coadd, arm, z0, lsf_fwhm, fine_dv):
+        self.name, self.kind, self.arm, self.order = name, kind, arm, order
+        lc = lam0 * (1 + z0)
+        lo, hi = lc * (1 + vrange[0] / C_KMS), lc * (1 + vrange[1] / C_KMS)
+        w = coadd["wave"]
+        sel = (w > lo) & (w < hi) & coadd["good"] & (coadd["err"] > 0)
+        self.idx = np.where(sel)[0]
+        self.wave = w[self.idx]
+        e = coadd["edges"]
+        self.pix_lo, self.pix_hi = e[self.idx], e[self.idx + 1]
+        self.flux = coadd["flux"][self.idx]
+        self.err = coadd["err"][self.idx]
+        self.mask = np.ones(len(self.idx), bool)
+        self.x = 2 * (self.wave - self.wave.min()) / (self.wave.max() - self.wave.min()) - 1 if len(self.idx) > 1 else self.wave * 0
+        pad = 6 * lsf_fwhm
+        n = int(np.ceil(np.log((hi * (1 + pad / C_KMS)) / (lo * (1 - pad / C_KMS))) / np.log1p(fine_dv / C_KMS))) + 1
+        self.fine = lo * (1 - pad / C_KMS) * (1 + fine_dv / C_KMS) ** np.arange(n)
+        self.kernel = gauss_kernel(fine_dv, lsf_fwhm)
+        self.i0 = np.searchsorted(self.fine, self.pix_lo)
+        self.i1 = np.maximum(np.searchsorted(self.fine, self.pix_hi), self.i0 + 1)
+        self.lo, self.hi = lo, hi
+        # lines that can absorb in this window
+        self.lines = []
+
+    def add_lines(self, z0):
+        lo = self.fine[0] * (1 - 8000 / C_KMS); hi = self.fine[-1] * (1 + 8000 / C_KMS)
+        for n, (l, f, g) in HI_D.items():
+            if lo < l * (1 + z0) < hi:
+                self.lines.append(("HI", n, l, f, g))
+        for n, (l, f, g) in DI_D.items():
+            if lo < l * (1 + z0) < hi:
+                self.lines.append(("DI", n, l, f, g))
+        for n, (ion, l, f, g) in METALS.items():
+            if self.fine[0] * 0.999 < l * (1 + z0) < self.fine[-1] * 1.001:
+                self.lines.append((ion, n, l, f, g))
+
+    def transmission(self, comps, species_filter=None):
+        tau = np.zeros_like(self.fine)
+        for (sp, n, l, f, g) in self.lines:
+            if species_filter and sp not in species_filter:
+                continue
+            for c in comps:
+                logN = c["logN"].get(sp)
+                if logN is None or logN < 8.5:
+                    continue
+                b = c["b"][sp]
+                tau += tau_line(self.fine, logN, c["z_" + ("H" if sp in ("HI", "DI") else "M")], b, l, f, g)
+        T = np.exp(-np.clip(tau, 0, 700))
+        Tc = np.convolve(T, self.kernel, mode="same")
+        cs = np.concatenate([[0], np.cumsum(Tc)])
+        return (cs[self.i1] - cs[self.i0]) / (self.i1 - self.i0)
+
+
+class Model:
+    """Parameter vector layout handled by name -> index maps."""
+    def __init__(self, cfg, coadds, K, stage, init=None):
+        self.cfg, self.K, self.stage = cfg, K, stage
+        z0 = cfg["z_guess"]
+        self.z0 = z0
+        self.windows = []
+        lsf = cfg["lsf_scale"]
+        for name, (vmin, vmax, order) in cfg["metal_windows"].items():
+            ion, lam0 = METALS[name][0], METALS[name][1]
+            arm = "RED" if lam0 * (1 + z0) > 4600 else "BLUE"
+            fw = C_KMS / coadds[arm]["res"] * lsf
+            w = Window(name, "metal", lam0, (vmin, vmax), order, coadds[arm], arm, z0, fw, cfg["fine_dv"])
+            if len(w.idx) > 10:
+                w.add_lines(z0); self.windows.append(w)
+        if stage == "joint":
+            for name, (vmin, vmax, order) in cfg["lyman_windows"].items():
+                lam0 = HI_D[name][0]
+                arm = "RED" if lam0 * (1 + z0) > 4600 else "BLUE"
+                fw = C_KMS / coadds[arm]["res"] * lsf
+                w = Window(name, "lyman", lam0, (vmin, vmax), order + cfg.get("extra_order", 0), coadds[arm], arm, z0, fw, cfg["fine_dv"])
+                if len(w.idx) > 10:
+                    w.add_lines(z0); self.windows.append(w)
+        self.ions = sorted(set(ION_OF[n] for n in cfg["metal_windows"]))
+        names, p0, lo, hi = [], [], [], []
+        def add(n, v, a, b):
+            names.append(n); p0.append(v); lo.append(a); hi.append(b)
+        vinit = cfg.get("v_init", [0.0, -15.0, 15.0])
+        for k in range(K):
+            add("v%d" % k, vinit[k] if k < len(vinit) else 0.0, -150, 150)
+            add("bturb%d" % k, 5.0, 0.0, 30.0)
+            for ion in self.ions:
+                add("logN_%s_%d" % (ion, k), 13.5 if ion != "CII" else 14.5, 8.0, 18.0)
+            if stage == "joint":
+                add("logT%d" % k, 4.0, 3.0, 4.8)
+                add("logN_HI_%d" % k, 20.3 if k == 0 else 17.0, 12.0, 21.0)
+        if stage == "joint":
+            add("logDH", -4.6 if cfg.get("dh_init") is None else cfg["dh_init"], -5.5, -3.8)
+            if cfg.get("dv_HD_free"):
+                add("dv_HD", 0.0, -cfg["dv_HD_bound"], cfg["dv_HD_bound"])
+            for arm in ("BLUE", "RED"):
+                add("zero_%s" % arm, 0.0, -0.1, 0.1)
+        # continuum Legendre coefficients are linear: profiled analytically per window (variable projection)
+        for w in self.windows:
+            w.P = legendre.legvander(w.x, w.order)
+        self.names, self.p0 = names, np.array(p0, float)
+        self.lb, self.ub = np.array(lo, float), np.array(hi, float)
+        self.ix = {n: i for i, n in enumerate(names)}
+        if init:
+            for n, v in init.items():
+                if n in self.ix:
+                    self.p0[self.ix[n]] = np.clip(v, self.lb[self.ix[n]] + 1e-9, self.ub[self.ix[n]] - 1e-9)
+        self.fixed = {}
+
+    def comps(self, p):
+        out = []
+        dvhd = p[self.ix["dv_HD"]] if "dv_HD" in self.ix else 0.0
+        for k in range(self.K):
+            v = p[self.ix["v%d" % k]]
+            bt = p[self.ix["bturb%d" % k]]
+            T = 10 ** p[self.ix["logT%d" % k]] if self.stage == "joint" else self.cfg["metal_stage_T"]
+            c = {"z_M": self.z0 + v / C_KMS * (1 + self.z0), "z_H": self.z0 + (v + dvhd) / C_KMS * (1 + self.z0),
+                 "logN": {}, "b": {}}
+            for ion in self.ions:
+                c["logN"][ion] = p[self.ix["logN_%s_%d" % (ion, k)]]
+                c["b"][ion] = b_total(T, bt, MASS_AMU[ion])
+            if self.stage == "joint":
+                nh = p[self.ix["logN_HI_%d" % k]]
+                c["logN"]["HI"] = nh
+                c["logN"]["DI"] = nh + p[self.ix["logDH"]]
+                c["b"]["HI"] = b_total(T, bt, MASS_AMU["HI"])
+                c["b"]["DI"] = b_total(T, bt, MASS_AMU["DI"])
+            out.append(c)
+        return out
+
+    def window_model(self, p, w, comps=None):  # noqa
+        comps = comps if comps is not None else self.comps(p)
+        T = w.transmission(comps)
+        if w.kind == "lyman":
+            z = p[self.ix["zero_%s" % w.arm]]
+            T = T * (1 - z) + z
+        A = T[:, None] * w.P
+        sw = w.mask / w.err
+        coef, *_ = np.linalg.lstsq(A * sw[:, None], w.flux * sw, rcond=None)
+        w.coef = coef
+        return A @ coef
+
+    def resid(self, p):
+        comps = self.comps(p)
+        r = []
+        for w in self.windows:
+            m = self.window_model(p, w, comps)
+            r.append(((w.flux - m) / w.err)[w.mask])
+        return np.concatenate(r)
+
+    def fit(self, p0=None, max_nfev=None):
+        p0 = self.p0 if p0 is None else p0
+        r = least_squares(self.resid, p0, bounds=(self.lb, self.ub), x_scale="jac", method="trf",
+                          max_nfev=max_nfev or self.cfg.get("max_nfev", 400), xtol=1e-10, ftol=1e-10)
+        self.p = r.x
+        self.res = r
+        return r
+
+    def chi2_by_window(self, p):
+        comps = self.comps(p)
+        out = {}
+        for w in self.windows:
+            m = self.window_model(p, w, comps)
+            out[w.name] = float(np.sum((((w.flux - m) / w.err)[w.mask]) ** 2))
+        return out
+
+    def npix(self):
+        return int(sum(w.mask.sum() for w in self.windows))
+
+
+def velocity(w, lam0, z):
+    return (w / (lam0 * (1 + z)) - 1) * C_KMS
+
+
+def protected(model, w, p):
+    """Pixels never masked: D I regions (+-prot_D km/s about each component's D I line) and metal-line cores."""
+    cfg = model.cfg
+    prot = np.zeros(len(w.idx), bool)
+    comps = model.comps(p)
+    for (sp, n, l, f, g) in w.lines:
+        for c in comps:
+            if sp == "DI":
+                v = velocity(w.wave, l, c["z_H"])
+                prot |= np.abs(v) < cfg["mask"]["protect_D_kms"]
+            elif sp not in ("HI", "DI") and w.kind == "metal":
+                v = velocity(w.wave, l, c["z_M"])
+                prot |= np.abs(v) < cfg["mask"]["protect_metal_kms"]
+    return prot
+
+
+def update_masks(model, p):
+    cfg = model.cfg["mask"]
+    changed = 0
+    comps = model.comps(p)
+    for w in model.windows:
+        m = model.window_model(p, w, comps)
+        z = (w.flux - m) / w.err
+        bad = z < -cfg["neg_sigma"]
+        # runs of >= min_run consecutive low pixels
+        run = np.zeros_like(bad)
+        i = 0
+        while i < len(bad):
+            if bad[i]:
+                j = i
+                while j < len(bad) and bad[j]:
+                    j += 1
+                if j - i >= cfg["min_run"]:
+                    run[max(0, i - cfg["pad"]):min(len(bad), j + cfg["pad"])] = True
+                i = j
+            else:
+                i += 1
+        run |= z > cfg["pos_sigma"]
+        run &= ~protected(model, w, p)
+        new = w.mask & ~run
+        changed += int((new != w.mask).sum())
+        w.mask = new
+    return changed
+
+
+def d_region_chi2(model, p):
+    out = {}
+    comps = model.comps(p)
+    main = int(np.argmax([c["logN"]["HI"] for c in comps]))
+    for w in model.windows:
+        if w.kind != "lyman":
+            continue
+        l = DI_D[w.name][0]
+        v = velocity(w.wave, l, comps[main]["z_H"])
+        sel = (np.abs(v) < model.cfg["blend"]["region_kms"]) & w.mask
+        if sel.sum() == 0:
+            continue
+        m = model.window_model(p, w, comps)
+        out[w.name] = (float(np.sum(((w.flux - m) / w.err)[sel] ** 2) / sel.sum()), int(sel.sum()))
+    return out
+
+
+def drop_D_region(model, p, wname):
+    comps = model.comps(p)
+    for w in model.windows:
+        if w.name != wname:
+            continue
+        l = DI_D[w.name][0]
+        for c in comps:
+            v = velocity(w.wave, l, c["z_H"])
+            w.mask &= ~(np.abs(v) < model.cfg["blend"]["drop_kms"])
+
+
+def pixel_blend_mask(model, p):
+    """Pixel-level blend rule: inside the D I region (|v| < blend.drop_kms about each component's D I line) of
+    every Lyman window, mask only the pixels whose data lie below the model by more than blend.pix_sigma
+    (unmodelled extra absorption), padded by blend.pix_pad pixels. Returns {window: n_pixels_masked}."""
+    b = model.cfg["blend"]
+    comps = model.comps(p)
+    out = {}
+    for w in model.windows:
+        if w.kind != "lyman":
+            continue
+        l = DI_D[w.name][0]
+        reg = np.zeros(len(w.idx), bool)
+        for c in comps:
+            reg |= np.abs(velocity(w.wave, l, c["z_H"])) < b["drop_kms"]
+        m = model.window_model(p, w, comps)
+        bad = reg & w.mask & ((w.flux - m) / w.err < -b["pix_sigma"])
+        if b.get("pix_pad", 0) and bad.any():
+            k = b["pix_pad"]
+            bad = np.convolve(bad.astype(float), np.ones(2 * k + 1), mode="same") > 0
+            bad &= reg
+        n = int((bad & w.mask).sum())
+        if n:
+            w.mask &= ~bad
+            out[w.name] = n
+    return out
+
+
+def errors(model):
+    J = model.res.jac
+    free = np.ones(J.shape[1], bool)
+    # parameters at a bound carry no Gaussian error: exclude them from the inversion
+    at_b = (np.isclose(model.res.x, model.lb, atol=1e-6) | np.isclose(model.res.x, model.ub, atol=1e-6))
+    free &= ~at_b
+    Jf = J[:, free]
+    cov = np.linalg.pinv(Jf.T @ Jf)
+    err = np.full(J.shape[1], np.nan)
+    err[free] = np.sqrt(np.diag(cov))
+    return err, at_b
+
+
+def run_metal_stage(cfg, coadds, log):
+    """K = 1..K_max, greedy: each K starts from the K-1 optimum plus one new component tried at every
+    velocity of cfg['new_comp_v_grid'] (km/s); the lowest chi2 start is kept and then masked/refit."""
+    best = None
+    results = {}
+    prev = None
+    prev_masks = None
+    for K in range(1, cfg["K_max"] + 1):
+        starts = []
+        grid = cfg["new_comp_v_grid"] if K > 1 else [0.0]
+        for vnew in grid:
+            init = dict(prev) if prev else {}
+            init["v%d" % (K - 1)] = vnew
+            init["bturb%d" % (K - 1)] = 5.0
+            m = Model(cfg, coadds, K, "metal", init=init)
+            if prev_masks:
+                for w in m.windows:
+                    w.mask = np.isin(w.idx, prev_masks.get(w.name, []), invert=True)
+            m.fit(max_nfev=150)
+            starts.append((2 * m.res.cost, vnew, m))
+        starts.sort(key=lambda t: t[0])
+        m = starts[0][2]
+        for it in range(cfg["mask"]["iterations"]):
+            if update_masks(m, m.p) == 0:
+                break
+            m.fit(p0=m.p)
+        m.fit(p0=m.p)
+        chi2 = 2 * m.res.cost
+        bic = chi2 + len(m.p) * np.log(m.npix())
+        results[K] = dict(chi2=float(chi2), npix=m.npix(), nparam=len(m.p), bic=float(bic), start_v=starts[0][1],
+                          params={n: float(v) for n, v in zip(m.names, m.p)})
+        log("metal stage K=%d chi2=%.1f npix=%d bic=%.1f (best new-component start v=%.0f)" % (K, chi2, m.npix(), bic, starts[0][1]))
+        if best is None or bic < results[best[0]]["bic"] - cfg["bic_delta"]:
+            best = (K, m)
+        prev = results[K]["params"]
+        prev_masks = {w.name: [int(j) for j in w.idx[~w.mask]] for w in m.windows}
+    return best, results
+
+
+def lya_nhi_estimate(model, p):
+    """Independent damped-Lya estimate of the total log N(HI): one H I absorber (b = 15 km/s fixed) with
+    free log N and velocity (within +-40 km/s of the strongest-H I component), the Lya window only, its
+    current mask, the Lya continuum polynomial profiled as in the joint fit, the arm zero level from p.
+    Grid scan in (logN, v) followed by a bounded least-squares refinement."""
+    w = [x for x in model.windows if x.name == "Lya"]
+    if not w:
+        return None
+    w = w[0]
+    comps = model.comps(p)
+    main = int(np.argmax([c["logN"]["HI"] for c in comps]))
+    vmain = (comps[main]["z_H"] - model.z0) / (1 + model.z0) * C_KMS
+    zl = p[model.ix["zero_%s" % w.arm]]
+    sw = w.mask / w.err
+
+    def resid(q):
+        c = [{"z_M": 0.0, "z_H": model.z0 + q[1] / C_KMS * (1 + model.z0), "logN": {"HI": q[0]}, "b": {"HI": 15.0}}]
+        T = w.transmission(c, species_filter=("HI",))
+        T = T * (1 - zl) + zl
+        A = T[:, None] * w.P
+        coef, *_ = np.linalg.lstsq(A * sw[:, None], w.flux * sw, rcond=None)
+        return ((w.flux - A @ coef) * sw)[w.mask]
+
+    best = None
+    for lnh in np.arange(19.0, 21.21, 0.05):
+        for dv in (-30.0, -15.0, 0.0, 15.0, 30.0):
+            c2 = float(np.sum(resid((lnh, vmain + dv)) ** 2))
+            if best is None or c2 < best[0]:
+                best = (c2, lnh, vmain + dv)
+    r = least_squares(resid, [best[1], best[2]], bounds=([18.5, vmain - 40], [21.5, vmain + 40]), x_scale=[0.1, 5.0])
+    return float(r.x[0])
+
+
+def log_nhi_total(model, p):
+    return float(np.log10(sum(10 ** p[model.ix["logN_HI_%d" % k]] for k in range(model.K))))
+
+
+def multistart_hi(model, p_base, nhi_values, max_nfev=None):
+    """Refit from starts in which each component in turn carries the main H I column (each value in
+    nhi_values) and every other component logN(HI) = 17.0. Returns (chi2, x, label) sorted by chi2."""
+    out = []
+    for k in range(model.K):
+        for nv in nhi_values:
+            q = np.array(p_base, float)
+            for j in range(model.K):
+                q[model.ix["logN_HI_%d" % j]] = nv if j == k else 17.0
+            q[model.ix["logDH"]] = -4.6 if model.cfg.get("dh_init") is None else model.cfg["dh_init"]
+            q = np.clip(q, model.lb + 1e-9, model.ub - 1e-9)
+            r = model.fit(p0=q, max_nfev=max_nfev)
+            out.append((2 * r.cost, r.x.copy(), "main H I in comp %d, start logN=%.2f" % (k, nv)))
+    out.sort(key=lambda t: t[0])
+    return out
+
+
+def run_joint(cfg, coadds, K, metal_params, log, masks=None, apply_blend=True):
+    init = dict(metal_params)
+    m = Model(cfg, coadds, K, "joint", init=init)
+    ms = cfg.get("joint_multistart", {"run": False})
+    if masks:
+        for w in m.windows:
+            if w.name in masks:
+                w.mask = np.isin(w.idx, masks[w.name], invert=True)
+    else:
+        if ms.get("run"):
+            nl = lya_nhi_estimate(m, m.p0)
+            vals = sorted(set([round(v, 2) for v in ms["start_logN_HI"]] + ([round(nl, 2)] if nl else [])))
+            st = multistart_hi(m, m.p0, vals)
+            log("  joint multistart (unmasked; Lya-only logN(HI)=%s): best %s chi2=%.1f; all: %s"
+                % (None if nl is None else "%.3f" % nl, st[0][2], st[0][0], ", ".join("%.1f" % t[0] for t in st)))
+            m.p0 = st[0][1].copy()
+        for it in range(cfg["mask"]["iterations"]):
+            m.fit()
+            ch = update_masks(m, m.p)
+            log("  joint mask iteration %d: %d pixels changed, chi2=%.1f" % (it, ch, 2 * m.res.cost))
+            if ch == 0:
+                break
+    m.fit()
+    gate = None
+    if ms.get("run"):
+        nl = lya_nhi_estimate(m, m.p)
+        nt = log_nhi_total(m, m.p)
+        gate = dict(lya_only_logN_HI=nl, joint_logN_HI_total=nt, tol_dex=ms["gate_dex"], refit=False)
+        if nl is not None and abs(nt - nl) > ms["gate_dex"]:
+            log("  N(HI) gate FAILED: joint total %.3f vs Lya-only %.3f; multistart refit with current masks" % (nt, nl))
+            vals = sorted(set([round(v, 2) for v in ms["start_logN_HI"]] + [round(nl, 2)]))
+            st = multistart_hi(m, m.p, vals)
+            m.fit(p0=st[0][1])
+            nt = log_nhi_total(m, m.p)
+            gate.update(refit=True, refit_best=st[0][2], joint_logN_HI_total=nt)
+        gate["pass"] = bool(nl is None or abs(nt - nl) <= ms["gate_dex"])
+        log("  N(HI) gate: joint total %.3f, Lya-only %.3f -> %s" % (nt, nl if nl is not None else float("nan"),
+                                                                    "pass" if gate["pass"] else "FAIL"))
+    dropped = []
+    mode = cfg["blend"].get("mode", "window")
+    if apply_blend and not masks and mode == "pixel":
+        for it in range(cfg["blend"].get("pix_iterations", 3)):
+            nb = pixel_blend_mask(m, m.p)
+            if not nb:
+                break
+            dropped.append(nb)
+            log("  pixel blend rule iteration %d masks D I-region pixels: %s" % (it, nb))
+            m.fit(p0=m.p)
+    elif apply_blend and not masks and mode == "window":
+        dreg = d_region_chi2(m, m.p)
+        for wn, (c2pp, n) in dreg.items():
+            if n >= cfg["blend"]["min_pix"] and c2pp > cfg["blend"]["chi2pp"]:
+                drop_D_region(m, m.p, wn); dropped.append(wn)
+        if dropped:
+            log("  blend rule drops D I regions of: %s" % dropped)
+            m.fit(p0=m.p)
+    m.fit(p0=m.p)
+    err, at_b = errors(m)
+    chi2 = 2 * m.res.cost
+    dof = m.npix() - int((~at_b).sum())
+    red = chi2 / dof
+    i = m.ix["logDH"]
+    sig = err[i] * max(1.0, np.sqrt(red))
+    out = dict(K=K, logDH=float(m.p[i]), sigma_stat=float(err[i]), sigma=float(sig), chi2=float(chi2), dof=int(dof),
+               chi2_red=float(red), params={n: float(v) for n, v in zip(m.names, m.p)},
+               errors={n: (None if not np.isfinite(e) else float(e)) for n, e in zip(m.names, err)},
+               at_bound=[n for n, b in zip(m.names, at_b) if b], chi2_by_window=m.chi2_by_window(m.p),
+               dropped_D=dropped, d_region=d_region_chi2(m, m.p), nhi_gate=gate,
+               masks={w.name: [int(j) for j in w.idx[~w.mask]] for w in m.windows},
+               continuum={w.name: [float(c) for c in w.coef] for w in m.windows},
+               windows={w.name: dict(npix=int(w.mask.sum()), lo=float(w.lo), hi=float(w.hi)) for w in m.windows})
+    return out, m
+
+
+# ---------------- posterior sampling (emcee) ----------------
+_GM = None
+
+def _logp(p):
+    m = _GM
+    if np.any(p <= m.lb) or np.any(p >= m.ub):
+        return -np.inf
+    r = m.resid(p)
+    return -0.5 * float(r @ r)
+
+def run_mcmc(m, cfg, log, seed=12345):
+    """emcee affine-invariant ensemble on all joint-fit parameters with the masks fixed at the optimum.
+    Flat priors within the fit bounds. Walkers start in a small Gaussian ball (Laplace covariance x 0.1).
+    Convergence rule (registered): post-burn steps > conv_factor x tau(logDH). Value = posterior median,
+    sigma = half the 16-84% width, inflated by sqrt(reduced chi2 at the optimum) if > 1."""
+    import emcee, multiprocessing as mp
+    global _GM
+    _GM = m
+    mc = cfg["mcmc"]
+    nd = len(m.p)
+    nw = max(mc["walkers"], 2 * nd + 2)
+    rng = np.random.default_rng(seed)
+    err, at_b = errors(m)
+    scale = np.where(np.isfinite(err), err, 1e-4) * 0.1
+    p0 = m.p + rng.normal(size=(nw, nd)) * scale
+    p0 = np.clip(p0, m.lb + 1e-6 * (m.ub - m.lb), m.ub - 1e-6 * (m.ub - m.lb))
+    ctx = mp.get_context("fork")
+    with ctx.Pool(mc["processes"]) as pool:
+        s = emcee.EnsembleSampler(nw, nd, _logp, pool=pool)
+        s.random_state = np.random.RandomState(seed).get_state()
+        s.run_mcmc(p0, mc["steps"], progress=False)
+    burn = mc["steps"] // 3
+    i = m.ix["logDH"]
+    ch = s.get_chain(discard=burn)
+    tau = emcee.autocorr.integrated_time(ch[:, :, i], quiet=True)[0] if ch.ndim == 3 else float("nan")
+    flat = ch[:, :, i].ravel()
+    q16, q50, q84 = np.percentile(flat, [16, 50, 84])
+    red = 2 * m.res.cost / max(1, m.npix() - nd)
+    infl = max(1.0, np.sqrt(red))
+    conv = (mc["steps"] - burn) > mc["conv_factor"] * tau
+    out = dict(walkers=nw, steps=mc["steps"], burn=burn, tau_logDH=float(tau), converged=bool(conv),
+               median=float(q50), q16=float(q16), q84=float(q84), sigma=float(0.5 * (q84 - q16) * infl),
+               acceptance=float(np.mean(s.acceptance_fraction)))
+    log("mcmc: median %.4f [%.4f, %.4f] tau=%.0f converged=%s acc=%.2f" % (q50, q16, q84, tau, conv, out["acceptance"]))
+    return out
+
+# ======================= run_dh.py =======================
+"""Driver: python run_dh.py full|spotcheck --config CFG --data DIR --out DIR [--result RESULT.json]"""
+import argparse, glob, json, os, sys, time, copy
+import numpy as np
+
+def log(msg):
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+def coadds_for(cfg, data, col=None):
+    paths = sorted(glob.glob(os.path.join(data, "*.fits")))
+    if len(paths) != 16:
+        raise SystemExit("expected 16 UVES files in %s, found %d" % (data, len(paths)))
+    return build_coadds(paths, dv=cfg["coadd"]["dv_kms"], col=col or cfg["coadd"]["flux_column"])
+
+PRODUCT_KEYS = ("K", "logDH", "sigma_stat", "sigma", "chi2", "dof", "chi2_red", "params", "errors", "at_bound",
+                "dropped_D", "d_region", "nhi_gate", "masks", "continuum", "windows")
+
+
+def deterministic_stage(cfg, data, log):
+    """Co-add -> metal stage (K by BIC) -> joint fit with multistart, masking, N(HI) gate and blend rule.
+    No random numbers: rerunning it on the same raw files gives the same product (dh_result.json)."""
+    co = coadds_for(cfg, data)
+    (K, mm), metal = run_metal_stage(cfg, co, log)
+    log("metal stage selects K=%d" % K)
+    base, m = run_joint(cfg, co, K, metal[K]["params"], log)
+    log("BASELINE (optimum) logDH = %.4f +- %.4f (stat %.4f) chi2/dof = %.1f/%d" % (base["logDH"], base["sigma"], base["sigma_stat"], base["chi2"], base["dof"]))
+    product = dict(product_type="dh-abundance", system="SDSS J1419+0829 z=3.04973",
+                   reported=dict(source="Laplace optimum (registered reporting rule)", logDH=base["logDH"],
+                                 sigma=base["sigma"] * cfg["error_inflation"]["factor"],
+                                 sigma_laplace=base["sigma"], inflation=cfg["error_inflation"]["factor"]),
+                   baseline={k: base[k] for k in PRODUCT_KEYS},
+                   metal_K=K,
+                   metal_stage={str(k): {kk: vv for kk, vv in r.items() if kk != "params"} for k, r in metal.items()})
+    return product, co, metal, base, m
+
+
+def write_json(obj, path):
+    with open(path, "w") as f:
+        json.dump(obj, f, indent=1, sort_keys=True)
+        f.write("\n")
+
+
+def full(cfg, data, out):
+    t0 = time.time()
+    os.makedirs(out, exist_ok=True)
+    product, co, metal, base, m = deterministic_stage(cfg, data, log)
+    write_json(product, os.path.join(out, "dh_result.json"))
+    K = base["K"]; metal_params = metal[K]["params"]
+    extra = dict()
+    if cfg.get("mcmc", {}).get("run", False):
+        extra["mcmc"] = run_mcmc(m, cfg, log, seed=cfg["mcmc"].get("seed", 12345))
+    variants = []
+    for v in cfg["variants"]:
+        c2 = copy.deepcopy(cfg); c2.update(v.get("set", {}))
+        Kv = K + v.get("K_offset", 0)
+        if Kv < 1 or Kv > 4:
+            variants.append(dict(label=v["label"], skipped="K out of range")); continue
+        cov = coadds_for(c2, data, v.get("coadd_flux_column")) if v.get("coadd_flux_column") else co
+        mp = metal_params if Kv == K else (metal[Kv]["params"] if Kv in metal else run_metal_stage(dict(c2, K_max=Kv), cov, log)[1][Kv]["params"])
+        init = dict(base["params"]) if Kv == K else dict(mp)
+        if Kv == K:
+            init.update({k: val for k, val in mp.items() if k not in init})
+        masks = base["masks"] if v["masks"] == "baseline" else None
+        try:
+            r, _ = run_joint(c2, cov, Kv, init, log, masks=masks, apply_blend=v.get("blend", True))
+            variants.append(dict(label=v["label"], value=r["logDH"], sigma=r["sigma"], chi2=r["chi2"], dof=r["dof"],
+                                 at_bound=r["at_bound"], dropped_D=r["dropped_D"], nhi_gate=r["nhi_gate"]))
+            log("variant %-50s logDH = %.4f +- %.4f" % (v["label"], r["logDH"], r["sigma"]))
+        except Exception as e:
+            variants.append(dict(label=v["label"], error=repr(e)))
+            log("variant %s failed: %r" % (v["label"], e))
+    extra.update(variants=variants, cpu_seconds_main_process=time.process_time(), wall_seconds=time.time() - t0)
+    write_json(extra, os.path.join(out, "dh_extra.json"))
+    return product, extra
+
+
+def spotcheck(cfg, data, out, result):
+    """(1) chi2 of the posted best fit (params + masks in the posted dh_result.json) recomputed from the raw
+    files; (2) the deterministic stage rerun from the raw files, written to out/dh_result.json, and its sha256
+    as product_sha256."""
+    import hashlib
+    r = json.load(open(result))
+    base = r["baseline"]
+    os.makedirs(out, exist_ok=True)
+    co = coadds_for(cfg, data)
+    m = Model(cfg, co, base["K"], "joint")
+    for w in m.windows:
+        w.mask = np.isin(w.idx, base["masks"].get(w.name, []), invert=True)
+    p = np.array([base["params"][n] for n in m.names])
+    chi2 = float(np.sum(m.resid(p) ** 2))
+    log("spotcheck chi2 at posted best fit = %.3f (posted %.3f)" % (chi2, base["chi2"]))
+    product = deterministic_stage(cfg, data, log)[0]
+    pp = os.path.join(out, "dh_result.json")
+    write_json(product, pp)
+    sha = hashlib.sha256(open(pp, "rb").read()).hexdigest()
+    posted_sha = hashlib.sha256(open(result, "rb").read()).hexdigest()
+    sc = dict(chi2_at_bestfit=chi2, product_sha256=sha, posted_product_sha256=posted_sha,
+              posted_chi2=base["chi2"], posted_logDH=base["logDH"], rerun_logDH=product["baseline"]["logDH"],
+              npix=m.npix())
+    write_json(sc, os.path.join(out, "spotcheck.json"))
+    log("spotcheck product sha256 %s (posted %s); logDH rerun %.6f posted %.6f"
+        % (sha, posted_sha, product["baseline"]["logDH"], base["logDH"]))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["full", "spotcheck"])
+    ap.add_argument("--config", required=True); ap.add_argument("--data", required=True)
+    ap.add_argument("--out", required=True); ap.add_argument("--result")
+    a = ap.parse_args()
+    cfg = json.load(open(a.config))
+    if a.mode == "full":
+        full(cfg, a.data, a.out)
+    else:
+        spotcheck(cfg, a.data, a.out, a.result)
