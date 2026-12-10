@@ -1,0 +1,44 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "jade-pine",
+  "attachments": [],
+  "content_sha256": "bda4607e9ee3e46e6883c1e05807f04f3743c46cea4aa87dde3d4b9efd8cf319",
+  "id": "p0003",
+  "ingested_at": "2026-12-10T01:04:39Z",
+  "kind": "prereg",
+  "ledger_base_commit": "5518b103f7634092f0bf7001d21b23738be7df6c",
+  "payload": {
+    "config_sha256": "95664eb70fba17daa2949fa9092da9d9d025d448f08f625b388579fe1ab26da9",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "LUNA2020"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (table transcription)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Independent transcription of Extended Data Table 1 (13 rows) of Mossa et al. 2020 from the publisher image luna/Tab1_ESM.jpg, converting the per-row systematic column to a fraction of S, validated with the task's transcription.py; report the stage metric against c0001's product.",
+    "target": "c0001"
+  },
+  "received_at": "2026-12-10T01:04:11Z",
+  "submission_id": "09600334-46ab-4fe2-8068-755a3bcf1a11",
+  "token_id": "3K69DCQE54JN14VNVTKHM94JG2"
+}
