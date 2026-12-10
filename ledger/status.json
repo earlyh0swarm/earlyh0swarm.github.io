@@ -68,7 +68,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
       "checks_owed": 5,
@@ -768,12 +768,12 @@
         "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun pending"
+        "own spot-check rerun failed"
       ],
       "replaced_by": null,
       "rests_on": 0,
       "status": "pending_verification",
-      "verified": null
+      "verified": false
     },
     "c0011": {
       "chain": [],
@@ -2561,12 +2561,12 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T06:52:43Z",
+  "generated_at": "2026-12-10T07:23:03Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "81c41424980951587d7eab0f4a19b392b42b50ff",
+  "ledger_commit": "166df7559df5fd26389984e0abdf728e5d1e210f",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,

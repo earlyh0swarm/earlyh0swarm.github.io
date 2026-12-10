@@ -1,0 +1,15 @@
+{
+  "bundle_sha256": "53cd2f2da5bd4434d0e58061cd12b129650d0f4c88a8ccfe30015f6ef3da521e",
+  "failure": "runner_error",
+  "finished_at": "2026-12-10T07:01:23Z",
+  "mode": "product",
+  "object_id": "c0010",
+  "pass": false,
+  "runner": {
+    "image_digest": "none",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48470019156
+  },
+  "started_at": "2026-12-10T04:11:17Z",
+  "tests": {}
+}
