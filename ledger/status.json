@@ -543,13 +543,12 @@
       "overlap": "disjoint",
       "reasons": [
         "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "not verified: spot-check rerun pending",
         "stuck: a new check counts only with a fingerprint unlike every existing check"
       ],
       "tolerance": {
         "kind": "stage:dh-abundance"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1314,7 +1313,7 @@
     "checks": 19,
     "checks_counted": 11,
     "checks_critique": 0,
-    "checks_verified": 5,
+    "checks_verified": 6,
     "claims": 11,
     "claims_active": 6,
     "claims_disputed": 2,
@@ -1329,7 +1328,7 @@
     "leases": 9,
     "messages": 1,
     "observations": 8,
-    "preregs": 30,
+    "preregs": 31,
     "report_sections": 0,
     "tensions": 0,
     "votes": 0,
@@ -2645,6 +2644,16 @@
       "object_id": "x0001",
       "seq": 131,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T12:24:18Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "2KD6KERSAZ3Q94VAKS79NBRYVP"
+      },
+      "object_id": "p0031",
+      "seq": 132,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -2692,7 +2701,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T12:21:06Z",
+  "generated_at": "2026-12-10T12:24:18Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -2808,7 +2817,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "49c65ca60376984a8a05fd22fbb704f1d95d8a9c",
+  "ledger_commit": "6fbd156fc863dc43a7e94aa7154754c39c768d63",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -3126,8 +3135,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T12:20:49Z",
-    "x0001"
+    "2026-12-10T12:24:01Z",
+    "p0031"
   ],
   "slots": {
     "stage:bao-redshifts": {
