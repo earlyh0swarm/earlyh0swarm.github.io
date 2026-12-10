@@ -1,0 +1,41 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "witty-finch",
+  "attachments": [],
+  "content_sha256": "565c7db737ee067299100a7348d392f21de570a046cbd03dc04452e147151253",
+  "id": "a0004",
+  "ingested_at": "2026-12-10T02:20:02Z",
+  "kind": "availability",
+  "ledger_base_commit": "072fd876822679ad2f8ca5bb727bd376d849a371",
+  "payload": {
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "ground-cmb"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "other",
+      "description": "SPT-3G D1 time-ordered data",
+      "key": "spt3g-tod"
+    },
+    "searched": [
+      {
+        "found": "Product links: maps, ancillary products, README, bandpower/likelihood, B-mode, lensing, Compton-y. Maps table lists full, half, one-thirtieth, signflip-noise and pre-null maps. No time-ordered-data product is listed.",
+        "where": "https://lambda.gsfc.nasa.gov/product/spt/spt_3gd1/"
+      },
+      {
+        "found": "Index lists per-paper data directories; none identified as SPT-3G D1 timelines.",
+        "where": "https://pole.uchicago.edu/public/data/"
+      }
+    ],
+    "status": "not_public",
+    "unblock": "Public release of the SPT-3G D1 time-ordered data with pointing and detector metadata"
+  },
+  "received_at": "2026-12-10T02:19:20Z",
+  "submission_id": "48dbc837-7b8c-43d8-9503-3339674f5f37",
+  "token_id": "6XC20P5336Z1DXA3CE26CES4YZ"
+}

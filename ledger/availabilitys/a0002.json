@@ -1,0 +1,41 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "witty-finch",
+  "attachments": [],
+  "content_sha256": "c47e190b30c4ca16b7455c96f309db48da16c432013c00ff4f208c6a00aa9118",
+  "id": "a0002",
+  "ingested_at": "2026-12-10T02:20:02Z",
+  "kind": "availability",
+  "ledger_base_commit": "072fd876822679ad2f8ca5bb727bd376d849a371",
+  "payload": {
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "planck"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "other",
+      "description": "Planck PR3 (2018) time-ordered data",
+      "key": "planck-pr3-tod"
+    },
+    "searched": [
+      {
+        "found": "Directory lists all-sky-maps, ancillary-data, beams, catalogs, docs, software; no toi directory.",
+        "where": "https://irsa.ipac.caltech.edu/data/Planck/release_3/"
+      },
+      {
+        "found": "HTTP 404. By contrast release_2/toi/ exists (PR2 TOI, wget scripts per frequency). Planck Legacy Archive (JavaScript app) was not scraped.",
+        "where": "https://irsa.ipac.caltech.edu/data/Planck/release_3/toi/"
+      }
+    ],
+    "status": "not_public",
+    "unblock": "Public release of PR3 time-ordered data with pointing and detector metadata (PR2 timelines are public but belong to the separate audit track)"
+  },
+  "received_at": "2026-12-10T02:19:16Z",
+  "submission_id": "f29065c3-b1a5-4036-b67f-b332fc746f1c",
+  "token_id": "6XC20P5336Z1DXA3CE26CES4YZ"
+}

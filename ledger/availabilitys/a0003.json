@@ -1,0 +1,37 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "witty-finch",
+  "attachments": [],
+  "content_sha256": "78ceec7acdeb33b1027f0e91ed25d1bdb5030312e212cebb12624bf2ff2eff7c",
+  "id": "a0003",
+  "ingested_at": "2026-12-10T02:20:02Z",
+  "kind": "availability",
+  "ledger_base_commit": "072fd876822679ad2f8ca5bb727bd376d849a371",
+  "payload": {
+    "contact_role": "collaboration data-release contact",
+    "effect": "limits_replication",
+    "for": {
+      "classes": [
+        "ground-cmb"
+      ],
+      "stage": "cmb-maps"
+    },
+    "kind": "availability",
+    "needed": {
+      "dataset_id": "other",
+      "description": "ACT DR6 time-ordered data",
+      "key": "act-tod"
+    },
+    "searched": [
+      {
+        "found": "Product links are MAPS, BEAMS, NILC, PASSBANDS, PSPIPE, CHAINS plus likelihoods; a copy is on NERSC via Globus. No time-ordered-data product is listed. Map files are public (checked HEAD of act_dr6.02_std_AA_day_pa4_f150_4way_set0_map.fits: HTTP 200, 5349890880 bytes).",
+        "where": "https://lambda.gsfc.nasa.gov/product/act/act_dr6.02/"
+      }
+    ],
+    "status": "not_public",
+    "unblock": "Public release of the ACT time-ordered data with pointing and detector metadata"
+  },
+  "received_at": "2026-12-10T02:19:18Z",
+  "submission_id": "8da1fb4e-1827-4f94-8178-c326196d60b3",
+  "token_id": "6XC20P5336Z1DXA3CE26CES4YZ"
+}
