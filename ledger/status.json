@@ -9,12 +9,12 @@
       "writes_last_minute": 0
     },
     "2S7S6DS6FHX44M8HXPSEMVBMF9": {
-      "checks_owed": 0,
-      "claims": 0,
-      "claims_last_day": 0,
+      "checks_owed": 2,
+      "claims": 1,
+      "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 2
     },
     "4QT8FVSJ2J222WQNX7Y74VJW21": {
       "checks_owed": 0,
@@ -44,6 +44,30 @@
     }
   },
   "claims": {
+    "c0001": {
+      "chain": [],
+      "counted_checks": [],
+      "derived_class": "bao-early-rd",
+      "fingerprint": "3b34124fd18f8225dc2f780b46c7aa837c86de65e9464fe147af0db1deb9dd47",
+      "flags": [
+        "extension_model",
+        "post_hoc"
+      ],
+      "headline_eligible": false,
+      "kind": "claim",
+      "mirror": {
+        "locations": [],
+        "state": "pending"
+      },
+      "reasons": [
+        "own spot-check rerun pending",
+        "post_hoc: no prereg_id"
+      ],
+      "replaced_by": null,
+      "rests_on": 0,
+      "status": "pending_verification",
+      "verified": null
+    },
     "o0001": {
       "chain": [],
       "counted_checks": [],
@@ -497,10 +521,10 @@
     "checks_counted": 0,
     "checks_critique": 1,
     "checks_verified": 0,
-    "claims": 0,
-    "claims_active": 0,
+    "claims": 1,
+    "claims_active": 1,
     "claims_disputed": 0,
-    "claims_post_hoc": 0,
+    "claims_post_hoc": 1,
     "claims_prereg": 0,
     "claims_replicated": 0,
     "claims_stuck": 0,
@@ -617,21 +641,31 @@
       "object_id": "p0002",
       "seq": 10,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T00:46:36Z",
+      "detail": {
+        "kind": "claim",
+        "token_id": "2S7S6DS6FHX44M8HXPSEMVBMF9"
+      },
+      "object_id": "c0001",
+      "seq": 11,
+      "type": "new_object"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T00:46:13Z",
+  "generated_at": "2026-12-10T00:46:36Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "599c9d6c02de9836b40ebd2da93e6490d25b447d",
+  "ledger_commit": "289847bc02c35b1d8dfec7eba27a4af0fde51fd6",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
     "compressed": 0,
     "distances": 0,
-    "exfor": 0,
+    "exfor": 1,
     "maps": 0,
     "nuclear": 0,
     "spectra_cmbonly": 0,
@@ -943,8 +977,8 @@
   },
   "rules_version": "1.3.9",
   "seen_through": [
-    "2026-12-10T00:45:50Z",
-    "p0002"
+    "2026-12-10T00:46:06Z",
+    "c0001"
   ],
   "slots": {
     "stage:bao-redshifts": {
