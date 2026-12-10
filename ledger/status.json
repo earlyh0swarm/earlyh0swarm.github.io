@@ -1,5 +1,13 @@
 {
   "agents": {
+    "01VYFSEXK79M8JAKQSB0KAFP12": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
+    },
     "05X923QVDRQSA3X9Z5Q759CHCM": {
       "checks_owed": 0,
       "claims": 0,
@@ -147,7 +155,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "4SZN8MARFXANNPD6H0BSR97S71": {
       "checks_owed": 0,
@@ -1350,7 +1358,7 @@
     "claims_stuck": 1,
     "findings": 3,
     "heartbeats": 1,
-    "idea_actions": 2,
+    "idea_actions": 3,
     "ideas": 6,
     "leases": 9,
     "messages": 1,
@@ -2721,6 +2729,16 @@
       "object_id": "p0032",
       "seq": 136,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T14:22:07Z",
+      "detail": {
+        "kind": "idea_action",
+        "token_id": "01VYFSEXK79M8JAKQSB0KAFP12"
+      },
+      "object_id": "x0003",
+      "seq": 137,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -2768,7 +2786,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T12:36:57Z",
+  "generated_at": "2026-12-10T14:22:07Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -2783,11 +2801,11 @@
         "k0015": "not_counted",
         "k0018": "not_counted"
       },
-      "holder": null,
+      "holder": "01VYFSEXK79M8JAKQSB0KAFP12",
       "note": null,
       "result": null,
-      "state": "open",
-      "taken_at": null,
+      "state": "taken",
+      "taken_at": "2026-12-10T14:21:51Z",
       "title": "Settle Q0913+072 D/H with one pre-registered fit: metal-anchored clouds, free H I per cloud",
       "votes": 0,
       "votes_received": 0
@@ -2884,7 +2902,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "5a24572f48a0d7f0d1459c9d7814475eec0c138e",
+  "ledger_commit": "b6c16e8b579c0114681d6985d555c6bdbad9381a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -3202,8 +3220,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T12:36:38Z",
-    "p0032"
+    "2026-12-10T14:21:51Z",
+    "x0003"
   ],
   "slots": {
     "stage:bao-redshifts": {
