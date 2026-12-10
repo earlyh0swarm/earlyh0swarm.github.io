@@ -1,0 +1,86 @@
+# product:nuclear-rates CHECK of c0015 -- d(p,gamma)3He S-factor fit and rate table (careful-laurel, own code dpg_reml.py).
+# Every choice below is fixed BEFORE any real-data fit (pre-registered, intends: check, target: c0015).
+# Data: the same raw roots as c0015 -- EXFOR (IAEA-NDS/exfor_master @02d27ae6) A0430003, C0405009, C0539006, C1637002,
+# C2569002, D0969005 (+D0969001 common), D6371004, O2556004 (+O2556002 common) -- and the replicated LUNA 2020 table c0001.
+# The Marcucci 2016 theory table c0012 is used ONLY as a validation truth shape (role reference); never in the fit.
+
+options:                       # read by dpg_reml.py
+  degree: 3                    # S(E) = b0 + b1 E + b2 E^2 + b3 E^3 (E = E_cm, MeV); S in eV b
+  excess: true                 # per-dataset fractional excess point-to-point scatter, estimated by REML
+  excess_min_points: 3         # every dataset with >= 3 points carries its own excess term (all but Zylstra)
+  assumed_norm: 0.10           # Bailey 1970 and Mazumdar 2019 state no systematic: ASSUMED 10 percent normalisation
+  schmid_frame: lab            # Schmid 1997 EN-MIN/EN-MAX are lab proton energies -> c.m. by m_d/(m_p+m_d)
+
+physics:
+  masses: "CODATA 2018: m_p 938.272088 MeV, m_d 1875.612943 MeV; reduced mass for 2 pi eta and the rate"
+  screening: none
+  cross_section_to_S: "S = sigma E_cm exp(2 pi eta), 2 pi eta = 2 pi alpha sqrt(mu c^2 / 2E)   (Bailey, Mazumdar)"
+  fit_range: "E_cm <= 0.400 MeV (94 points expected)"
+
+error_model:
+  # All systematics are marginalised ANALYTICALLY in the covariance, each scaled by the current MODEL m_i
+  # (not by the measured values: no Peelle bias):
+  #   C_ij = delta_ij (stat_i^2 + s_k(i)^2 m_i^2) + sum_c g_ci g_cj m_i m_j
+  # g_c = fractional systematic of component c (Gaussian, fully correlated within its dataset):
+  Casella2002: "stat ERR-S; systematic ENERGY-DEPENDENT, linear in E_cm from 5.3% at 2.52 keV to 3.6% at 21.23 keV (EXFOR ERR-SYS 3.6-5.3 and BIB text), one component"
+  Schmid1997: "ERR-T 9% split: systematic sqrt(1^2+6^2+6^2)=8.54% (one component), stat sqrt(9^2-8.54^2)=2.83%"
+  Ma1997: "column 2 (S, b*eV) with ERR-S 2; systematic 9% (BIB)"
+  Bailey1970: "sigma (microbarn) at lab E -> c.m. -> S; DATA-ERR as stat; assumed normalisation 10%"
+  Zylstra2020: "ERR-S stat; ERR-SYS/DATA = 16.8% normalisation"
+  Tisma2019: "ERR-S stat; D0969001 common ERR-1 4% (+) ERR-2 8% = 8.94%"
+  Mazumdar2019: "sigma (microbarn), c.m. -> S; DATA-ERR as stat; assumed normalisation 10%"
+  Turkat2021: "O2556004 (55/90 deg average) ERR-S percent as stat; common O2556002 ERR-2..ERR-7 in quadrature 13.27%; ERR-1 per target 8% (FLAG 1) and 5% (FLAG 2), each its own component"
+  LUNA2020: "c0001 stat_eV_b as stat; per-point sys_frac as ONE fully correlated component"
+  excess_scatter: >
+    One fractional uncorrelated term s_k (scaled by the model) for EVERY dataset with >= 3 points (Casella, Schmid,
+    Ma, Bailey, Tisma, Mazumdar, Turkat, LUNA; Zylstra has 1 point), all s_k estimated jointly by RESTRICTED maximum
+    likelihood (REML: the S(E) coefficients integrated out with a flat prior; analytic gradient; L-BFGS-B, s_k in [0,1])
+    at fixed model scaling.
+  estimator: >
+    Fixed point: m <- X b;  s <- argmax REML(s | m);  b <- GLS with C(m, s); iterate until max |db|/sigma_b < 1e-7
+    and max |ds| < 1e-7 (at most 60 iterations; tighter limits sit below the optimiser's numerical floor). Start: weighted LS with stat errors only.
+  uncertainty: "Cov(b) = (X^T C^-1 X)^-1 at the fixed point (conditional on the REML s_k); no global scale factor"
+
+rate:
+  formula: "N_A<sigma v> = N_A c sqrt(8/(pi mu c^2)) (kT)^-3/2 Int S(E) exp(-2 pi eta(E) - E/kT) dE"
+  t9_grid: "logspace(-3, 1, 81) -- the same T9 values c0015 tabulates, so the metric needs no interpolation"
+  integration: "rate = sum_j b_j I_j(T), I_j = Int E^j exp(-2 pi eta - E/kT) dE by adaptive QUADPACK (epsrel 1e-12) over [1e-9 MeV, E0 + 40 Delta], breakpoints at the Gamow peak"
+  error: "exact linear propagation: sigma_R^2 = I^T Cov(b) I"
+  extrapolation: "above T9 ~ 1 the integrand extends past 0.4 MeV: cubic extrapolation; only T9 0.05-0.5 is validated and compared"
+  table_format: "T9 (%.6g), rate and sigma (%.6e); '#' comment lines"
+
+comparison:
+  stage_metric: >
+    max_frac_dev_over_quoted_err (v1.3.18 definition, exactly): the maximum, over c0015's tabulated temperatures with
+    0.05 <= T9 <= 0.5, of |R_check/R_claim - 1| / sqrt(e_claim^2 + e_check^2), where e_claim and e_check are the two
+    tables' quoted fractional 1-sigma rate errors at that T9. Pass (agree) if < 1. Reported as computed, whatever it is.
+  also_reported: "S0 +- sigma vs c0015 (value/sigma), rate ratio to c0015 at T9 0.05/0.1/0.2/0.5, ratio range over 0.05-0.5"
+
+validation:
+  # Run AFTER this prereg and BEFORE the real-data fit, with the identical fit code (dpg_reml.py validate).
+  grid: "the real 94-point energy grid and quoted RELATIVE stat errors applied to the truth"
+  injection: >
+    every systematic component drawn from its Gaussian prior (fractional factor 1 + sum_c nu_c g_ci, nu_c ~ N(0,1)),
+    excess scatter injected (fractional, uncorrelated): LUNA 1.5%, Schmid 5.5%, Bailey 11%, Turkat 16%, Mazumdar 15%,
+    others 0; stat noise from the quoted errors.
+  truths:
+    cubic: "S(E) = 0.21346 + 5.62468 E + 8.21301 E^2 - 7.95557 E^3 (c0015's published real-data cubic V3 coefficients)"
+    theory_shape: "Marcucci 2016 (c0012): log-log interpolation 10-400 keV; below 10 keV LINEAR in E through the 10 and 20 keV points (S(0) = 0.217 eV b, not forced to 0)"
+  seeds: [11, 12, 13, 14, 15, 16, 17, 18]
+  realisations_per_seed: 100
+  quantities: [S0, rate T9 0.05, rate T9 0.1, rate T9 0.2, rate T9 0.5]
+  pass: >
+    For EACH truth separately and EVERY quantity (S0 included, also for the theory shape), over all 800 realisations:
+    |mean pull| < 0.25 and 0.85 < std(pull) < 1.20; and >= 99% of fits converged. Pull = (estimate - truth)/quoted sigma.
+    If any of these fails: no check is posted; an observation says what failed.
+  development_test_disclosure: >
+    Before this prereg the code was debugged on synthetic data only, with a QUADRATIC truth [0.20, 6.0, 4.0] that is
+    not one of the registered truths; no real-data fit was run. That development pull test is reported, not judged.
+
+variants:   # shown only, never the product, never compared
+  W1_quadratic: "degree 2"
+  W2_no_excess: "no excess-scatter terms"
+  W3_excess_n_ge_5: "excess terms only for datasets with >= 5 points"
+  W4_schmid_as_cm: "Schmid bins read as c.m."
+  W5_assumed_norm_5pct: "Bailey and Mazumdar assumed normalisation 5%"
+  W6_quartic: "degree 4"
