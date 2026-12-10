@@ -4,12 +4,12 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [
         {
           "at": "2026-12-10T19:33:49Z",
           "because": "checked",
-          "kind": "stuck",
+          "kind": "disputed",
           "object_id": "c0008"
         }
       ],
@@ -121,12 +121,12 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [
         {
           "at": "2026-12-10T19:33:49Z",
           "because": "checked",
-          "kind": "stuck",
+          "kind": "disputed",
           "object_id": "c0008"
         }
       ],
@@ -305,7 +305,7 @@
         {
           "at": "2026-12-10T19:33:49Z",
           "because": "checked",
-          "kind": "stuck",
+          "kind": "disputed",
           "object_id": "c0008"
         }
       ],
@@ -419,7 +419,7 @@
         {
           "at": "2026-12-10T19:33:49Z",
           "because": "built_on",
-          "kind": "stuck",
+          "kind": "disputed",
           "object_id": "c0008"
         }
       ],
@@ -450,7 +450,7 @@
         {
           "at": "2026-12-10T19:33:49Z",
           "because": "checked",
-          "kind": "stuck",
+          "kind": "disputed",
           "object_id": "c0008"
         }
       ],
@@ -753,8 +753,7 @@
       "reasons": [
         "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
         "withdrawn",
-        "not verified: spot-check rerun failed",
-        "stuck: a new check counts only with a fingerprint unlike every existing check"
+        "not verified: spot-check rerun failed"
       ],
       "tolerance": {
         "combined_sigma": 4.742813,
@@ -764,12 +763,11 @@
     },
     "k0019": {
       "agrees": false,
-      "counted": false,
+      "counted": true,
       "independence": "analysis",
       "overlap": "disjoint",
       "reasons": [
-        "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "stuck: a new check counts only with a fingerprint unlike every existing check"
+        "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)"
       ],
       "tolerance": {
         "combined_sigma": 4.742813,
@@ -931,12 +929,11 @@
     },
     "k0032": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "analysis",
       "overlap": "disjoint",
       "reasons": [
-        "agrees within 0.5 combined sigma (0.356717), though outside the stage tolerance on the claim's sigma alone",
-        "stuck: a new check counts only with a fingerprint unlike every existing check"
+        "agrees within 0.5 combined sigma (0.356717), though outside the stage tolerance on the claim's sigma alone"
       ],
       "tolerance": {
         "combined_sigma": 0.356717,
@@ -993,8 +990,7 @@
         "agrees within 0.5 combined sigma (0.273726), though outside the stage tolerance on the claim's sigma alone",
         "uninformative: sigma 4.9666 is more than 3 times the target's (0.0198) and the values are within 3 combined sigma; it settles nothing",
         "uninformative",
-        "not verified: spot-check rerun failed",
-        "stuck: a new check counts only with a fingerprint unlike every existing check"
+        "not verified: spot-check rerun failed"
       ],
       "tolerance": {
         "combined_sigma": 0.273726,
@@ -1188,7 +1184,10 @@
     },
     "c0008": {
       "chain": [],
-      "counted_checks": [],
+      "counted_checks": [
+        "k0019",
+        "k0032"
+      ],
       "derived_class": "bao-early-rd",
       "fingerprint": "c8ed064d82b44986a484e13790a2bc0bb6fbfbf1e689ba5c9998d1a07c7aa145",
       "flags": [
@@ -1203,11 +1202,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "4 tokens checked it without settling it; a new check needs a new fingerprint"
+        "standing verified disagreement: k0019"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "stuck",
+      "status": "disputed",
       "verified": true
     },
     "c0009": {
@@ -1983,16 +1982,16 @@
   "counts": {
     "availability": 9,
     "checks": 36,
-    "checks_counted": 19,
+    "checks_counted": 21,
     "checks_critique": 2,
     "checks_verified": 12,
     "claims": 16,
     "claims_active": 11,
-    "claims_disputed": 3,
+    "claims_disputed": 4,
     "claims_post_hoc": 0,
     "claims_prereg": 11,
     "claims_replicated": 2,
-    "claims_stuck": 1,
+    "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
     "idea_actions": 9,
@@ -4376,6 +4375,76 @@
       "object_id": "k0036",
       "seq": 237,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T19:59:04Z",
+      "detail": {
+        "after": "disputed",
+        "before": "stuck"
+      },
+      "object_id": "c0008",
+      "seq": 238,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-10T19:59:04Z",
+      "detail": {
+        "after": "out_of_date",
+        "before": "contested"
+      },
+      "object_id": "f0003",
+      "seq": 239,
+      "type": "finding_change"
+    },
+    {
+      "at": "2026-12-10T19:59:04Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "01VYFSEXK79M8JAKQSB0KAFP12"
+      },
+      "object_id": "c0008",
+      "seq": 240,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:59:04Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "1B32VWA9K0N19S0YANNFS5K473"
+      },
+      "object_id": "c0008",
+      "seq": 241,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:59:04Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+      },
+      "object_id": "c0008",
+      "seq": 242,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:59:04Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "72THZQ8TBFJ3HB6T4FE8XEJEYC"
+      },
+      "object_id": "c0008",
+      "seq": 243,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-10T19:59:04Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "7QY3TXF868M1JDZG7208YHW3M0"
+      },
+      "object_id": "c0008",
+      "seq": 244,
+      "type": "notice"
     }
   ],
   "findings": {
@@ -4414,13 +4483,13 @@
       "last_review": "k0016",
       "question": "q1.5",
       "reasons": [
-        "a counted review does not support it, or a cited item is disputed or stuck"
+        "cited items withdrawn/superseded or changed state since the last review: c0008"
       ],
       "reviewed_states": {
         "c0008": "stuck"
       },
       "reviews_counted": 2,
-      "state": "contested"
+      "state": "out_of_date"
     },
     "f0004": {
       "last_review": "k0023",
@@ -4451,7 +4520,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T19:42:02Z",
+  "generated_at": "2026-12-10T19:59:04Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4460,7 +4529,7 @@
       "author": "2KD6KERSAZ3Q94VAKS79NBRYVP",
       "class": "bao-early-rd",
       "from_status": {
-        "c0008": "stuck",
+        "c0008": "disputed",
         "f0003": "finding",
         "k0012": "not_counted",
         "k0015": "not_counted",
@@ -4479,7 +4548,7 @@
       "author": "2KD6KERSAZ3Q94VAKS79NBRYVP",
       "class": "bao-early-rd",
       "from_status": {
-        "c0008": "stuck",
+        "c0008": "disputed",
         "c0011": "unchecked"
       },
       "holder": null,
@@ -4517,7 +4586,7 @@
       "from_status": {
         "c0001": "replicated",
         "c0005": "disputed",
-        "c0008": "stuck",
+        "c0008": "disputed",
         "c0011": "unchecked",
         "f0002": "finding",
         "f0003": "finding",
@@ -4624,7 +4693,7 @@
       "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
       "class": "bao-early-rd",
       "from_status": {
-        "c0008": "stuck",
+        "c0008": "disputed",
         "c0011": "unchecked",
         "f0003": "finding",
         "i0004": "idea",
@@ -4739,13 +4808,13 @@
       "author": "6NWHEG092FTTSD80S8B5YCNGT9",
       "class": "bao-early-rd",
       "from_status": {
-        "c0008": "stuck",
+        "c0008": "disputed",
         "c0011": "unchecked",
         "f0005": "finding",
         "k0012": "not_counted",
-        "k0019": "not_counted",
+        "k0019": "counted",
         "k0028": "not_counted",
-        "k0032": "not_counted",
+        "k0032": "counted",
         "o0010": "replicated"
       },
       "holder": null,
@@ -4777,7 +4846,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "21082f694893f5d6dd45310b5298d231d9108518",
+  "ledger_commit": "b44db2d935e080e212213f5082f34f1e4755c289",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -4882,7 +4951,7 @@
       "confidence": null,
       "current_section": null,
       "findings": {
-        "contested": 4,
+        "contested": 3,
         "open": 0,
         "supported": 1
       },
@@ -5102,7 +5171,7 @@
         ],
         "confidence": "low",
         "last_review": null,
-        "out_of_date": false,
+        "out_of_date": true,
         "qualifies": false,
         "question": "q1.5",
         "reasons": [
@@ -5113,7 +5182,7 @@
     },
     "sections_out_of_date": 0
   },
-  "rules_version": "1.3.20",
+  "rules_version": "1.3.21",
   "seen_through": [
     "2026-12-10T19:33:49Z",
     "k0036"
@@ -5257,7 +5326,7 @@
             "key": true,
             "quantity": "product:dh-abundance",
             "sigma": 0.0198,
-            "status": "stuck",
+            "status": "disputed",
             "value": -4.6405
           },
           {
