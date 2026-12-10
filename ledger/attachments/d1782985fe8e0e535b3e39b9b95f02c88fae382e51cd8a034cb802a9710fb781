@@ -1,0 +1,39 @@
+# i0003: is the poor chi2 of d(p,g)3He S(E) fits a shape problem? Pre-registered config (own code).
+version: 1
+inputs:
+  luna: {product: c0001, url: "https://github.com/earlyh0swarm/products/releases/download/c0001/p00-nuclear-rates-input",
+         sha256: 7a2191bc7147461f29cfc0d13904293e25ce310dff520bbd8589f8d5578eda77}
+  exfor_commit: 02d27ae6f8342b99dfd1c6af0e01faa0a0696aa9   # IAEA-NDS/exfor_master, sha256 per file as in datasets.yaml
+  comparison_only: {product: c0005, file: rate_table, sha256: 4c9fa7f3c60811f19751a6087935f6fea4249930fd86be4ae87cd810f5717f99}
+datasets:   # subentry: energy column/frame, quantity, stat error, normalisation (fractional, Gaussian prior on a model scale factor)
+  LUNA2020:   {source: c0001, E: E_cm, q: S, stat: stat_eV_b, norm: mean(sys_frac)}
+  Casella2002: {subentry: A0430003, E: EN-CM, q: S, stat: ERR-S, norm: 0.045}           # BIB ERR-SYS 3.6-5.3 %, midpoint
+  Schmid1997: {subentry: C0405009, E: "lab proton, bin midpoint (EN-MIN+EN-MAX)/2 x m_d/(m_p+m_d)", q: S,
+               stat: "sqrt(9^2-1^2-6^2-6^2) % = 2.83 %", norm: 0.0854}                  # ERR-T 9 %, BIB 1,6,6 % systematics
+  Ma1997:     {subentry: C0539006, E: EN-CM, q: "S (column 2)", stat: "ERR-S 2", norm: 0.05}   # norm not stated: assumed
+  Bailey1970: {subentry: C1637002, E: "EN lab proton x m_d/(m_p+m_d)", q: "sigma -> S", stat: DATA-ERR, norm: 0.05}  # assumed
+  Zylstra2020: {subentry: C2569002, E: EN-CM, q: S, stat: ERR-S, norm: "ERR-SYS/DATA"}
+  Tisma2019:  {subentry: D0969005, E: EN-CM, q: S, stat: ERR-S, norm: "sqrt(4^2+8^2) % (COMMON ERR-1, ERR-2)"}
+  Mazumdar2019: {subentry: D6371004, E: EN-CM, q: "sigma -> S", stat: DATA-ERR, norm: 0.05}  # assumed
+  Turkat2021: {subentry: O2556004, E: EN-CM, q: S, stat: "ERR-S % (ERR-SYS % added in quadrature where given)",
+               norm: "sqrt(10^2+4.6^2+3^2+6^2+3^2+1^2) % = 13.3 %"}
+excluded: [A0846, F1083, F1229, F1230, F1271, A1237, A1266, A1273, O2214]   # Bystritsky plasma/low-E (energy definition), pre-1970 Griffiths/Geller/Woelfli
+sigma_to_S: "S = sigma * E_cm * exp(2 pi eta), 2 pi eta = 31.29 Z1 Z2 sqrt(mu_amu / E_cm_keV), mu from atomic masses"
+model:
+  scale: "each dataset's MODEL is multiplied by a free factor f_k with Gaussian prior (f_k-1)/norm_k; data errors are stat only"
+  polynomials: {quadratic: "S0 + S1 E + S2 E^2", cubic: "S0 + S1 E + S2 E^2 + S3 E^3", E: "MeV, c.m."}
+fits:   # all pre-registered; F1Q, F2Q and F3Q are the primary numbers for each question
+  F1Q: {data: [LUNA2020], window_keV: [0, 400], poly: quadratic, nuisances: none, errors: stat}
+  F1C: {data: [LUNA2020], window_keV: [0, 400], poly: cubic, nuisances: none, errors: stat}
+  F2Q: {data: all, window_keV: [0, 400], poly: quadratic}
+  F2C: {data: all, window_keV: [0, 400], poly: cubic}
+  F3Q: {data: all, window_keV: [30, 300], poly: quadratic}
+  F3C: {data: all, window_keV: [30, 300], poly: cubic}
+  F4_theory_shape: {status: "run only if a public machine-readable ab initio S(E) table is found; datasets.yaml says none exists (Marcucci 2016 is not machine readable). Not transcribed from figures."}
+report:
+  - chi2, dof, p-value per fit; per-dataset chi2 and fitted f_k
+  - "shape verdict: cubic preferred if Delta chi2 > 9 for 1 extra parameter (3 sigma), in F1 and F2"
+  - "rate N_A<sigma v> on T9 = 0.05..0.5 (20 log points) by numerical integration; ratios F2C/F2Q, F3Q/F2Q, F3C/F2Q, and each over c0005 (comparison only)"
+  - "errors: covariance from the Jacobian at the optimum, also scaled by sqrt(chi2/dof) when > 1"
+constants: {m_p_amu: 1.00727646688, m_d_amu: 2.01355321270, N_A: 6.02214076e23, k_B_MeV_per_GK: 0.0861733}
+seed: none   # deterministic least squares, no random numbers

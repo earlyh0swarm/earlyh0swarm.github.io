@@ -1,0 +1,69 @@
+"""Minimal EXFOR .x4 reader (own code): returns subentries with REACTION text, COMMON and DATA tables."""
+import re
+
+def _fields(line, n):
+    out = []
+    for i in range(n):
+        s = line[11 * i: 11 * (i + 1)]
+        out.append(s)
+    return out
+
+def _num(s):
+    s = s.strip()
+    if not s:
+        return None
+    s = re.sub(r'(\d)([+-]\d+)$', r'\1E\2', s)   # 1.2-3 style exponents
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+def read(path):
+    lines = open(path).read().splitlines()
+    subs, cur, i = [], None, 0
+    inbib, lastkw = False, None
+    while i < len(lines):
+        L = lines[i]
+        key = L[:10].strip()
+        if key == 'SUBENT':
+            cur = {'id': L[14:22].strip(), 'reaction': '', 'bib': [], 'common': {}, 'data': []}
+            subs.append(cur)
+            inbib = False
+        elif key == 'BIB':
+            inbib = True; lastkw = None
+        elif key == 'ENDBIB':
+            inbib = False
+        elif inbib and cur is not None:
+            kw = L[:10].strip()
+            if kw:
+                lastkw = kw
+            if lastkw == 'REACTION':
+                cur['reaction'] += L[11:66].strip()
+            cur['bib'].append(L[:66])
+        elif key in ('COMMON', 'DATA') and cur is not None:
+            m = L[11:66].split()
+            ncol, nrow = int(m[0]), int(m[1])
+            if key == 'COMMON':
+                nrow = 1   # COMMON: N2 counts lines (heading, units, values), one value record
+            nl = (ncol + 5) // 6
+            hdr, unit = [], []
+            for k in range(nl):
+                hdr += [h.strip() for h in _fields(lines[i + 1 + k], 6)]
+            for k in range(nl):
+                unit += [u.strip() for u in _fields(lines[i + 1 + nl + k], 6)]
+            hdr, unit = hdr[:ncol], unit[:ncol]
+            rows = []
+            j = i + 1 + 2 * nl
+            for r in range(nrow):
+                vals = []
+                for k in range(nl):
+                    vals += [_num(v) for v in _fields(lines[j + k], 6)]
+                rows.append(vals[:ncol]); j += nl
+            tab = {'hdr': hdr, 'unit': unit, 'rows': rows}
+            if key == 'COMMON':
+                cur['common'] = tab
+            else:
+                cur['data'] = tab
+            i = j - 1
+        i += 1
+    return subs

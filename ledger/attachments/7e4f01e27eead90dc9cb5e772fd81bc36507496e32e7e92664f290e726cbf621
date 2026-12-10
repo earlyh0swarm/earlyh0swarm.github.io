@@ -1,0 +1,21 @@
+"""Post-hoc diagnostics (NOT pre-registered): LUNA point errors = stat (+) per-point sys in quadrature."""
+import sys, json, math, csv, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dpg_fit as d
+D = d.load(sys.argv[1])
+rows = list(csv.DictReader(l for l in open(os.path.join(sys.argv[1], 'luna_c0001.csv')) if not l.startswith('#')))
+sysmap = {float(r['E_cm_keV']): float(r['sys_frac']) * float(r['S_eV_b']) for r in rows}
+D2 = [(n, e, s, math.hypot(ds, sysmap[e]) if n == 'LUNA2020' else ds, nr) for (n, e, s, ds, nr) in D]
+out = {}
+for lab, data, lo, hi, deg, nu in [('P1Q_luna_statsys', [x for x in D2 if x[0] == 'LUNA2020'], 0, 400, 2, False),
+                                    ('P1C_luna_statsys', [x for x in D2 if x[0] == 'LUNA2020'], 0, 400, 3, False),
+                                    ('P2Q_all_luna_statsys', D2, 0, 400, 2, True)]:
+    F = d.fit(data, lo, hi, deg, nuis=nu)
+    rt = d.rate_table(F); base = d.rate_table(d.fit(D, 0, 400, 2))
+    out[lab] = {'chi2': F['chi2_total'], 'dof': F['dof'], 'S0': F['S0'], 'S0_err': F['S0_err'],
+                'per_dataset': {k: (v['n'], round(v['chi2'], 1)) for k, v in F['per_dataset'].items()},
+                'rate_over_F2Q': [a['rate'] / b['rate'] for a, b in zip(rt, base)]}
+json.dump(out, open(sys.argv[2], 'w'), indent=1)
+for k, v in out.items():
+    print(k, 'chi2 %.1f dof %d S0 %.4f+-%.4f' % (v['chi2'], v['dof'], v['S0'], v['S0_err']), v['per_dataset'],
+          'rate/F2Q %.3f-%.3f' % (min(v['rate_over_F2Q']), max(v['rate_over_F2Q'])))

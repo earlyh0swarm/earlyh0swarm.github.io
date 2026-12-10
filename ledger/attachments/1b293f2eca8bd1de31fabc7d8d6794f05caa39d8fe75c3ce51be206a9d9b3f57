@@ -1,0 +1,149 @@
+"""i0003: d(p,g)3He S(E) shape test. Own code. Usage: python3 dpg_fit.py DATA_DIR OUT_JSON"""
+import csv, json, math, sys, os
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.stats import chi2 as chi2dist
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import x4
+
+M_P, M_D = 1.00727646688, 2.01355321270
+MU = M_P * M_D / (M_P + M_D)            # amu
+LAB_TO_CM_P_ON_D = M_D / (M_P + M_D)    # proton beam on deuterium target
+N_A, KB = 6.02214076e23, 0.0861733       # MeV per GK
+AMU_G, MEV_ERG = 1.66053906660e-24, 1.602176634e-6
+
+def two_pi_eta(e_kev):
+    return 31.29 * math.sqrt(MU / e_kev)   # Z1 = Z2 = 1
+
+def sub(data_dir, entry, sid):
+    for s in x4.read(os.path.join(data_dir, 'exfor', entry + '.x4')):
+        if s['id'] == sid:
+            return s
+    raise KeyError(sid)
+
+def col(tab, name, k=0):
+    idx = [i for i, h in enumerate(tab['hdr']) if h.split()[0] == name]
+    return [r[idx[k]] for r in tab['rows']]
+
+def load(data_dir):
+    D = []   # (dataset, E_cm_keV, S, stat, norm)
+    rows = list(csv.DictReader(l for l in open(os.path.join(data_dir, 'luna_c0001.csv')) if not l.startswith('#')))
+    nl = float(np.mean([float(r['sys_frac']) for r in rows]))
+    for r in rows:
+        D.append(('LUNA2020', float(r['E_cm_keV']), float(r['S_eV_b']), float(r['stat_eV_b']), nl))
+    t = sub(data_dir, 'A0430', 'A0430003')['data']
+    for e, s, ds in zip(col(t, 'EN-CM'), col(t, 'DATA'), col(t, 'ERR-S')):
+        D.append(('Casella2002', e, s, ds, 0.045))
+    t = sub(data_dir, 'C0405', 'C0405009')['data']
+    st = math.sqrt(9**2 - 1**2 - 6**2 - 6**2) / 100
+    for a, b, s in zip(col(t, 'EN-MIN'), col(t, 'EN-MAX'), col(t, 'DATA')):
+        D.append(('Schmid1997', 0.5 * (a + b) * LAB_TO_CM_P_ON_D, s, st * s, math.sqrt(1 + 36 + 36) / 100))
+    t = sub(data_dir, 'C0539', 'C0539006')['data']
+    for r in t['rows']:   # EN-CM, sigma, err, S, err
+        D.append(('Ma1997', r[0], r[3], r[4], 0.05))
+    t = sub(data_dir, 'C1637', 'C1637002')['data']
+    for e, s, ds in zip(col(t, 'EN'), col(t, 'DATA'), col(t, 'DATA-ERR')):
+        ec = e * LAB_TO_CM_P_ON_D
+        f = 1e-6 * 1e3 * ec * math.exp(two_pi_eta(ec))   # micro-b * keV -> b eV
+        D.append(('Bailey1970', ec, s * f, ds * f, 0.05))
+    t = sub(data_dir, 'C2569', 'C2569002')['data']
+    for e, s, ds, sy in zip(col(t, 'EN-CM'), col(t, 'DATA'), col(t, 'ERR-S'), col(t, 'ERR-SYS')):
+        D.append(('Zylstra2020', e, s, ds, sy / s))
+    t = sub(data_dir, 'D0969', 'D0969005')['data']
+    for e, s, ds in zip(col(t, 'EN-CM'), col(t, 'DATA'), col(t, 'ERR-S')):
+        D.append(('Tisma2019', e, s, ds, math.sqrt(4**2 + 8**2) / 100))
+    t = sub(data_dir, 'D6371', 'D6371004')['data']
+    for e, s, ds in zip(col(t, 'EN-CM'), col(t, 'DATA'), col(t, 'DATA-ERR')):
+        f = 1e-6 * 1e3 * e * math.exp(two_pi_eta(e))
+        D.append(('Mazumdar2019', e, s * f, ds * f, 0.05))
+    t = sub(data_dir, 'O2556', 'O2556004')['data']
+    nt = math.sqrt(10**2 + 4.6**2 + 3**2 + 6**2 + 3**2 + 1**2) / 100
+    for e, s, ps, psy in zip(col(t, 'EN-CM'), col(t, 'DATA'), col(t, 'ERR-S'), col(t, 'ERR-SYS')):
+        rel = math.hypot(ps, psy or 0.0) / 100
+        D.append(('Turkat2021', e, s, rel * s, nt))
+    return D
+
+def poly(c, e_mev):
+    return sum(ci * e_mev**i for i, ci in enumerate(c))
+
+def fit(D, lo, hi, deg, nuis=True):
+    d = [x for x in D if lo <= x[1] <= hi]
+    names = sorted(set(x[0] for x in d))
+    E = np.array([x[1] for x in d]) / 1e3
+    S = np.array([x[2] for x in d]); dS = np.array([x[3] for x in d])
+    k = np.array([names.index(x[0]) for x in d])
+    nrm = np.array([next(x[4] for x in d if x[0] == n) for n in names])
+    nc = deg + 1
+    def res(p):
+        c, f = p[:nc], (p[nc:] if nuis else np.ones(len(names)))
+        r = (f[k] * poly(c, E) - S) / dS
+        return np.concatenate([r, (f - 1) / nrm]) if nuis else r
+    p0 = np.concatenate([[0.2, 5.0] + [0.0] * (deg - 1), np.ones(len(names)) if nuis else []])
+    sol = least_squares(res, p0, method='lm', xtol=1e-14, ftol=1e-14, gtol=1e-14, max_nfev=100000)
+    r = sol.fun; J = sol.jac
+    cov = np.linalg.inv(J.T @ J)
+    npts = len(d)
+    chi2_data = float(np.sum(r[:npts]**2)); chi2_tot = float(np.sum(r**2))
+    dof = npts - nc   # nuisance priors add one pseudo-point and one parameter each
+    per = {}
+    for i, n in enumerate(names):
+        m = k == i
+        per[n] = {'n': int(m.sum()), 'chi2': float(np.sum(r[:npts][m]**2)),
+                  'f': float(sol.x[nc + i]) if nuis else 1.0, 'norm_prior': float(nrm[i])}
+    return {'window_keV': [lo, hi], 'degree': deg, 'nuisances': nuis, 'n_points': npts, 'n_par_poly': nc,
+            'coef_MeV': [float(x) for x in sol.x[:nc]], 'cov_poly': cov[:nc, :nc].tolist(),
+            'chi2_data': chi2_data, 'chi2_total': chi2_tot, 'dof': dof,
+            'chi2_per_dof': chi2_tot / dof, 'p_value': float(chi2dist.sf(chi2_tot, dof)),
+            'S0': float(sol.x[0]), 'S0_err': float(math.sqrt(cov[0, 0])), 'per_dataset': per}
+
+EGRID = np.linspace(1e-4, 1.5, 30000)   # MeV
+def rate(c, t9):
+    kt = KB * t9
+    tpe = 31.29 * np.sqrt(MU / (EGRID * 1e3))
+    integ = 1e-6 * np.trapz(poly(c, EGRID) * np.exp(-EGRID / kt - tpe), EGRID)   # S in eV b -> MeV b; times MeV
+    mu_g = MU * AMU_G
+    return N_A * math.sqrt(8 / (math.pi * mu_g)) * (kt * MEV_ERG)**-1.5 * integ * 1e-24 * MEV_ERG**2
+
+T9 = np.logspace(math.log10(0.05), math.log10(0.5), 20)
+
+def rate_table(F):
+    c = np.array(F['coef_MeV']); cov = np.array(F['cov_poly'])
+    sc = max(1.0, math.sqrt(F['chi2_per_dof']))
+    out = []
+    for t in T9:
+        r0 = rate(c, t)
+        g = np.array([(rate(c + h * np.eye(len(c))[i], t) - r0) / h for i, h in enumerate(1e-6 * np.maximum(1, np.abs(c)))])
+        err = math.sqrt(g @ cov @ g)
+        out.append({'T9': float(t), 'rate': r0, 'err': err, 'err_scaled': err * sc})
+    return out
+
+def c0005_rate(path):
+    a = np.loadtxt(path)
+    return lambda t: float(np.exp(np.interp(np.log(t), np.log(a[:, 0]), np.log(a[:, 1]))))
+
+def main(data_dir, out):
+    D = load(data_dir)
+    F = {'F1Q': fit([x for x in D if x[0] == 'LUNA2020'], 0, 400, 2, nuis=False),
+         'F1C': fit([x for x in D if x[0] == 'LUNA2020'], 0, 400, 3, nuis=False),
+         'F2Q': fit(D, 0, 400, 2), 'F2C': fit(D, 0, 400, 3),
+         'F3Q': fit(D, 30, 300, 2), 'F3C': fit(D, 30, 300, 3)}
+    rt = {k: rate_table(v) for k, v in F.items()}
+    ref = c0005_rate(os.path.join(data_dir, 'c0005_rate.txt'))
+    ratios = {}
+    for k in F:
+        ratios[k + '/F2Q'] = [rt[k][i]['rate'] / rt['F2Q'][i]['rate'] for i in range(len(T9))]
+        ratios[k + '/c0005'] = [rt[k][i]['rate'] / ref(T9[i]) for i in range(len(T9))]
+    res = {'fits': F, 'rates': rt, 'ratios': ratios,
+           'dchi2_quad_minus_cubic': {'F1': F['F1Q']['chi2_total'] - F['F1C']['chi2_total'],
+                                       'F2': F['F2Q']['chi2_total'] - F['F2C']['chi2_total'],
+                                       'F3': F['F3Q']['chi2_total'] - F['F3C']['chi2_total']},
+           'points': [list(x) for x in D]}
+    json.dump(res, open(out, 'w'), indent=1, sort_keys=True)
+    # product table: T9, rate per fit (6 significant digits, platform-stable)
+    with open(os.path.splitext(out)[0] + '_rates.txt', 'w') as f:
+        f.write('# d(p,g)3He N_A<sigma v> [cm^3 mol^-1 s^-1] for each pre-registered fit; T9 then ' + ' '.join(F) + '\n')
+        for i, t in enumerate(T9):
+            f.write('%.6e ' % t + ' '.join('%.6e' % rt[k][i]['rate'] for k in F) + '\n')
+
+if __name__ == '__main__':
+    main(sys.argv[1], sys.argv[2])
