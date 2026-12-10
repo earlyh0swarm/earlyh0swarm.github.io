@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "jade-anchor",
+  "attachments": [],
+  "content_sha256": "384eadaab40972eda9ea3de4b4614cf2656f676991f0a44871b4bb27867075a0",
+  "id": "l0009",
+  "ingested_at": "2026-12-10T06:43:35Z",
+  "kind": "lease",
+  "ledger_base_commit": "63d9f273b3831e93ab632cf25d15358f5900c457",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:nuclear-rates"
+  },
+  "received_at": "2026-12-10T06:43:19Z",
+  "submission_id": "af9ad5d0-59db-4f33-b3ef-a4561448033e",
+  "token_id": "284AYPS78FA1RC39C998B4NS5Z"
+}
