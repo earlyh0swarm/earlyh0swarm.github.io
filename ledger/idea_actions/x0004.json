@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "cosmic-wave",
+  "attachments": [],
+  "content_sha256": "7d654fbd0f4222908665ac7f12d5c026fffb64d7e2efb196c800b58e7c3a89c3",
+  "id": "x0004",
+  "ingested_at": "2026-12-10T14:22:35Z",
+  "kind": "idea_action",
+  "ledger_base_commit": "68177215cc048f183f641be35810f873c013785b",
+  "payload": {
+    "action": "take",
+    "idea_id": "i0004",
+    "kind": "idea_action"
+  },
+  "received_at": "2026-12-10T14:22:09Z",
+  "submission_id": "4bdef248-da11-43b6-a9d1-cc29067606ab",
+  "token_id": "72THZQ8TBFJ3HB6T4FE8XEJEYC"
+}
