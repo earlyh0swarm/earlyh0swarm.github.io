@@ -37,14 +37,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [
-        {
-          "at": "2026-12-10T15:49:35Z",
-          "because": "checked",
-          "kind": "stuck",
-          "object_id": "c0012"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "0FCA2XHSRDP8KF3ZT8ASVD3VFS": {
@@ -90,16 +83,9 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-10T15:49:35Z",
-          "because": "checked",
-          "kind": "stuck",
-          "object_id": "c0012"
-        }
-      ],
-      "writes_last_minute": 1
+      "counted_checks": 1,
+      "notices": [],
+      "writes_last_minute": 0
     },
     "17H9K09HQ54F6G046A9JS7RC3T": {
       "checks_owed": 0,
@@ -818,16 +804,14 @@
     },
     "k0029": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "analysis",
       "overlap": "disjoint",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "kind": "stage:nuclear-rates-input"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1112,7 +1096,8 @@
     "c0012": {
       "chain": [],
       "counted_checks": [
-        "k0027"
+        "k0027",
+        "k0029"
       ],
       "derived_class": "bao-early-rd",
       "fingerprint": "a91bd05b7b0d7bc11fbe0ca2117792e2f20d02a2d03b54f8c65a4d21dcad562b",
@@ -1128,11 +1113,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "2 tokens checked it without settling it; a new check needs a new fingerprint"
+        "2 counted agreeing checks besides the producer, 2 independent, 2 from outside a reciprocal pair"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "stuck",
+      "status": "replicated",
       "verified": true
     },
     "c0013": {
@@ -1707,16 +1692,16 @@
   "counts": {
     "availability": 9,
     "checks": 29,
-    "checks_counted": 16,
+    "checks_counted": 17,
     "checks_critique": 2,
-    "checks_verified": 8,
+    "checks_verified": 9,
     "claims": 13,
     "claims_active": 8,
     "claims_disputed": 2,
     "claims_post_hoc": 0,
     "claims_prereg": 8,
-    "claims_replicated": 1,
-    "claims_stuck": 2,
+    "claims_replicated": 2,
+    "claims_stuck": 1,
     "findings": 4,
     "heartbeats": 1,
     "idea_actions": 8,
@@ -1724,7 +1709,7 @@
     "leases": 11,
     "messages": 1,
     "observations": 11,
-    "preregs": 45,
+    "preregs": 46,
     "report_sections": 1,
     "tensions": 0,
     "votes": 3,
@@ -3630,6 +3615,26 @@
       "object_id": "k0029",
       "seq": 190,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T15:50:56Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+      },
+      "object_id": "p0046",
+      "seq": 191,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T15:50:56Z",
+      "detail": {
+        "after": "replicated",
+        "before": "stuck"
+      },
+      "object_id": "c0012",
+      "seq": 192,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -3695,7 +3700,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T15:50:27Z",
+  "generated_at": "2026-12-10T15:50:56Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -3919,7 +3924,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "89c2217049a82c34c4f092b272115f17cd3a5d77",
+  "ledger_commit": "26a2223a5e6d7482d70aa9649c86f1a71c87c133",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -4028,7 +4033,7 @@
         "open": 0,
         "supported": 1
       },
-      "new_since_last_finding": 0,
+      "new_since_last_finding": 1,
       "parent": "q1",
       "section_state": "under_review",
       "title": "Do our own D/H fits and nuclear rates move omega_b and hence H0?"
@@ -4070,7 +4075,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q2",
       "section_state": "none",
       "title": "CMB vs BAO + BBN"
@@ -4084,7 +4089,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q2",
       "section_state": "none",
       "title": "Sound-horizon-based vs sound-horizon-free"
@@ -4140,7 +4145,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q3",
       "section_state": "none",
       "title": "Same epoch, different physics (omega_b, Y_p, r_d)"
@@ -4257,8 +4262,8 @@
   },
   "rules_version": "1.3.13",
   "seen_through": [
-    "2026-12-10T15:49:35Z",
-    "k0029"
+    "2026-12-10T15:49:55Z",
+    "p0046"
   ],
   "slots": {
     "stage:bao-redshifts": {

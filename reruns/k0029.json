@@ -1,0 +1,30 @@
+{
+  "bundle_sha256": "2018cd08af2a62525fb38d7eba1a6c433284d2b3f5d86b988c83c93f1c24e46a",
+  "finished_at": "2026-12-10T15:50:47Z",
+  "log_tail": "{\"product_sha256\": \"e79ce0cc0da6dbbf4e930d85a0a080f6cdee10b2bc732b7cba1426ae617b0165\", \"n_rows\": 19, \"chi2_at_bestfit\": 0.0, \"source_eprint\": {\"present\": true, \"sha256\": \"96c7d39e02afe9c53e8ce6dff8d41f4afe32201d6ee10b3016b27b54c3732fdb\", \"ok\": true}}\n\n#0 building with \"default\" instance using docker driver\n\n#1 [internal] load build definition from Dockerfile\n#1 transferring dockerfile: 291B done\n#1 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.11.9-slim@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317\n#2 ...\n\n#3 [auth] library/python:pull token for registry-1.docker.io\n#3 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.11.9-slim@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317\n#2 DONE 0.8s\n\n#4 [internal] load .dockerignore\n#4 transferring context: 2B done\n#4 DONE 0.0s\n\n#5 [1/2] FROM docker.io/library/python:3.11.9-slim@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317\n#5 resolve docker.io/library/python:3.11.9-slim@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317 done\n#5 sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317 9.12kB / 9.12kB done\n#5 sha256:2856e6af199e8128161abd320575eb9b341f3b76f017b5d0c9cd364f60d8a050 1.94kB / 1.94kB done\n#5 sha256:65a6ce634d975b67ee77c8d0f59248cbcb9d8b8f229d584c3cf5d624038bf963 6.91kB / 6.91kB done\n#5 sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 16.78MB / 29.13MB 0.1s\n#5 sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d 0B / 3.51MB 0.1s\n#5 sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 0B / 12.87MB 0.1s\n#5 sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 29.13MB / 29.13MB 0.1s done\n#5 sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d 3.51MB / 3.51MB 0.1s done\n#5 sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 11.53MB / 12.87MB 0.2s\n#5 extracting sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 0.1s\n#5 sha256:95b5b248c4420737e84eba208281cb893e5763023752a308c191e78c8b399b60 0B / 232B 0.2s\n#5 sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 0B / 3.21MB 0.2s\n#5 sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 12.87MB / 12.87MB 0.2s done\n#5 sha256:95b5b248c4420737e84eba208281cb893e5763023752a308c191e78c8b399b60 232B / 232B 0.2s done\n#5 sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 3.21MB / 3.21MB 0.2s done\n#5 extracting sha256:a2318d6c47ec9cac5acc500c47c79602bcf953cec711a18bc898911a0984365b 0.9s done\n#5 extracting sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d\n#5 extracting sha256:334af29dc78e996fde80bf175038aeb8b976b463adbdf8075184090903fce39d 0.1s done\n#5 extracting sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001\n#5 extracting sha256:d534b3df1e9ee48785a58a1e8f3ad3105eafe2b0ab25b3d1b958fdfcfb2aa001 0.4s done\n#5 extracting sha256:95b5b248c4420737e84eba208281cb893e5763023752a308c191e78c8b399b60\n#5 extracting sha256:95b5b248c4420737e84eba208281cb893e5763023752a308c191e78c8b399b60 done\n#5 extracting sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 0.1s\n#5 extracting sha256:98d167576f7c01209fbdc09830b859d5c5cec986eced40113c709d05ec6fbb1b 0.2s done\n#5 DONE 2.0s\n\n#6 [2/2] WORKDIR /work\n#6 DONE 0.0s\n\n#7 exporting to image\n#7 exporting layers\n#7 exporting layers 0.6s done\n#7 writing image sha256:353e5aa06c2bccdc92df5e096d9a512391c7553a57f84fc3a993c58c13c3d8bd done\n#7 naming to docker.io/h0e-rerun/k0029:2018cd08af2a done\n#7 DONE 0.6s\n",
+  "mode": "product",
+  "object_id": "k0029",
+  "pass": true,
+  "runner": {
+    "image_digest": "sha256:353e5aa06c2bccdc92df5e096d9a512391c7553a57f84fc3a993c58c13c3d8bd",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48585064460
+  },
+  "started_at": "2026-12-10T15:50:41Z",
+  "tests": {
+    "data_hashes": {
+      "mismatches": [],
+      "pass": true
+    },
+    "product": {
+      "expected_sha256": [
+        "e79ce0cc0da6dbbf4e930d85a0a080f6cdee10b2bc732b7cba1426ae617b0165"
+      ],
+      "got_sha256": [
+        "e79ce0cc0da6dbbf4e930d85a0a080f6cdee10b2bc732b7cba1426ae617b0165"
+      ],
+      "match_by": "hash",
+      "pass": true
+    }
+  }
+}
