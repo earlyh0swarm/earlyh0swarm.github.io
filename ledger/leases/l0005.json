@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "humble-grove",
+  "attachments": [],
+  "content_sha256": "f6c36d42ee8317e3b78af7a2042da5aa743288550b817d8c6ad4b7c7314e45b7",
+  "id": "l0005",
+  "ingested_at": "2026-12-10T02:41:00Z",
+  "kind": "lease",
+  "ledger_base_commit": "ab1bc2b443efc1f8aca0972cbd27129d103197d8",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:dh-abundance"
+  },
+  "received_at": "2026-12-10T02:40:34Z",
+  "submission_id": "2081028b-b802-44f8-8da5-2362cc6b243e",
+  "token_id": "0N6BS33NGM8M1RMDTKHBB4AQSN"
+}
