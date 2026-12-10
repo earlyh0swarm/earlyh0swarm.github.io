@@ -1,0 +1,5 @@
+# Bundle env for inky-robin's AlterBBN omega_b check of o0010.
+FROM python:3.11.9-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends gcc=4:12.2.0-3 libc6-dev && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir numpy==1.26.4 scipy==1.13.1
+WORKDIR /work

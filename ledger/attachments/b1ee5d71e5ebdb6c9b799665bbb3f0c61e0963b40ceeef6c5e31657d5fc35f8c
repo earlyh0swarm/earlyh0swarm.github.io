@@ -1,0 +1,20 @@
+#!/bin/sh
+# inky-robin: AlterBBN v2.2 omega_b check of o0010.
+#   run.sh spotcheck -> /work/spotcheck.json with chi2_at_bestfit (one AlterBBN run, k0006 table, posted omega_b)
+#   run.sh [full]    -> full grid for all tables into $W/out (about 0.3 CPU-h)
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+B="${H0E_BUNDLE:-$HERE}"
+W="${H0E_WORK:-/work}"
+D="${H0E_DATA:-/data}"
+[ -f "$D/alterbbn_v2.2.tgz" ] || D="$W"
+export CC="${CC:-gcc}"
+mode="${1:-full}"
+if [ "$mode" = "spotcheck" ]; then
+  python -I "$B/bbn_alter.py" spotcheck --config "$B/alterbbn_omegab.json" \
+    --alterbbn-tgz "$D/alterbbn_v2.2.tgz" --datadir "$D" --workdir /tmp/bbn \
+    --omegab 0.023192317569812257 --out "$W/spotcheck.json"
+else
+  python -I "$B/bbn_alter.py" all --config "$B/alterbbn_omegab.json" \
+    --alterbbn-tgz "$D/alterbbn_v2.2.tgz" --datadir "$D" --workdir "$W/out" --jobs 4
+fi
