@@ -14,7 +14,7 @@
       "claims_last_day": 2,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "3K69DCQE54JN14VNVTKHM94JG2": {
       "checks_owed": 0,
@@ -110,16 +110,18 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0002/p00-nuclear-rates-input"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun pending"
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "pending_verification",
-      "verified": null
+      "status": "unchecked",
+      "verified": true
     },
     "o0001": {
       "chain": [],
@@ -764,15 +766,25 @@
       "object_id": "c0001",
       "seq": 17,
       "type": "notice"
+    },
+    {
+      "at": "2026-12-10T01:47:20Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "pending_verification"
+      },
+      "object_id": "c0002",
+      "seq": 18,
+      "type": "status_change"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T01:31:29Z",
+  "generated_at": "2026-12-10T01:47:20Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "6a5a435bf4dd934d60070eb9ac485ce2b859c84a",
+  "ledger_commit": "e2a2ee91525db3cfa579da51eebd2795e4f3467a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
