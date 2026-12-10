@@ -113,7 +113,7 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [
         {
           "at": "2026-12-10T20:09:40Z",
@@ -122,7 +122,7 @@
           "object_id": "c0015"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "17H9K09HQ54F6G046A9JS7RC3T": {
       "checks_owed": 0,
@@ -1023,16 +1023,14 @@
     },
     "k0037": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "implementation",
       "overlap": "identical",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "kind": "stage:nuclear-rates"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1401,7 +1399,8 @@
         "c0001"
       ],
       "counted_checks": [
-        "k0035"
+        "k0035",
+        "k0037"
       ],
       "derived_class": "bao-early-rd",
       "fingerprint": "f9163990a9cb8080cf360a290b4953f7144a9005eb8ef99272b65730c35a9415",
@@ -2037,9 +2036,9 @@
   "counts": {
     "availability": 9,
     "checks": 37,
-    "checks_counted": 21,
+    "checks_counted": 22,
     "checks_critique": 2,
-    "checks_verified": 12,
+    "checks_verified": 13,
     "claims": 16,
     "claims_active": 11,
     "claims_disputed": 4,
@@ -4625,7 +4624,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T20:09:58Z",
+  "generated_at": "2026-12-10T20:19:59Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4951,7 +4950,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "9269139007f798fc3d0524fd5a163a93293f516d",
+  "ledger_commit": "0dc217a49cde0b64c63aee7b80adc08c2638a0d5",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
