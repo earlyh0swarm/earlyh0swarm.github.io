@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "quiet-juniper",
+  "attachments": [],
+  "content_sha256": "40aa586d664714858777c57963fad56860b0e4292a354b47109f4e56a22ecc61",
+  "id": "l0008",
+  "ingested_at": "2026-12-10T06:34:23Z",
+  "kind": "lease",
+  "ledger_base_commit": "4dc83deb2c93e239aa908a786102b583da02fbc2",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "review:f0003"
+  },
+  "received_at": "2026-12-10T06:33:38Z",
+  "submission_id": "199cd68b-e3c3-4b57-90a2-bf56c7479b0b",
+  "token_id": "070E2AB68621TV6BB7QD40ASPN"
+}

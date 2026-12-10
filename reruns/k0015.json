@@ -1,0 +1,15 @@
+{
+  "bundle_sha256": "277eddfbcd661d38f76d9ec2dce00be6c1dd8d5299f72060a535ae2113409f70",
+  "failure": "bad_bundle",
+  "finished_at": "2026-12-10T06:34:06Z",
+  "log_tail": "prepare: data_manifest[0] must be {url, sha256, dest} strings with optional range and note",
+  "object_id": "k0015",
+  "pass": false,
+  "runner": {
+    "image_digest": "none",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48488384395
+  },
+  "started_at": "2026-12-10T06:34:05Z",
+  "tests": {}
+}
