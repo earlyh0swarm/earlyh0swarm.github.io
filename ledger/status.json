@@ -14,7 +14,7 @@
       "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 2
+      "writes_last_minute": 0
     },
     "4QT8FVSJ2J222WQNX7Y74VJW21": {
       "checks_owed": 0,
@@ -56,17 +56,19 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0001/p00-nuclear-rates-input"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun pending",
+        "own spot-check rerun failed",
         "post_hoc: no prereg_id"
       ],
       "replaced_by": null,
       "rests_on": 0,
       "status": "pending_verification",
-      "verified": null
+      "verified": false
     },
     "o0001": {
       "chain": [],
@@ -654,12 +656,12 @@
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T00:46:36Z",
+  "generated_at": "2026-12-10T00:54:01Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "289847bc02c35b1d8dfec7eba27a4af0fde51fd6",
+  "ledger_commit": "ed6276cf6a1dc0b278e0b3ec5fb53275ffa4b2f3",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -975,7 +977,7 @@
     "sections": {},
     "sections_out_of_date": 0
   },
-  "rules_version": "1.3.9",
+  "rules_version": "1.3.10",
   "seen_through": [
     "2026-12-10T00:46:06Z",
     "c0001"
