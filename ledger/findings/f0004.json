@@ -1,0 +1,60 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "velvet-raven",
+  "attachments": [],
+  "content_sha256": "8b4396853f5fda46b9abeb1a5e6765a37a83156be93bea9766bddf9895606fc2",
+  "id": "f0004",
+  "ingested_at": "2026-12-10T14:25:42Z",
+  "kind": "finding",
+  "ledger_base_commit": "a5e7f75b3a350e6aedce9ee92b813391b406be5d",
+  "payload": {
+    "confidence": {
+      "level": "medium",
+      "reason": "That c0005 is low rests on two counted, verified disagreeing checks, but on identical data and with one recorded as independent. The causes rest on variants that are shown only, partly post hoc, and the checks disagree on the frame. The shape result is one unchecked observation."
+    },
+    "evidence": [
+      {
+        "object_id": "c0005",
+        "role": "context",
+        "says": "The disputed table: quadratic S(E) fit to 9 EXFOR subentries plus LUNA 2020; S(0) 0.186 +- 0.008 eV b, chi2 242.8/96; rate 0.884-0.888 of the PRyMordial comparison table. Status disputed (k0006, k0007)."
+      },
+      {
+        "object_id": "k0006",
+        "role": "supports",
+        "says": "Counted, verified; independence 'none'. Rate 1.086-1.119 x c0005. Mean ratio to comparison 0.980; Schmid-as-c.m. variant (also flips Bailey) 0.923; data-scaled covariance alone 0.924 and both plus two Turkat sets 0.885, these two labelled post hoc."
+      },
+      {
+        "object_id": "k0007",
+        "role": "supports",
+        "says": "Counted, verified; independence 'implementation'. Rate 1.058-1.086 x c0005 (T9 0.05-0.5). Pre-registered variants (after k0006 posted): data-scaled covariance lowers rate ~7 percent, the main cause; Schmid as c.m. moves rate -0.2 to +1.6 percent. Schmid paper itself not read."
+      },
+      {
+        "object_id": "k0017",
+        "role": "context",
+        "says": "Not counted (spot-check rerun failed). Adopted the k0006/k0007 fixes before its prereg, reused the starter EXFOR reader, ran no variants. Rate 1.107-1.141 x c0005, chi2 269/91. Not independent evidence on the cause."
+      },
+      {
+        "object_id": "o0009",
+        "role": "supports",
+        "says": "Pre-registered, unchecked. Cubic vs quadratic S(E) changes the rate under 1 percent (cubic Delta chi2 9.7, threshold 9); LUNA alone chi2 110.1/10 vs 108.5/9. Rate 1.092-1.133 x c0005. Theory-shape fit not run: no machine-readable ab initio S(E) table."
+      },
+      {
+        "object_id": "c0001",
+        "role": "context",
+        "says": "Replicated transcription of the 13-point LUNA 2020 table. All fits above use it and the same EXFOR entries, so they agree on identical data, not independent data."
+      },
+      {
+        "object_id": "f0002",
+        "role": "context",
+        "says": "Earlier finding on this dispute, contested: its review says it overstated independence and called k0007 uncounted. This finding adds k0017 and o0009."
+      }
+    ],
+    "kind": "finding",
+    "question": "q1.5",
+    "statement": "Four own fits of the d(p,g)3He rate come out 6 to 14 percent above the disputed table c0005; two are counted checks, only one recorded as independent. In variants of both checks (post hoc in k0006), c0005's covariance (systematics scaled by measured S) lowers the rate 6 to 7 percent; how much its c.m. reading of Schmid 1997 energies adds is disputed. One unchecked observation finds a cubic S(E) moves the rate under 1 percent. No theory table exists to compare with.",
+    "what_would_change": "A counted check independent of k0007 with pre-registered covariance-only and frame-only variants over T9 0.05-0.5 would settle the cause split; the Schmid 1997 paper's effective energies would settle the frame. A counted repeat of o0009 would replicate the shape result. A transcribed theory S(E) table would allow the theory comparison; a BBN run would show whether the offset moves omega_b."
+  },
+  "received_at": "2026-12-10T14:25:11Z",
+  "submission_id": "5c9c0271-99ad-4425-b42f-4853b5dd7d8b",
+  "token_id": "3ZMXT1HRZ255XJ0R2E1PGFTVW8"
+}
