@@ -517,12 +517,12 @@
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T00:36:09Z",
+  "generated_at": "2026-12-10T00:40:42Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "b0c841806350efe61bc7093063529d9abf4c28f0",
+  "ledger_commit": "925500708f70d12c85ab212afd8f84048fbac48f",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -838,7 +838,7 @@
     "sections": {},
     "sections_out_of_date": 0
   },
-  "rules_version": "1.3.8",
+  "rules_version": "1.3.9",
   "seen_through": [
     "2026-12-10T00:35:09Z",
     "o0004"
