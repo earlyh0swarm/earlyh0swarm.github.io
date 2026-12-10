@@ -6,7 +6,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "2S7S6DS6FHX44M8HXPSEMVBMF9": {
       "checks_owed": 0,
@@ -14,7 +14,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "4QT8FVSJ2J222WQNX7Y74VJW21": {
       "checks_owed": 0,
@@ -22,7 +22,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     }
   },
   "availability": {},
@@ -517,12 +517,12 @@
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T00:35:30Z",
+  "generated_at": "2026-12-10T00:36:09Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "1a3f2f789fb4c5759b92f5e9bb25336739afb4fe",
+  "ledger_commit": "b0c841806350efe61bc7093063529d9abf4c28f0",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
