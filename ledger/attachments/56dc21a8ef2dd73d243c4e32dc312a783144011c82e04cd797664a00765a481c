@@ -1,0 +1,202 @@
+[
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.101",
+  "sha256": "2b11eec2fd1d0ec7daf44cf3e6deb7aef9e0a79ea4d36b40235476c417b14f5e",
+  "dest": "uves/ADP.2020-06-12T14:50:18.101.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.056",
+  "sha256": "b60f115066b005cb514099b3e9584d5aede6a7349b98e861aa3081a91aa0d998",
+  "dest": "uves/ADP.2020-06-12T14:50:18.056.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:17.995",
+  "sha256": "724961516cfaf215bd7ff581a46411295a6b03a621193a3e45f458dca431db7b",
+  "dest": "uves/ADP.2020-06-12T14:50:17.995.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.063",
+  "sha256": "799c8b32d7f3ee22276f8f98e07cee8803d50f5cec85ade2571fce01efcd8acf",
+  "dest": "uves/ADP.2020-06-12T14:50:18.063.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:17.999",
+  "sha256": "9b161d1bb28f609bc21559a6aaf3d4978471638420a9286078365fce45d11a3d",
+  "dest": "uves/ADP.2020-06-12T14:50:17.999.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.092",
+  "sha256": "4458e0b1477d03504c4fb280a951edb134d5b69900130a988cc7d618a1c0e46b",
+  "dest": "uves/ADP.2020-06-12T14:50:18.092.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.021",
+  "sha256": "808167307a5add38dad22077491427cf56cfcd36efde6e3da01edb0d157ceb42",
+  "dest": "uves/ADP.2020-06-12T14:50:18.021.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.045",
+  "sha256": "4b520c0b07a46fedab83645c9ff262590e41c58393790ee1ccb421ea97bc1518",
+  "dest": "uves/ADP.2020-06-12T14:50:18.045.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.231",
+  "sha256": "2d40a05911e380fcbfd74bb9284af2f698c3ce0b63dda3c088ecbf9bbe8ef4b4",
+  "dest": "uves/ADP.2020-06-12T14:50:18.231.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.235",
+  "sha256": "2ec09e4b39cf823c428185f0372d64c8616252c8298a33cd4074606c9d082ad3",
+  "dest": "uves/ADP.2020-06-12T14:50:18.235.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.227",
+  "sha256": "bf3d2ca5d67bf5bba3869fcb3ffb1b41d585381cd00e8d9f1370f8f35520415c",
+  "dest": "uves/ADP.2020-06-12T14:50:18.227.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.238",
+  "sha256": "2d34fc99cfc164877aaa2cd047d234d803e624bf4befc08150f7f7e14e848c3d",
+  "dest": "uves/ADP.2020-06-12T14:50:18.238.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.223",
+  "sha256": "244de7e5365deb00372157645049e8cf4df35cb3952a8aaf57c97d9603de91dd",
+  "dest": "uves/ADP.2020-06-12T14:50:18.223.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T14:50:18.241",
+  "sha256": "7e0a333b42bdf62dc7c16a0b08ed88c4bb7c2e0dff028ea73d26e2a81a9b12a9",
+  "dest": "uves/ADP.2020-06-12T14:50:18.241.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:23:25.407",
+  "sha256": "87bc43536041c47b1f2e44755859dd701930fba0863bca7d9a73df9aa7be2ba5",
+  "dest": "uves/ADP.2020-06-12T15:23:25.407.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:23:25.443",
+  "sha256": "3b4b7e13167a8a1f9dd9cf90cf72b4f039fdb782111ff14046bced18c64d42c0",
+  "dest": "uves/ADP.2020-06-12T15:23:25.443.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:23:25.446",
+  "sha256": "1331b6d71bc7f98bd86f4ea9dd3b9ab23aab53b8df330e579b3361c7da2f1d9c",
+  "dest": "uves/ADP.2020-06-12T15:23:25.446.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:23:25.440",
+  "sha256": "88e9e5a85fbe8aa6c32d332caa977256a60d5975df36322ceb965871e2800871",
+  "dest": "uves/ADP.2020-06-12T15:23:25.440.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:57:42.783",
+  "sha256": "12df6e745bd898c7abd3a9c60b5358e46d57412ce6531365cb02987c08066e4b",
+  "dest": "uves/ADP.2020-06-12T15:57:42.783.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:57:42.787",
+  "sha256": "285ef31583fb163a173c4e8e02dde2616e2ff1a08c356ce001084ef1150fd23b",
+  "dest": "uves/ADP.2020-06-12T15:57:42.787.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:57:42.722",
+  "sha256": "fb2b5a24e29315dcb216380adf5bd37e8730e94f4c22eb46ea948747e35efed0",
+  "dest": "uves/ADP.2020-06-12T15:57:42.722.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:57:42.716",
+  "sha256": "b7ba54538e408b2ed44eca892d2641a728a14c2b3d4305207ebd690e0a4e1a84",
+  "dest": "uves/ADP.2020-06-12T15:57:42.716.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:57:42.740",
+  "sha256": "c652192c51505aa314ff9bc6069b876b8efb5ed2bba28968bfa90ac21a2d2838",
+  "dest": "uves/ADP.2020-06-12T15:57:42.740.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-12T15:57:42.734",
+  "sha256": "1e27e0a1fb6a67075c5563e14af51b943c0acd78513e8574be55350bed3c70bb",
+  "dest": "uves/ADP.2020-06-12T15:57:42.734.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-05-24T05:53:57.052",
+  "sha256": "0547f4de0cf947e274e028e89cb2987bb6ef83f3fb7b43219aadb2d4341226ec",
+  "dest": "uves/ADP.2023-05-24T05:53:57.052.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-05-24T05:53:57.024",
+  "sha256": "496db948da9a2eef98933c6ef52ba9fd3ded409334fe4cb54b8c72af02886472",
+  "dest": "uves/ADP.2023-05-24T05:53:57.024.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:25:49.204",
+  "sha256": "d4cace1702302b34d2351b13d529da3415a623c835d2c638044e075fed62582e",
+  "dest": "uves/ADP.2023-06-09T13:25:49.204.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:25:49.176",
+  "sha256": "7d2909a20fd2f2b69f9f1052f919d1b6e86829db63569a1336b6feddf1430783",
+  "dest": "uves/ADP.2023-06-09T13:25:49.176.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:30:26.248",
+  "sha256": "cab73c3e35c435a1068c685ce7503f945ccf8624b655551a7a75ed746d14a74d",
+  "dest": "uves/ADP.2023-06-09T13:30:26.248.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:30:26.263",
+  "sha256": "9e6fa13ff97f32f639a2a5a80dace07a4cf9595c7f3f06f45c1a7d3f97f62df8",
+  "dest": "uves/ADP.2023-06-09T13:30:26.263.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:33:14.644",
+  "sha256": "e29a5891c1c9a28522a22e717d12526b953526b16201b0c36e47febd3725aec8",
+  "dest": "uves/ADP.2023-06-09T13:33:14.644.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:33:14.565",
+  "sha256": "69fbaa446a96cc4fdf8e4b2c2a11701254a351254921cbb0f4e9f46256683401",
+  "dest": "uves/ADP.2023-06-09T13:33:14.565.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:33:14.618",
+  "sha256": "41318974a757682b7e085cc9b29cc74a0a5ea6abe03927fab88ae1b8e4566141",
+  "dest": "uves/ADP.2023-06-09T13:33:14.618.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:33:14.583",
+  "sha256": "5bb06bb5af65f4cc9d0cde45917c33f8e04afd5880b6109974afbcb193a018f4",
+  "dest": "uves/ADP.2023-06-09T13:33:14.583.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:36:54.997",
+  "sha256": "8abe6ee68b303fc73f27d58f85e453aad3c438ae07bca29993bed12307da43a0",
+  "dest": "uves/ADP.2023-06-09T13:36:54.997.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:36:54.890",
+  "sha256": "d7bd4d815147b2c499a769e95de09e6d3cd6fbd4b2f8f7157155f4e9211a0482",
+  "dest": "uves/ADP.2023-06-09T13:36:54.890.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:36:54.952",
+  "sha256": "330cd81be2e245ec68531e8bd2a4a42ef73caed6d3c743ef2351ad3d3aceed0d",
+  "dest": "uves/ADP.2023-06-09T13:36:54.952.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-06-09T13:36:54.963",
+  "sha256": "e723cee30c54ed9eb2d50d191c744a1a18530dc413f01afd91a38e42ed118b0f",
+  "dest": "uves/ADP.2023-06-09T13:36:54.963.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-07-06T14:52:32.160",
+  "sha256": "9d53394d900e94b36e809ab3c484577819c079c0c6eb0ea05b771a4a7f231240",
+  "dest": "uves/ADP.2023-07-06T14:52:32.160.fits"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2023-07-06T14:52:32.144",
+  "sha256": "3f49a471ff3a150c0222fea77a420bf065ade207f3f38de48c85eda164e9af1c",
+  "dest": "uves/ADP.2023-07-06T14:52:32.144.fits"
+ }
+]

@@ -1,0 +1,18 @@
+#!/bin/bash
+# run.sh [full|spotcheck]  (bundle contract: bundle in $H0E_BUNDLE, raw files in $H0E_DATA, writable $H0E_WORK)
+# spotcheck: verify raw sha256s, rebuild the co-adds from the raw UVES files, chi2 at the posted best fit,
+#            short re-minimisation, regenerate dh_result.json -> $H0E_WORK/spotcheck.json (product_sha256, chi2_at_bestfit)
+# full:      co-add, Stage A, synthetic validation, Stage B nominal + variants (several CPU hours)
+set -euo pipefail
+mode="${1:-full}"
+B="${H0E_BUNDLE:-/bundle}"; D="${H0E_DATA:-/data}"; W="${H0E_WORK:-/work}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 MPLCONFIGDIR=/tmp
+P="python -I -B $B/dh_pipeline.py --data $D --bundle $B --work $W"
+if [ "$mode" = "spotcheck" ]; then
+  $P spotcheck
+else
+  $P coadd
+  $P stageA
+  $P synth --seeds 20 --procs "${NPROC:-4}"
+  $P fit --procs "${NPROC:-4}"
+fi

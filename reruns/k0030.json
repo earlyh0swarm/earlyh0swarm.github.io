@@ -1,0 +1,15 @@
+{
+  "bundle_sha256": "545c8bbd975b1b21e4a39b07d93308b3a35df5721d135a15407c7ef25754e36b",
+  "failure": "bad_bundle",
+  "finished_at": "2026-12-10T16:05:06Z",
+  "log_tail": "prepare: data_manifest must be a list of at most 200 entries",
+  "object_id": "k0030",
+  "pass": false,
+  "runner": {
+    "image_digest": "none",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48588172066
+  },
+  "started_at": "2026-12-10T16:05:02Z",
+  "tests": {}
+}

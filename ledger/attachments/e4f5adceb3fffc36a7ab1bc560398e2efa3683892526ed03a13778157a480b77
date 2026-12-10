@@ -1,0 +1,76 @@
+# D/H for the metal-poor DLA towards SDSS J1358+0349 (z_abs ~ 2.853), own Voigt fit.
+# Pre-registered BEFORE any J1358+0349 spectrum is downloaded. Paths are relative to the
+# bundle data dir (/data) and work dir (/work).
+version: 1
+quantity: product:dh-abundance
+system:
+  qso: SDSS J1358+0349
+  ra_deg: 209.5165
+  dec_deg: 3.8267
+  z_locate: 2.85305     # used only to place fitting windows; all velocities are fitted
+data:
+  archive: ESO Phase-3 UVES 1D (ivoa.ObsCore, obs_collection='UVES')
+  query: "proposal_id IN ('093.A-0016(A)','111.24LY.001') AND target_name='J1358+0349'"
+  expected_files: 40     # 12 exposures x 2 arms (093.A-0016) + 8 exposures x 2 arms (111.24LY.001)
+  file_url: https://dataportal.eso.org/dataportal_new/file/<dp_id>
+  columns: {wave: WAVE, flux: FLUX, err: ERR}   # flux-calibrated Phase-3 columns; fall back to FLUX_REDUCED/ERR_REDUCED only if FLUX/ERR absent
+  wavelength_frame: air, topocentric (as delivered)
+  air_to_vacuum: Morton (2000) / Edlen (1966) IAU formula, applied to every pixel
+  barycentric: header HIERARCH ESO QC VRAD BARYCOR (km/s) applied as lambda*(1+v/c); cross-checked against astropy (Paranal, MJD-OBS + EXPTIME/2), |diff| > 0.1 km/s is reported
+  lsf: Gaussian, FWHM = c / SPEC_RES from each file header; per co-add group the exposure-time-weighted mean
+coadd:
+  groups: [B093, R093, B111, R111]   # programme x arm; fitted jointly, each with its own LSF and data
+  grid: log-lambda, 2.0 km/s pixels, common to all groups
+  rebin: exact-overlap (flux-conserving) for flux; variance propagated with the same weights
+  bad_pixels: non-finite, ERR <= 0, or flagged by zero flux and zero error
+  scaling: each exposure scaled to the group median stack by a Legendre order-3 fit to the ratio of 25 A-binned medians
+  weights: chunk-constant inverse variance (median ivar of each exposure in 200-pixel chunks), not per-pixel
+  clip: pixels deviating > 5 sigma from the group median stack are rejected before the weighted mean
+  min_exposures: 2       # pixels covered by fewer exposures are dropped
+model:
+  atomic_data: Morton (2003) Table 2 multiplet means (H I, D I Lyman series; metal lines below)
+  profile: Voigt (Faddeeva via scipy.special.wofz), tau summed over all lines, computed on a 0.5 km/s sub-grid, convolved with the Gaussian LSF, averaged over each data pixel
+  b_param: b^2 = b_turb^2 + 2 k T / m_ion (per component b_turb and T shared by every ion)
+  components:
+    velocity_anchor: metal lines (Stage A)
+    metal_ions: {OI: [1302.1685], SiII: [1260.4221, 1304.3702, 1526.7070], CII: [1334.5323], AlII: [1670.7886], FeII: [1608.4511]}
+    K_selection: Stage A, metal windows only, K = 1..4, BIC (K+1 kept only if dBIC < -10); T bounded [3.0, 4.7] in log10 K
+    HI_column: FREE log N(H I) per component, bounded [12.0, 21.5]; NOT tied to metal ratios
+    DI_column: log N(D I)_k = log N(H I)_k + log10(D/H), one D/H shared by every component (incl. H I-only ones)
+    HD_velocity_offset: dv_HD, one shared shift of H I and D I relative to the metal velocities, bounded [-10, +10] km/s
+    HI_only_components: after the main fit, greedily add up to 3 H I(+D I) components with no metals, each at the velocity (-500..+400 km/s) where the summed normalised residual of the Lyman windows Ly3..Ly16 is most negative; keep each only if dBIC < -10; each has its own v, b_turb, log T, log N(H I)
+  windows:
+    metal: +-150 km/s around each metal line (no masking)
+    Lya: -3000 .. +2500 km/s around H I 1215.67 at z_locate
+    lyman_series: H I 1->n for n = 3..16, each -400 .. +300 km/s around the H I line; overlapping windows merged
+    Lyb: -1500 .. +1000 km/s (damping wing)
+  continuum: per (merged) window Legendre polynomial, fitted jointly; order 1 for metal windows, 2 for Lyman-series windows, 2 for Lyb, 6 for Lya
+  zero_level: one additive offset per arm (blue, red), F_obs = C * (F + z0) / (1 + z0), bounded [-0.05, 0.05]
+masking:
+  forest: one-sided; in Lyman windows (Lya..Ly16) flag pixels with (model - data)/err > 3.0 and their +-2 neighbours; iterate fit+flag up to 6 times or until no change
+  protected: pixels within +-20 km/s of each D I component centre are never flagged by the forest rule
+  blend_rule: after masking converges, for each Lyman transition n >= 3 the reduced chi2 of its protected D I pixels is computed; if > 3.0 those D I pixels are masked and the fit is redone
+  metal_windows: not masked
+fit:
+  optimizer: scipy.optimize.least_squares (trf, bounds, x_scale='jac'), 3 restarts from jittered starts, best chi2 kept
+  error: profile likelihood in log10(D/H) (all other parameters re-minimised at each grid point, 13 points spanning +-0.06 dex), Delta chi2 = 1 half-width from a parabola fit; inflated by sqrt(chi2/dof) if chi2/dof > 1
+  reported_value: best-fit log10(D/H) (profile minimum), summary_statistic profile
+systematics:
+  variants:   # each rerun with the full masking + blend rule pipeline
+    - {label: lsf_x0.9, change: LSF FWHM x 0.9}
+    - {label: lsf_x1.1, change: LSF FWHM x 1.1}
+    - {label: cont_plus1, change: continuum Legendre order +1 in every window}
+    - {label: zero_fixed, change: zero levels fixed to 0}
+    - {label: no_blend_rule, change: blend rule not applied}
+    - {label: K_plus1, change: K_metal + 1 components}
+    - {label: no_HI_only, change: no H I-only components}
+    - {label: clip_2p5, change: forest clip threshold 2.5 sigma}
+    - {label: data_093_only, change: only programme 093.A-0016(A) co-adds (consistency test, not in sigma_sys)}
+  groups: {lsf: [lsf_x0.9, lsf_x1.1], continuum: [cont_plus1], zero: [zero_fixed], blend: [no_blend_rule], components: [K_plus1, no_HI_only], masking: [clip_2p5]}
+  sigma_sys: quadrature sum over groups of the largest |variant - nominal| in each group
+  posted_sigma: sqrt(sigma_stat^2 + sigma_sys^2); both components reported separately
+validation:
+  synthetic: 20 seeds on the real co-added pixel grids and error arrays of all groups; truth = Stage-A metal velocity structure, total log N(H I) = 20.50 split between components in proportion to their O I columns, log10(D/H)_true = -4.55, dv_HD = 0, smooth continua, zero level 0; 25 random forest lines (log N 12.5..14.5, b 15..35 km/s) per 1000 km/s injected into the Lyman windows (never Lyman-series of the DLA itself); full pipeline (masking, blend rule, H I-only search, profile error) run on each; report bias = mean(fit - truth), mean pull, rms pull
+  run_before: Stage B on the real data
+reference_comparison_only: Cooke et al. (2016, ApJ 830, 148) / Cooke, Pettini & Steidel (2018) Table 3 value for J1358+0349; never used in the fit
+compute: workstation, <= 15 CPU-h total, <= 5 GB download
