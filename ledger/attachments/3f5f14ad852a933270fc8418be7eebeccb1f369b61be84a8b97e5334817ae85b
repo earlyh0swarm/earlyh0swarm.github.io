@@ -1,0 +1,665 @@
+#!/usr/bin/env python3
+"""Own joint Voigt-profile fit for the Q0913+072 z=2.61829 D/H system (snowy-creek check of c0008).
+
+Pipeline (fixed by dh_check.yaml, pre-registered before any fit):
+  1. Metal fit: 7 metal lines, shared (v_k, b_k) per component, free logN per
+     (ion, component); components added greedily by BIC (cap 6, dBIC > 10).
+     Only the component velocities v_k are carried to the H I fit.
+  2. H I + D I fit: Lya..Ly13, one H I+D I cloud per metal component at v_k
+     (fixed) + global dv, common T and log10(D/H), free b_turb and logN_HI
+     per component; H I-only satellites by BIC (cap 3, forbidden within
+     35 km/s of any D I centre); iterative forest masking (3x, -4 sigma runs
+     of >=3 grown by 2, D I cores +-25 km/s protected); blend rule
+     (D I core chi2/pix > 6 over +-15 km/s, one pass); final fit.
+  3. Profile likelihood in log10(D/H) (grid +-0.16 dex, step 0.02, warm start).
+  4. Pre-registered variants (Jacobian sigma): LSF 5.5 / 8.5 km/s FWHM,
+     blend rule off, satellites allowed on D I positions.
+Continua are profiled exactly (variable projection) per window. LSF is a
+Gaussian of the configured FWHM convolved with the model flux. No random
+numbers are drawn; scipy least_squares (TRF) is deterministic.
+log10(D/H) is blinded in stdout until the primary + variants have all run.
+"""
+import hashlib
+import json
+import os
+import sys
+import time
+
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.special import voigt_profile
+
+C_KMS = 299792.458
+HERE = os.path.dirname(os.path.abspath(__file__))
+T0 = time.time()
+
+# ---------------------------------------------------------------- atomic data (Morton 2003)
+# (name, rest wavelength A, f, Gamma s^-1)
+LYMAN = [
+    ('Lya', 1215.6701, 0.4164, 6.265e8),
+    ('Lyb', 1025.7223, 0.07912, 1.897e8),
+    ('Lyg', 972.5368, 0.02900, 8.127e7),
+    ('Lyd', 949.7431, 0.01394, 4.204e7),
+    ('Ly5', 937.8035, 0.007799, 2.451e7),
+    ('Ly6', 930.7483, 0.004814, 1.557e7),
+    ('Ly7', 926.2257, 0.003183, 1.046e7),
+    ('Ly8', 923.1503, 0.002216, 7.340e6),
+    ('Ly9', 920.9631, 0.001605, 5.340e6),
+    ('Ly10', 919.3514, 0.001199, 3.990e6),
+    ('Ly11', 918.1294, 0.000921, 3.060e6),
+    ('Ly12', 917.1806, 0.000724, 2.420e6),
+    ('Ly13', 916.4290, 0.000580, 1.950e6),
+]
+METALS = [
+    ('O I', 1302.1685, 0.04887, 5.65e8),
+    ('Si II', 1304.3702, 0.0940, 2.64e8),
+    ('C II', 1334.5323, 0.1278, 2.85e8),
+    ('Si II', 1526.7070, 0.133, 2.64e8),
+    ('Fe II', 1608.4511, 0.0580, 1.50e8),
+    ('Al II', 1670.7874, 1.88, 2.64e9),
+    ('Si II', 1808.0129, 0.00218, 2.20e7),
+]
+Z_DLA = 2.61829
+ISO_SHIFT = -81.6  # km/s, D I relative to H I
+
+
+def log(*a):
+    print('[%6.1fs]' % (time.time() - T0), *a, flush=True)
+
+
+# ---------------------------------------------------------------- Voigt machinery
+def tau_voigt(v, logN, f, lam0_a, b_kms, v0_kms, gamma_s):
+    """Optical depth on velocity grid v (km/s) for one line-component.
+
+    tau(v) = 1.497e-15 * N * f * lam0(A) * sqrt(pi) * phi(v),
+    phi = scipy voigt_profile (unit area), sigma = b/sqrt(2),
+    gamma_v = Gamma * lam0 / (4 pi) in km/s.
+    Only pixels within +-W of the centre are evaluated; elsewhere tau = 0.
+    """
+    b = max(float(b_kms), 0.5)
+    W = max(150.0, 6.0 * b)
+    m = np.abs(v - v0_kms) < W
+    if not m.any():
+        return np.zeros_like(v)
+    gamma_v = gamma_s * (lam0_a * 1e-8) / (4.0 * np.pi) / 1e5  # km/s
+    phi = voigt_profile(v[m] - v0_kms, b / np.sqrt(2.0), gamma_v)
+    tau = np.zeros_like(v)
+    tau[m] = 1.497e-15 * (10.0 ** logN) * f * lam0_a * np.sqrt(np.pi) * phi
+    return tau
+
+
+def lsf_kernel(fwhm_kms, pix_kms=2.0):
+    sig = fwhm_kms / 2.3548200 / pix_kms
+    r = int(np.ceil(4.0 * sig))
+    x = np.arange(-r, r + 1)
+    k = np.exp(-0.5 * (x / sig) ** 2)
+    return k / k.sum()
+
+
+def legendre_basis(wave, order):
+    x = (wave - wave.min()) / (wave.max() - wave.min()) * 2.0 - 1.0
+    return np.polynomial.legendre.legvander(x, order)
+
+
+def profile_continuum(trans, flux, err, basis):
+    """Exact variable projection of the continuum: solve for Legendre coeffs
+    minimising ||(basis*c*trans - flux)/err||. Returns (coeffs, residuals)."""
+    A = basis * trans[:, None] / err[:, None]
+    y = flux / err
+    c, *_ = np.linalg.lstsq(A, y, rcond=None)
+    return c, ((basis @ c) * trans - flux) / err
+
+
+# ---------------------------------------------------------------- windows
+class Window:
+    def __init__(self, name, wave, flux, err):
+        self.name = name
+        self.wave = wave
+        self.flux = flux
+        self.err = err
+        self.mask = np.isfinite(flux) & np.isfinite(err) & (err > 0)
+
+
+def build_windows(coadd, lines, half_width, merge_groups=()):
+    wave, flux, err = coadd['wave'], coadd['flux'], coadd['err']
+    wins = []
+    used = set()
+    for group in merge_groups:
+        lam_c = [lam * (1 + Z_DLA) for _, lam, _, _ in group]
+        lo = min(lam_c) * (1 - half_width / C_KMS)
+        hi = max(lam_c) * (1 + half_width / C_KMS)
+        m = (wave >= lo) & (wave <= hi)
+        wins.append(Window('+'.join(n for n, _, _, _ in group), wave[m], flux[m], err[m]))
+        used.update(n for n, _, _, _ in group)
+    for name, lam, f, g in lines:
+        if name in used:
+            continue
+        lam0 = lam * (1 + Z_DLA)
+        m = (wave >= lam0 * (1 - half_width / C_KMS)) & (wave <= lam0 * (1 + half_width / C_KMS))
+        wins.append(Window(name, wave[m], flux[m], err[m]))
+    return wins
+
+
+def window_velocity(win, lam0_obs):
+    return C_KMS * (win.wave / lam0_obs - 1.0)
+
+
+# ---------------------------------------------------------------- metal fit
+def metal_resid(params, wins, ncomp, lsf_k):
+    v_k = params[:ncomp]
+    b_k = params[ncomp:2 * ncomp]
+    logN = params[2 * ncomp:].reshape(ncomp, len(METALS))
+    out = []
+    for wi, (name, lam, f, gam) in enumerate(METALS):
+        win = wins[wi]
+        lam0 = lam * (1 + Z_DLA)
+        v = window_velocity(win, lam0)
+        tau = np.zeros_like(v)
+        for k in range(ncomp):
+            tau += tau_voigt(v, logN[k, wi], f, lam, b_k[k], v_k[k], gam)
+        trans = np.convolve(np.exp(-tau), lsf_k, mode='same')
+        basis = legendre_basis(win.wave, 2)
+        m = win.mask
+        _, r = profile_continuum(trans[m], win.flux[m], win.err[m], basis[m])
+        out.append(r)
+    return np.concatenate(out)
+
+
+def fit_metals(coadd_red, cfg, lsf_fwhm):
+    wins = build_windows(coadd_red, METALS, cfg['windows']['metals']['half_width_kms'])
+    lsf_k = lsf_kernel(lsf_fwhm)
+    nlines = len(METALS)
+    win0 = wins[0]
+    v0 = window_velocity(win0, METALS[0][1] * (1 + Z_DLA))
+    with np.errstate(all='ignore'):
+        snr = np.where(win0.mask, win0.flux / np.maximum(win0.err, 1e-9), 1e9)
+    v_start = float(v0[np.argmin(snr)])
+    best, best_bic, best_ncomp = None, None, 0
+    for ncomp in range(1, cfg['metal_fit']['components_cap'] + 1):
+        if ncomp == 1:
+            p0 = np.array([v_start, 8.0] + [14.0] * nlines)
+            lb = np.array([-300.0, 1.0] + [11.0] * nlines)
+            ub = np.array([300.0, 40.0] + [17.0] * nlines)
+        else:
+            r = metal_resid(best.x, wins, ncomp - 1, lsf_k)
+            # find the worst residual pixel across windows
+            worst_val, worst_win, worst_j = -1e9, 0, 0
+            pos = 0
+            for wi, win in enumerate(wins):
+                nm = int(win.mask.sum())
+                rw = r[pos:pos + nm]
+                pos += nm
+                j = int(np.argmax(rw))
+                if rw[j] > worst_val:
+                    worst_val, worst_win, worst_j = float(rw[j]), wi, j
+            winw = wins[worst_win]
+            vw = window_velocity(winw, METALS[worst_win][1] * (1 + Z_DLA))
+            v_new = float(vw[winw.mask][worst_j])
+            old = best.x
+            p0 = np.concatenate([old[:ncomp - 1], [v_new],
+                                 old[ncomp - 1:2 * (ncomp - 1)], [8.0],
+                                 old[2 * (ncomp - 1):], [13.5] * nlines])
+            lb = np.concatenate([[-300.0] * ncomp, [1.0] * ncomp, [11.0] * (ncomp * nlines)])
+            ub = np.concatenate([[300.0] * ncomp, [40.0] * ncomp, [17.0] * (ncomp * nlines)])
+        res = least_squares(metal_resid, p0, bounds=(lb, ub), args=(wins, ncomp, lsf_k),
+                            method='trf', x_scale='jac', ftol=1e-8, xtol=1e-8, gtol=1e-8,
+                            max_nfev=2000)
+        npts = int(sum(w.mask.sum() for w in wins))
+        bic = float(np.sum(res.fun ** 2) + len(res.x) * np.log(npts))
+        log('metal fit ncomp=%d chi2=%.1f npts=%d BIC=%.1f' % (ncomp, float(np.sum(res.fun ** 2)), npts, bic))
+        if best is not None and bic > best_bic - 10.0:
+            log('metal BIC: stop at %d components' % (ncomp - 1))
+            break
+        best, best_bic, best_ncomp = res, bic, ncomp
+    order = np.argsort(best.x[:best_ncomp])
+    v_k = [float(best.x[i]) for i in order]
+    b_k = [float(best.x[best_ncomp + i]) for i in order]
+    logN = best.x[2 * best_ncomp:].reshape(best_ncomp, nlines)[order]
+    return {'v_k': v_k, 'b_k': b_k, 'logN': logN.tolist(),
+            'chi2': float(np.sum(best.fun ** 2)),
+            'npts': int(sum(w.mask.sum() for w in wins)), 'ncomp': best_ncomp}, wins
+
+
+# ---------------------------------------------------------------- H I + D I fit
+class HIFit:
+    def __init__(self, coadd_blue, cfg, v_k, lsf_fwhm, allow_sat_on_di=False,
+                 use_blend_rule=True):
+        self.cfg = cfg
+        self.v_k = list(v_k)
+        self.ncomp = len(v_k)
+        self.lsf_k = lsf_kernel(lsf_fwhm)
+        self.allow_sat_on_di = allow_sat_on_di
+        self.use_blend_rule = use_blend_rule
+        merge = [LYMAN[10], LYMAN[11], LYMAN[12]]
+        self.wins = build_windows(coadd_blue, LYMAN, cfg['windows']['lyman']['half_width_kms'],
+                                  merge_groups=[merge])
+        self.win_lams = {}
+        for win in self.wins:
+            if '+' in win.name:
+                names = win.name.split('+')
+                self.win_lams[win.name] = [l * (1 + Z_DLA) for n, l, _, _ in LYMAN if n in names]
+            else:
+                self.win_lams[win.name] = [[l * (1 + Z_DLA) for n, l, _, _ in LYMAN if n == win.name][0]]
+        self.orders = {w.name: (cfg['windows']['lyman']['continuum_order'] if w.name == 'Lya'
+                                else cfg['windows']['lyman']['continuum_order_other'])
+                       for w in self.wins}
+        self.sats = []
+        self.dropped_di = []
+        # extra_mask[i]: boolean over the window's pixels, True = excluded from fit
+        self.extra_mask = [np.zeros(len(w.wave), dtype=bool) for w in self.wins]
+
+    def fit_mask(self, wi):
+        return self.wins[wi].mask & ~self.extra_mask[wi]
+
+    def di_centres(self, dv):
+        return [v + dv + ISO_SHIFT for v in self.v_k]
+
+    def transmission(self, win, p):
+        """Model transmission on ALL window pixels (needed for the LSF conv)."""
+        tau = np.zeros(len(win.wave))
+        T = p['T']
+        b_th_H2 = 0.016498 * T
+        b_th_D2 = 0.008249 * T
+        for lam0 in self.win_lams[win.name]:
+            lam_rest = lam0 / (1 + Z_DLA)
+            f, gam = [(ff, gg) for n, l, ff, gg in LYMAN if abs(l * (1 + Z_DLA) - lam0) < 1e-6][0]
+            vv = C_KMS * (win.wave / lam0 - 1.0)
+            for k in range(self.ncomp):
+                vk = self.v_k[k] + p['dv']
+                bH = np.sqrt(p['b_turb'][k] ** 2 + b_th_H2)
+                tau += tau_voigt(vv, p['logN_HI'][k], f, lam_rest, bH, vk, gam)
+                bD = np.sqrt(p['b_turb'][k] ** 2 + b_th_D2)
+                tau += tau_voigt(vv, p['logN_HI'][k] + p['logDH'], f, lam_rest, bD,
+                                 vk + ISO_SHIFT, gam)
+            for s in self.sats:
+                tau += tau_voigt(vv, s['logN'], f, lam_rest, s['b'], s['v'], gam)
+        return np.convolve(np.exp(-tau), self.lsf_k, mode='same')
+
+    def resid(self, x):
+        p = self.unpack(x)
+        out = []
+        for wi, win in enumerate(self.wins):
+            m = self.fit_mask(wi)
+            trans = self.transmission(win, p)
+            basis = legendre_basis(win.wave[m], self.orders[win.name])
+            _, r = profile_continuum(trans[m], win.flux[m], win.err[m], basis)
+            out.append(r)
+        return np.concatenate(out)
+
+    def pack(self, p):
+        x = [p['logDH'], np.log10(p['T']), p['dv']]
+        x += list(p['b_turb']) + list(p['logN_HI'])
+        for s in self.sats:
+            x += [s['v'], s['logN'], s['b']]
+        return np.array(x, dtype=float)
+
+    def unpack(self, x):
+        n = self.ncomp
+        p = {'logDH': float(x[0]), 'T': float(10.0 ** x[1]), 'dv': float(x[2]),
+             'b_turb': [float(v) for v in x[3:3 + n]],
+             'logN_HI': [float(v) for v in x[3 + n:3 + 2 * n]]}
+        sats = []
+        j = 3 + 2 * n
+        while j + 2 < len(x):
+            sats.append({'v': float(x[j]), 'logN': float(x[j + 1]), 'b': float(x[j + 2])})
+            j += 3
+        self.sats = sats
+        return p
+
+    def bounds(self):
+        n = self.ncomp
+        lb = [-6.0, np.log10(100.0), -5.0] + [1.0] * n + [14.0] * n
+        ub = [-3.5, np.log10(30000.0), 5.0] + [40.0] * n + [21.0] * n
+        for _ in self.sats:
+            lb += [-400.0, 13.0, 5.0]
+            ub += [400.0, 19.0, 60.0]
+        return np.array(lb, dtype=float), np.array(ub, dtype=float)
+
+    def fit(self, p0):
+        x0 = np.clip(self.pack(p0), *self.bounds())
+        lb, ub = self.bounds()
+        x0 = np.clip(x0, lb + 1e-9, ub - 1e-9)
+        return least_squares(self.resid, x0, bounds=(lb, ub), method='trf', x_scale='jac',
+                             ftol=1e-8, xtol=1e-8, gtol=1e-8, max_nfev=3000)
+
+    def npts(self):
+        return int(sum(self.fit_mask(i).sum() for i in range(len(self.wins))))
+
+    def chi2(self, res):
+        return float(np.sum(res.fun ** 2))
+
+    def bic(self, res):
+        return self.chi2(res) + len(res.x) * np.log(self.npts())
+
+    def model_flux(self, p):
+        """Model flux per window on the fit pixels: (wave, model, flux, err)."""
+        out = {}
+        for wi, win in enumerate(self.wins):
+            m = self.fit_mask(wi)
+            trans = self.transmission(win, p)
+            basis = legendre_basis(win.wave[m], self.orders[win.name])
+            c, _ = profile_continuum(trans[m], win.flux[m], win.err[m], basis)
+            out[win.name] = (win.wave[m], (basis @ c) * trans[m], win.flux[m], win.err[m])
+        return out
+
+    def add_satellites(self, p):
+        """Greedy BIC satellite search (cap 3). Trial satellites are scored
+        with other params fixed; the best is then freed in a full refit."""
+        cfg = self.cfg['hi_di_fit']['satellites_HI_only']
+        for _ in range(cfg['max']):
+            base = self.fit(p)
+            base_bic = self.bic(base)
+            p = self.unpack(base.x)
+            # trial velocities every 10 km/s, excluding D I zones unless allowed
+            di = self.di_centres(p['dv'])
+            trials = []
+            for v_try in np.arange(-380.0, 381.0, 10.0):
+                if not self.allow_sat_on_di and any(abs(v_try - d) < cfg['forbidden_kms'] for d in di):
+                    continue
+                trials.append(v_try)
+            best_trial = None
+            base_x = self.pack(p)
+            for v_try in trials:
+                # score the trial satellite with (logN, b) free, all else fixed
+                # build a full x with the trial satellite appended
+                def trial_resid2(y, _bx=base_x, _v=float(v_try)):
+                    sats0 = list(self.sats)
+                    self.sats = sats0 + [{'v': _v, 'logN': float(y[0]), 'b': float(y[1])}]
+                    try:
+                        return self.resid(self.pack(p))
+                    finally:
+                        self.sats = sats0
+                try:
+                    r = least_squares(trial_resid2, [15.0, 20.0],
+                                      bounds=(cfg['logN_bounds'], cfg['b_bounds_kms']), method='trf',
+                                      x_scale='jac', ftol=1e-6, xtol=1e-6, gtol=1e-6,
+                                      max_nfev=100)
+                    chi2 = self.chi2(r)
+                except Exception:
+                    chi2 = np.inf
+                if best_trial is None or chi2 < best_trial[1]:
+                    best_trial = (v_try, chi2)
+            if best_trial is None:
+                break
+            # full refit with the new satellite free
+            self.sats = self.sats + [{'v': float(best_trial[0]), 'logN': 15.0, 'b': 20.0}]
+            res = self.fit(p)
+            if self.bic(res) > base_bic - cfg['add_delta_BIC']:
+                self.sats = self.sats[:-1]
+                log('satellite BIC: stop (%d satellites)' % len(self.sats))
+                return self.fit(p)
+            p = self.unpack(res.x)
+            log('satellite accepted at v=%.0f km/s, n_sat=%d, chi2=%.1f' %
+                (best_trial[0], len(self.sats), self.chi2(res)))
+        return self.fit(p)
+
+    def masking_loop(self, p):
+        """Iterative forest masking (max 3 passes). Returns the refit result."""
+        cfg = self.cfg['hi_di_fit']['masking']
+        res = self.fit(p)
+        for it in range(cfg['iterations_max']):
+            p = self.unpack(res.x)
+            models = self.model_flux(p)
+            new_masked = 0
+            for wi, win in enumerate(self.wins):
+                wave, model, flux, err = models[win.name]
+                with np.errstate(all='ignore'):
+                    r = (flux - model) / err
+                di = self.di_centres(p['dv'])
+                lam0s = self.win_lams[win.name]
+                v = C_KMS * (wave / lam0s[0] - 1.0)
+                protected = np.zeros(len(wave), dtype=bool)
+                for d in di:
+                    protected |= np.abs(v - d) < cfg['protected_kms']
+                bad = (r < cfg['threshold_sigma']) & ~protected
+                # runs of >= min_run_pixels, grown by grow_pixels
+                idx = np.where(bad)[0]
+                grow = set()
+                i = 0
+                while i < len(idx):
+                    j = i
+                    while j + 1 < len(idx) and idx[j + 1] == idx[j] + 1:
+                        j += 1
+                    if j - i + 1 >= cfg['min_run_pixels']:
+                        for k in range(max(0, idx[i] - cfg['grow_pixels']),
+                                       min(len(wave), idx[j] + cfg['grow_pixels'] + 1)):
+                            grow.add(k)
+                    i = j + 1
+                # map fit-pixel indices back to window pixels
+                fit_idx = np.where(self.fit_mask(wi))[0]
+                for k in grow:
+                    self.extra_mask[wi][fit_idx[k]] = True
+                    new_masked += 1
+            log('masking pass %d: +%d pixels masked' % (it + 1, new_masked))
+            if new_masked == 0:
+                break
+            res = self.fit(p)
+        return res
+
+    def blend_rule(self, p):
+        """Drop D I cores (chi2/pix > threshold over +-15 km/s) for one pass."""
+        if not self.use_blend_rule:
+            return self.fit(p), []
+        cfg = self.cfg['hi_di_fit']['blend_rule']
+        res = self.fit(p)
+        p = self.unpack(res.x)
+        models = self.model_flux(p)
+        dropped = []
+        for wi, win in enumerate(self.wins):
+            wave, model, flux, err = models[win.name]
+            with np.errstate(all='ignore'):
+                r = (flux - model) / err
+            lam0s = self.win_lams[win.name]
+            v = C_KMS * (wave / lam0s[0] - 1.0)
+            di = self.di_centres(p['dv'])
+            core = np.zeros(len(wave), dtype=bool)
+            for d in di:
+                core |= np.abs(v - d) < cfg['region_kms']
+            if core.sum() < 5:
+                continue
+            chi2pix = float(np.sum(r[core] ** 2) / core.sum())
+            if chi2pix > cfg['threshold_chi2_per_pix']:
+                fit_idx = np.where(self.fit_mask(wi))[0]
+                self.extra_mask[wi][fit_idx[core]] = True
+                dropped.append((win.name, chi2pix))
+                log('blend rule: dropped D I core of %s (chi2/pix %.1f)' % (win.name, chi2pix))
+        self.dropped_di = [d[0] for d in dropped]
+        return self.fit(p), dropped
+
+
+def jacobian_sigma(res, resid_fn, idx=0):
+    """Gaussian sigma of parameter idx from the Jacobian at the best fit."""
+    J = res.jac
+    try:
+        cov = np.linalg.inv(J.T @ J)
+        return float(np.sqrt(max(cov[idx, idx], 0.0)))
+    except np.linalg.LinAlgError:
+        return float('nan')
+
+
+def run_pipeline(coadd_blue, coadd_red, cfg, lsf_fwhm, allow_sat_on_di=False,
+                 use_blend_rule=True, do_profile=True, label='primary'):
+    metal, _ = fit_metals(coadd_red, cfg, lsf_fwhm)
+    log('%s: metal components v_k=%s' % (label, ['%.1f' % v for v in metal['v_k']]))
+    hi = HIFit(coadd_blue, cfg, metal['v_k'], lsf_fwhm,
+               allow_sat_on_di=allow_sat_on_di, use_blend_rule=use_blend_rule)
+    # initial values: Cooke reference for logDH; O I fractions for the N split
+    logN_OI = np.array(metal['logN'])[:, 0]
+    frac = 10.0 ** (logN_OI - logN_OI.max())
+    frac = frac / frac.sum()
+    logN_HI0 = [20.35 + np.log10(max(f, 1e-3)) for f in frac]
+    p0 = {'logDH': -4.597, 'T': 10000.0, 'dv': 0.0,
+          'b_turb': [10.0] * hi.ncomp, 'logN_HI': logN_HI0}
+    res = hi.add_satellites(p0)
+    log('%s: after satellites chi2=%.1f npts=%d n_sat=%d' %
+        (label, hi.chi2(res), hi.npts(), len(hi.sats)))
+    res = hi.masking_loop(hi.unpack(res.x))
+    log('%s: after masking chi2=%.1f npts=%d' % (label, hi.chi2(res), hi.npts()))
+    res, dropped = hi.blend_rule(hi.unpack(res.x))
+    log('%s: after blend rule chi2=%.1f npts=%d dropped=%s' %
+        (label, hi.chi2(res), hi.npts(), [d[0] for d in dropped]))
+    p = hi.unpack(res.x)
+    chi2 = hi.chi2(res)
+    npts = hi.npts()
+    dof = npts - len(res.x)
+    red = chi2 / max(dof, 1)
+    sig_jac = jacobian_sigma(res, hi.resid, idx=0)
+    out = {'label': label, 'logDH': p['logDH'], 'sigma_jac': sig_jac,
+           'logN_HI_total': float(np.log10(np.sum(10.0 ** np.array(p['logN_HI'])))),
+           'T': p['T'], 'dv': p['dv'], 'b_turb': p['b_turb'], 'logN_HI': p['logN_HI'],
+           'v_k': metal['v_k'], 'metal_b_k': metal['b_k'], 'metal_chi2': metal['chi2'],
+           'metal_npts': metal['npts'], 'metal_ncomp': metal['ncomp'],
+           'satellites': hi.sats, 'dropped_di': hi.dropped_di,
+           'chi2': chi2, 'npts': npts, 'dof': dof, 'reduced_chi2': red,
+           'params': res.x.tolist(),
+           'extra_mask': [[int(i) for i in np.where(m)[0]] for m in hi.extra_mask],
+           'win_names': [w.name for w in hi.wins]}
+    if do_profile:
+        grid = np.arange(-0.16, 0.1601, 0.02)
+        prof = []
+        lb_all, ub_all = hi.bounds()
+        for d in grid:
+            target = p['logDH'] + float(d)
+
+            def prof_resid(y, _t=target):
+                xx = np.concatenate([[ _t], y])
+                return hi.resid(xx)
+
+            try:
+                rp = least_squares(prof_resid, res.x[1:], bounds=(lb_all[1:], ub_all[1:]),
+                                   method='trf', x_scale='jac',
+                                   ftol=1e-8, xtol=1e-8, gtol=1e-8, max_nfev=1000)
+                prof.append([float(d), hi.chi2(rp)])
+            except Exception as e:
+                log('profile point %+.2f failed: %s' % (d, e))
+        out['profile'] = prof
+        # 1-sigma bounds by interpolation on delta chi2 = 1
+        ds = np.array([q[0] for q in prof])
+        cs = np.array([q[1] for q in prof]) - chi2
+
+        def cross(ds_side, cs_side):
+            # ds_side ordered by increasing |d| from 0; return the |d| where
+            # delta chi2 first reaches 1, or None. Prepend the (0, 0) point.
+            dd = np.concatenate([[0.0], ds_side])
+            cc = np.concatenate([[0.0], cs_side])
+            for i in range(1, len(dd)):
+                if cc[i] >= 1.0:
+                    return float(dd[i - 1] + (1.0 - cc[i - 1]) *
+                                 (dd[i] - dd[i - 1]) /
+                                 max(cc[i] - cc[i - 1], 1e-12))
+            return None
+
+        neg = ds < 0
+        pos = ds > 0
+        lo_d = cross(-ds[neg][::-1], cs[neg][::-1])  # |d| on the low side
+        hi_d = cross(ds[pos], cs[pos])
+        out['profile_lo'] = -lo_d if lo_d is not None else None
+        out['profile_hi'] = hi_d
+        out['profile_sigma'] = (float(max(lo_d, hi_d))
+                                if (lo_d is not None and hi_d is not None) else None)
+    return out, hi, res
+
+
+def main():
+    import argparse, yaml
+    ap = argparse.ArgumentParser()
+    ap.add_argument('mode', choices=['run', 'spotcheck'])
+    ap.add_argument('--config', default=os.path.join(HERE, 'dh_check.yaml'))
+    ap.add_argument('--coadd', default=HERE)
+    ap.add_argument('--out', default=HERE)
+    ap.add_argument('--bundle', default=HERE)
+    args = ap.parse_args()
+    with open(args.config) as f:
+        cfg = yaml.safe_load(f)
+    blue = np.load(os.path.join(args.coadd, 'coadd_blue.npz'))
+    red = np.load(os.path.join(args.coadd, 'coadd_red.npz'))
+    coadd_info = json.load(open(os.path.join(args.coadd, 'coadd_info.json')))
+    lsf = cfg['lsf']['fwhm_kms']
+    os.makedirs(args.out, exist_ok=True)
+    if args.mode == 'run':
+        t_start = time.time()
+        primary, hi, res = run_pipeline(blue, red, cfg, lsf, label='primary')
+        sig_prof = primary.get('profile_sigma')
+        sig = sig_prof if sig_prof else primary['sigma_jac']
+        sig *= np.sqrt(max(primary['reduced_chi2'], 1.0))
+        primary['sigma'] = float(sig)
+        variants = []
+        for v in cfg['variants']:
+            if v['label'] == 'V_LSF_lo':
+                out, _, _ = run_pipeline(blue, red, cfg, 5.5, label='V_LSF_lo', do_profile=False)
+            elif v['label'] == 'V_LSF_hi':
+                out, _, _ = run_pipeline(blue, red, cfg, 8.5, label='V_LSF_hi', do_profile=False)
+            elif v['label'] == 'V_no_blend':
+                out, _, _ = run_pipeline(blue, red, cfg, lsf, label='V_no_blend',
+                                         use_blend_rule=False, do_profile=False)
+            elif v['label'] == 'V_sat_free':
+                out, _, _ = run_pipeline(blue, red, cfg, lsf, label='V_sat_free',
+                                         allow_sat_on_di=True, do_profile=False)
+            out['sigma'] = float(out['sigma_jac'] * np.sqrt(max(out['reduced_chi2'], 1.0)))
+            variants.append({'label': v['label'], 'change': v['change'],
+                             'value': out['logDH'], 'sigma': out['sigma'],
+                             'chi2': out['chi2'], 'npts': out['npts']})
+            log('variant %s done' % v['label'])
+        primary['variants'] = variants
+        primary['compute_seconds'] = time.time() - t_start
+        # product (spotcheck state embedded so the bundle needs no 9th file)
+        product = {
+            'quantity': 'product:dh-abundance', 'class': 'bao-early-rd',
+            'system': 'Q0913+072 z=2.61829',
+            'log10_DH': primary['logDH'], 'sigma': primary['sigma'],
+            'logN_HI': primary['logN_HI_total'], 'chi2': primary['chi2'],
+            'dof': primary['dof'], 'reduced_chi2': primary['reduced_chi2'],
+            'pixels': primary['npts'], 'components_v_kms': primary['v_k'],
+            'satellites': primary['satellites'], 'dropped_DI_cores': primary['dropped_di'],
+            'coadd_flux_sha256': coadd_info['coadd_flux_sha256'],
+            'variants': [{k: v[k] for k in ('label', 'value', 'sigma', 'chi2')} for v in variants],
+            'spotcheck_state': {k: primary[k] for k in
+                                ('v_k', 'satellites', 'dropped_di', 'chi2', 'npts', 'dof',
+                                 'reduced_chi2', 'params', 'extra_mask', 'win_names',
+                                 'logDH', 'T', 'dv', 'b_turb', 'logN_HI')},
+        }
+        json.dump(product, open(os.path.join(args.out, 'dh_result.json'), 'w'), indent=1)
+        json.dump(primary, open(os.path.join(args.out, 'fit_state.json'), 'w'), indent=1)
+        # blinded stdout: values only at the very end
+        log('PRIMARY complete: chi2=%.1f dof=%d reduced=%.2f npts=%d' %
+            (primary['chi2'], primary['dof'], primary['reduced_chi2'], primary['npts']))
+        log('log10(D/H) = %.4f +- %.4f  logN(HI) = %.3f' %
+            (primary['logDH'], primary['sigma'], primary['logN_HI_total']))
+        for v in variants:
+            log('variant %s: value=%.4f sigma=%.4f chi2=%.1f' %
+                (v['label'], v['value'], v['sigma'], v['chi2']))
+        log('compute_seconds=%.1f' % primary['compute_seconds'])
+    elif args.mode == 'spotcheck':
+        # chi2 at the posted best fit (exact, no refit) + re-minimise logDH
+        # alone, with the posted masks/satellites restored from the product's
+        # embedded spotcheck_state. The co-add rebuild is done by run.sh
+        # (dh_coadd.py) before this step.
+        from scipy.optimize import minimize_scalar
+        prod = json.load(open(os.path.join(args.bundle, 'dh_result.json')))
+        primary = prod['spotcheck_state']
+        hi = HIFit(blue, cfg, primary['v_k'], lsf)
+        hi.sats = primary['satellites']
+        for wi, idxs in enumerate(primary['extra_mask']):
+            hi.extra_mask[wi][idxs] = True
+        x_posted = np.array(primary['params'], dtype=float)
+        chi2_posted_calc = float(np.sum(hi.resid(x_posted) ** 2))
+
+        def chi2_logDH(t):
+            xx = x_posted.copy()
+            xx[0] = t
+            return float(np.sum(hi.resid(xx) ** 2))
+
+        mm = minimize_scalar(chi2_logDH, bounds=(primary['logDH'] - 0.3, primary['logDH'] + 0.3),
+                             method='bounded', options={'xatol': 1e-5})
+        log('spotcheck chi2_at_bestfit=%.4f chi2_posted=%.4f logDH_reminimised=%.6f logDH_posted=%.6f' %
+            (chi2_posted_calc, primary['chi2'], float(mm.x), primary['logDH']))
+        json.dump({'chi2_at_bestfit': chi2_posted_calc, 'chi2_posted': primary['chi2'],
+                   'logDH_reminimised': float(mm.x), 'logDH_posted': primary['logDH'],
+                   'product_sha256': hashlib.sha256(open(os.path.join(args.bundle, 'dh_result.json'), 'rb').read()).hexdigest()},
+                  open(os.path.join(args.out, 'spotcheck.json'), 'w'), indent=1)
+    else:
+        raise SystemExit('unknown mode %r' % args.mode)
+
+
+if __name__ == '__main__':
+    main()

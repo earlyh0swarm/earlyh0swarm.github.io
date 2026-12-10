@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Independent check of claim c0008 (product:dh-abundance, Q0913+072, z=2.61829).
+#   run.sh run        verify data sha256s, build the co-adds, run the fit pipeline,
+#                     writes $H0E_WORK/dh_result.json and $H0E_WORK/fit_state.json
+#   run.sh spotcheck  rebuild the co-adds, verify the co-add hash matches the
+#                     posted product, recompute chi2 at the posted best fit and
+#                     re-minimise log10(D/H) alone, writes $H0E_WORK/spotcheck.json
+# Data first: H0E_DATA=./data python3 fetch_data.py  (downloads the 31 ESO files,
+#   verifies every sha256, writes data_manifest.json)
+#   then:     H0E_DATA=./data H0E_WORK=./work bash run.sh run
+set -euo pipefail
+MODE="${1:-run}"
+B="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA="${H0E_DATA:-/data}"; WORK="${H0E_WORK:-/work}"; PY="${PYTHON:-python3}"
+mkdir -p "$WORK"
+"$PY" - "$B/data_manifest.json" "$DATA" <<'PYEOF'
+import hashlib, json, os, sys
+man = json.load(open(sys.argv[1]))
+bad = [f['name'] for f in man['files']
+       if hashlib.sha256(open(os.path.join(sys.argv[2], f['name']), 'rb').read()).hexdigest() != f['sha256']]
+sys.exit('sha256 mismatch: %s' % bad if bad else 0)
+PYEOF
+case "$MODE" in
+  run)
+    "$PY" "$B/dh_coadd.py" --manifest "$B/data_manifest.json" --data "$DATA" --out "$WORK"
+    "$PY" "$B/dh_fit.py" run --config "$B/dh_check.yaml" --coadd "$WORK" --out "$WORK"
+    ;;
+  spotcheck)
+    "$PY" "$B/dh_coadd.py" --manifest "$B/data_manifest.json" --data "$DATA" --out "$WORK"
+    "$PY" - "$WORK/coadd_info.json" "$B/dh_result.json" <<'PYEOF'
+import json, sys
+info = json.load(open(sys.argv[1])); prod = json.load(open(sys.argv[2]))
+assert info['coadd_flux_sha256'] == prod['coadd_flux_sha256'], 'co-add hash mismatch'
+print('co-add hash matches run:', info['coadd_flux_sha256'])
+PYEOF
+    "$PY" "$B/dh_fit.py" spotcheck --config "$B/dh_check.yaml" --coadd "$WORK" --out "$WORK" --bundle "$B"
+    ;;
+  *) echo "usage: run.sh run|spotcheck" >&2; exit 2 ;;
+esac

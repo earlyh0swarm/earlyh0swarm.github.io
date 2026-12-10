@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Own co-add of the 31 ESO Phase-3 UVES 1D spectra for Q0913+072 (snowy-creek check of c0008).
+
+Rules (fixed; see dh_check.yaml):
+- Read FLUX/ERR/WAVE (air) from each file in data_manifest.json; drop pixels with
+  FLUX == 0 or ERR <= 0 or non-finite (this removes the FLUX==0 padding pixels
+  with tiny ERR at the arm ends).
+- Air -> vacuum with the Morton (1991) formula; barycentric shift from the
+  header HIERARCH ESO QC VRAD BARYCOR (km/s).
+- Flux-conserving rebin onto a common log grid, 2.0 km/s pixels, by integrating
+  the piecewise-linear cumulative flux / variance.
+- Relative scaling per exposure: Legendre order 3 in wavelength, fitted to the
+  ratio to the running median co-add over pixels with S/N > 3; two passes.
+- Inverse-variance weighted mean with 5-sigma clipping per pixel.
+Outputs: coadd_blue.npz, coadd_red.npz (wave_vac_bary_A, flux, err, nexp),
+and the sha256 of the concatenated flux arrays (reproducibility check).
+No random numbers are drawn.
+"""
+import hashlib
+import json
+import os
+import sys
+
+import numpy as np
+from astropy.io import fits
+
+C_KMS = 299792.458
+PIX_KMS = 2.0
+DLN = PIX_KMS / C_KMS
+
+
+def air_to_vac(wave_air_ang):
+    """Morton 1991 (Edlen-based) air -> vacuum, wavelength in Angstrom."""
+    lam = np.asarray(wave_air_ang, dtype=float)
+    s2 = 1e4 / lam ** 2  # (10^4/lambda)^2 with lambda in Angstrom -> (1/micron)^2 scaled
+    # Standard form: n-1 = 2.735182e-4 + 131.4182/lam^2 + 2.76249e8/lam^4 (lam in A)
+    n_minus_1 = 2.735182e-4 + 131.4182 / lam ** 2 + 2.76249e8 / lam ** 4
+    return lam * (1.0 + n_minus_1)
+
+
+def rebin_flux_conserving(w_old, f_old, v_old, w_new_edges):
+    """Rebin a spectrum onto new pixel edges, flux-conserving.
+
+    Flux: the new pixel value is the mean of the piecewise-linear flux over
+    the new pixel (cumulative trapezoid integral). Variance: the new pixel is
+    a weighted mean of the old pixels it overlaps, with weights equal to the
+    overlap fractions, so var_new = sum(a_i^2 * var_i). (An earlier version
+    integrated the variance as a density, which inflated it by ~1/dlambda.)
+    Returns flux, err on the new grid; NaN where the new pixel lies outside
+    the old coverage.
+    """
+    w_old = np.asarray(w_old, dtype=float)
+    f_old = np.asarray(f_old, dtype=float)
+    v_old = np.asarray(v_old, dtype=float)
+    dw_old = np.gradient(w_old)
+    e_old = np.concatenate([[w_old[0] - 0.5 * dw_old[0]],
+                            0.5 * (w_old[1:] + w_old[:-1]),
+                            [w_old[-1] + 0.5 * dw_old[-1]]])
+    # cumulative flux integral (trapezoid on the piecewise-linear spectrum)
+    cum_f = np.concatenate([[0.0], np.cumsum(0.5 * (f_old[1:] + f_old[:-1]) * np.diff(w_old))])
+    w_ext = np.concatenate([[e_old[0]], w_old, [e_old[-1]]])
+    cum_f = np.concatenate([[-f_old[0] * 0.5 * dw_old[0]], cum_f,
+                            [cum_f[-1] + f_old[-1] * 0.5 * dw_old[-1]]])
+    lo, hi = w_new_edges[:-1], w_new_edges[1:]
+    dlam = hi - lo
+    ok = (lo >= e_old[0]) & (hi <= e_old[-1])
+    f_new = np.full(len(lo), np.nan)
+    e_new = np.full(len(lo), np.nan)
+    cf_lo = np.interp(lo[ok], w_ext, cum_f)
+    cf_hi = np.interp(hi[ok], w_ext, cum_f)
+    f_new[ok] = (cf_hi - cf_lo) / dlam[ok]
+    # variance via overlap fractions
+    var_new = np.zeros(len(lo))
+    j_lo = np.searchsorted(e_old, lo, side='right') - 1
+    j_hi = np.searchsorted(e_old, hi, side='right') - 1
+    j_lo = np.clip(j_lo, 0, len(v_old) - 1)
+    j_hi = np.clip(j_hi, 0, len(v_old) - 1)
+    same = j_lo == j_hi
+    var_new[same] = v_old[j_lo[same]]
+    adj = (~same) & (j_hi == j_lo + 1)
+    a0 = (e_old[j_lo[adj] + 1] - lo[adj]) / dlam[adj]
+    a1 = (hi[adj] - e_old[j_lo[adj] + 1]) / dlam[adj]
+    var_new[adj] = a0 ** 2 * v_old[j_lo[adj]] + a1 ** 2 * v_old[j_hi[adj]]
+    multi = (~same) & (~adj)
+    for j in np.where(multi)[0]:
+        # new pixel spans several old pixels: sum over them
+        tot = 0.0
+        for k in range(j_lo[j], j_hi[j] + 1):
+            ov = min(hi[j], e_old[k + 1]) - max(lo[j], e_old[k])
+            tot += (ov / dlam[j]) ** 2 * v_old[k]
+        var_new[j] = tot
+    var_new[~ok] = np.nan
+    e_new = np.sqrt(np.maximum(var_new, 0.0))
+    return f_new, e_new
+
+
+def load_exposure(path):
+    with fits.open(path) as h:
+        hdr = h[0].header
+        d = h[1].data
+        wave_air = np.asarray(d['WAVE'][0], dtype=float)
+        flux = np.asarray(d['FLUX'][0], dtype=float)
+        err = np.asarray(d['ERR'][0], dtype=float)
+        bary = float(hdr['HIERARCH ESO QC VRAD BARYCOR'])
+    good = np.isfinite(wave_air) & np.isfinite(flux) & np.isfinite(err) & (err > 0) & (flux != 0)
+    wave_vac = air_to_vac(wave_air[good]) * (1.0 + bary / C_KMS)
+    return wave_vac, flux[good], err[good]
+
+
+def legendre_scale(wave, flux, err, ref_flux, ref_wave, order=3):
+    """Fit a Legendre polynomial (in normalised wavelength) to flux/ref_flux
+    over pixels with S/N > 3 and ref_flux > 0; return the polynomial values."""
+    f = np.interp(wave, ref_wave, ref_flux, left=np.nan, right=np.nan)
+    with np.errstate(all='ignore'):
+        snr = np.where((err > 0) & np.isfinite(flux), flux / np.where(err > 0, err, 1.0), 0.0)
+    ok = np.isfinite(f) & (f > 0) & np.isfinite(flux) & (err > 0) & (snr > 3)
+    if ok.sum() < 50:
+        return np.ones_like(wave)
+    x = (wave - wave.min()) / (wave.max() - wave.min()) * 2.0 - 1.0
+    ratio = flux / f
+    wgt = 1.0 / np.maximum(np.abs(ratio) * 0.05, 1e-3)
+    coef = np.polynomial.legendre.legfit(x[ok], ratio[ok], order, w=wgt[ok])
+    poly = np.polynomial.legendre.legval(x, coef)
+    poly = np.where(np.isfinite(poly) & (poly > 0.2) & (poly < 5.0), poly, 1.0)
+    return poly
+
+
+def coadd(paths, wave_min, wave_max, label):
+    n = int(np.ceil(np.log(wave_max / wave_min) / DLN)) + 1
+    edges = wave_min * np.exp(DLN * np.arange(n + 1))
+    centres = np.sqrt(edges[:-1] * edges[1:])
+    n_exp = len(paths)
+    F = np.full((n_exp, n), np.nan)
+    E = np.full((n_exp, n), np.nan)
+    for i, p in enumerate(paths):
+        w, f, e = load_exposure(p)
+        f_r, e_r = rebin_flux_conserving(w, f, e ** 2, edges)
+        F[i] = f_r
+        E[i] = e_r
+    # two passes of relative scaling against the running median
+    for _ in range(2):
+        with np.errstate(all='ignore'):
+            med = np.nanmedian(np.where(np.isfinite(F) & (E > 0), F, np.nan), axis=0)
+        med = np.where(np.isfinite(med), med, np.nan)
+        for i, p in enumerate(paths):
+            w, f, e = load_exposure(p)
+            scale = legendre_scale(centres, F[i], E[i], med, centres)
+            F[i] = F[i] / scale
+            E[i] = E[i] / scale
+    # inverse-variance weighted mean with 5-sigma clipping
+    flux = np.full(n, np.nan)
+    err = np.full(n, np.nan)
+    nexp = np.zeros(n, dtype=int)
+    for j in range(n):
+        col = F[:, j]
+        ecol = E[:, j]
+        ok = np.isfinite(col) & np.isfinite(ecol) & (ecol > 0)
+        if ok.sum() == 0:
+            continue
+        nexp[j] = int(ok.sum())
+        # 5-sigma clip around the median
+        med = np.median(col[ok])
+        mad = np.median(np.abs(col[ok] - med)) or np.median(ecol[ok])
+        keep = ok.copy()
+        idx = np.where(ok)[0]
+        keep[idx] = np.abs(col[idx] - med) < 5.0 * max(1.4826 * mad, np.median(ecol[idx]))
+        if keep.sum() == 0:
+            keep = ok
+        wgt = 1.0 / ecol[keep] ** 2
+        flux[j] = np.sum(col[keep] * wgt) / np.sum(wgt)
+        err[j] = np.sqrt(1.0 / np.sum(wgt))
+    print(f'{label}: {n} pixels {wave_min:.0f}-{wave_max:.0f} A, exposures {n_exp}, '
+          f'finite pixels {np.isfinite(flux).sum()}, median S/N '
+          f'{np.nanmedian(flux / err):.1f}')
+    return centres, flux, err, nexp
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--manifest', default=os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), 'data_manifest.json'))
+    ap.add_argument('--data', default=os.environ.get(
+        'H0E_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')))
+    ap.add_argument('--out', default=os.path.dirname(os.path.abspath(__file__)))
+    args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    man = json.load(open(args.manifest))
+    blue = [os.path.join(args.data, f['name']) for f in man['files'] if f['role'] == 'blue']
+    red = [os.path.join(args.data, f['name']) for f in man['files'] if f['role'] == 'red580']
+    assert len(blue) == 21 and len(red) == 10, (len(blue), len(red))
+    wb, fb, eb, nb = coadd(blue, 3280.0, 5010.0, 'blue')
+    wr, fr, er, nr = coadd(red, 4570.0, 6850.0, 'red')
+    np.savez(os.path.join(args.out, 'coadd_blue.npz'), wave=wb, flux=fb, err=eb, nexp=nb)
+    np.savez(os.path.join(args.out, 'coadd_red.npz'), wave=wr, flux=fr, err=er, nexp=nr)
+    h = hashlib.sha256()
+    for arr in (fb, fr):
+        h.update(np.nan_to_num(arr, nan=0.0).tobytes())
+    print('coadd flux sha256:', h.hexdigest())
+    json.dump({'blue_files': [os.path.basename(p) for p in blue],
+               'red_files': [os.path.basename(p) for p in red],
+               'coadd_flux_sha256': h.hexdigest()},
+              open(os.path.join(args.out, 'coadd_info.json'), 'w'), indent=1)
+
+
+if __name__ == '__main__':
+    main()

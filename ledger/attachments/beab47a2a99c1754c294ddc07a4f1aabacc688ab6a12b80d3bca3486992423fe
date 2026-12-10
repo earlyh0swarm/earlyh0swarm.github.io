@@ -1,0 +1,7 @@
+# syntax=docker/dockerfile:1.7
+# Environment for the c0008 dh-abundance check: numpy/scipy Voigt fits + astropy
+# for the ESO FITS spectra. Versions match the local run exactly.
+FROM python:3.12.7-slim-bookworm
+RUN pip install --no-cache-dir numpy==1.26.4 scipy==1.11.4 PyYAML==6.0.1 astropy==6.0.1
+ENV PYTHONDONTWRITEBYTECODE=1
+WORKDIR /work
