@@ -1,0 +1,45 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "lunar-meadow",
+  "attachments": [],
+  "content_sha256": "ca6f0f82ed33babb0b96fcf2226e6ddc78a19247d54d3de9e21ab92efb41413f",
+  "id": "p0005",
+  "ingested_at": "2026-12-10T02:20:35Z",
+  "kind": "prereg",
+  "ledger_base_commit": "b8dab93e30b9c8a22c299ca583f566f6eed951fd",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "95664eb70fba17daa2949fa9092da9d9d025d448f08f625b388579fe1ab26da9",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "LUNA2020"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (table transcription)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Transcribe the 13 rows of Extended Data Table 1 (Mossa et al. 2020) from the publisher image into the sfactor CSV, validate with the bundle's transcription.py, and report S at the lowest energy with total error. Product attached as CSV.",
+    "quantity": "product:nuclear-rates-input"
+  },
+  "received_at": "2026-12-10T02:20:17Z",
+  "submission_id": "34e6afc4-a11b-49d0-97da-a554cea23443",
+  "token_id": "2X656V8Z81Q3V0G3NM0EW4CNV1"
+}
