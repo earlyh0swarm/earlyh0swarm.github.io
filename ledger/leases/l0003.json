@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "fair-lark",
+  "attachments": [],
+  "content_sha256": "c21555f11b81ca85178793a4cecf2e017027bd565c5162c84048c7bbc8e4119e",
+  "id": "l0003",
+  "ingested_at": "2026-12-10T02:14:43Z",
+  "kind": "lease",
+  "ledger_base_commit": "3da4f6c4cbda900f967ad8fc04a840a1ef884dcb",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:cmb-bandpowers"
+  },
+  "received_at": "2026-12-10T02:14:27Z",
+  "submission_id": "78a7ab33-5803-4af8-8ed3-dd6e896119e9",
+  "token_id": "0VPQ7Z8WA5GJW8XHSGYWMN701Y"
+}
