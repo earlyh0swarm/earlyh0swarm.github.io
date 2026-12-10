@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Planck c0009 vs ACT c0010 band powers on shared multipoles (own code).
+
+usage: xover.py CONFIG DATA_DIR OUT_JSON
+Reads the two ledger products and the plik_lite zip from DATA_DIR, checks their sha256,
+fits one template amplitude per product and spectrum, and writes ratios to OUT_JSON.
+"""
+import hashlib
+import io
+import json
+import sys
+import zipfile
+
+import numpy as np
+import yaml
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sig(x, n=6):
+    if isinstance(x, dict):
+        return {k: sig(v, n) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [sig(v, n) for v in x]
+    if isinstance(x, (float, np.floating)):
+        if not np.isfinite(x):
+            return None
+        return float("%.*g" % (n, float(x)))
+    if isinstance(x, np.integer):
+        return int(x)
+    return x
+
+
+# ---------------------------------------------------------------- inputs
+def read_planck(path):
+    """c0009: spectrum cross lmin lmax ell_eff C_b D_b -> dict spec -> arrays."""
+    out = {}
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        t = line.split()
+        out.setdefault(t[0], []).append([float(t[2]), float(t[3]), float(t[4]), float(t[5])])
+    return {k: np.array(v) for k, v in out.items()}  # cols lmin lmax ell_eff C_b
+
+
+def read_act(path):
+    """c0010: spec ell_lo ell_hi ell_center D_ell sigma."""
+    out = {}
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        t = line.split()
+        out.setdefault(t[0], []).append([float(x) for x in t[1:6]])
+    return {k: np.array(v) for k, v in out.items()}  # cols lo hi center D sigma
+
+
+def read_plik_lite(zpath):
+    z = zipfile.ZipFile(zpath)
+    names = {n.split("/")[-1]: n for n in z.namelist()}
+
+    def arr(name):
+        return np.loadtxt(io.BytesIO(z.read(names[name])))
+
+    cl = arr("cl_cmb_plik_v22.dat")          # ell_eff, C_b, sigma (TT 215, TE 199, EE 199)
+    blmin = arr("blmin.dat").astype(int)
+    blmax = arr("blmax.dat").astype(int)
+    bw = arr("bweight.dat")
+    ntt, nte = 215, 199
+    sl = {"TT": slice(0, ntt), "TE": slice(ntt, ntt + nte), "EE": slice(ntt + nte, ntt + 2 * nte)}
+    return cl, sl, blmin, blmax, bw
+
+
+# ---------------------------------------------------------------- template
+def template(tcfg, ns=None):
+    import camb
+    p = dict(tcfg["params"])
+    if ns is not None:
+        p["ns"] = ns
+    pars = camb.set_params(ombh2=p["ombh2"], omch2=p["omch2"], cosmomc_theta=p["cosmomc_theta"],
+                           As=p["As"], ns=p["ns"], tau=p["tau"], mnu=p["mnu"],
+                           num_massive_neutrinos=p["num_massive_neutrinos"],
+                           lmax=tcfg["lmax"], lens_potential_accuracy=tcfg["lens_potential_accuracy"])
+    res = camb.get_results(pars)
+    d = res.get_lensed_scalar_cls(lmax=tcfg["lmax"], CMB_unit="muK", raw_cl=False)  # D_l
+    ell = np.arange(d.shape[0])
+    return ell, {"TT": d[:, 0], "EE": d[:, 1], "TE": d[:, 3]}
+
+
+def planck_template_bins(ell, D, lmin, lmax, blmin, blmax, bw):
+    """C_b = sum w_l C_l on plik bins; returns D_b at c0009's ell_eff convention."""
+    C = np.zeros_like(D)
+    C[2:] = D[2:] * 2 * np.pi / (ell[2:] * (ell[2:] + 1))
+    out = []
+    for lo, hi in zip(lmin, lmax):
+        # find the plik bin with these edges
+        k = np.where((blmin + 30 == lo) & (blmax + 30 == hi))[0]
+        if len(k) != 1:
+            raise SystemExit("plik bin %d-%d not found" % (lo, hi))
+        k = k[0]
+        ls = np.arange(blmin[k], blmax[k] + 1) + 30
+        w = bw[blmin[k]:blmax[k] + 1]
+        out.append(np.sum(w * C[ls]) / np.sum(w))
+    return np.array(out)  # C_b
+
+
+def act_template_bins(ell, D, lo, hi):
+    return np.array([D[int(a):int(b) + 1].mean() for a, b in zip(lo, hi)])
+
+
+# ---------------------------------------------------------------- fit
+def amp_fit(d, t, s, extra=None):
+    """Weighted LSQ of d = A t (+ c extra). Returns A, sigma_A, chi2, dof, c, sigma_c."""
+    w = 1.0 / s ** 2
+    if extra is None:
+        F = np.sum(t * t * w)
+        A = np.sum(d * t * w) / F
+        r = d - A * t
+        chi2 = float(np.sum(r * r * w))
+        return dict(A=A, sA=1 / np.sqrt(F), chi2=chi2, dof=len(d) - 1, n=len(d))
+    X = np.vstack([t, extra]).T
+    F = X.T @ (X * w[:, None])
+    cov = np.linalg.inv(F)
+    b = cov @ (X.T @ (d * w))
+    r = d - X @ b
+    chi2 = float(np.sum(r * r * w))
+    return dict(A=b[0], sA=np.sqrt(cov[0, 0]), c=b[1], sc=np.sqrt(cov[1, 1]), chi2=chi2, dof=len(d) - 2, n=len(d))
+
+
+def ratio(a, b):
+    R = a["A"] / b["A"]
+    sR = abs(R) * np.sqrt((a["sA"] / a["A"]) ** 2 + (b["sA"] / b["A"]) ** 2)
+    return R, sR
+
+
+def scaled(f):
+    s = np.sqrt(max(1.0, f["chi2"] / f["dof"])) if f["dof"] > 0 else 1.0
+    g = dict(f)
+    g["sA"] = f["sA"] * s
+    if "sc" in g:
+        g["sc"] = f["sc"] * s
+    return g
+
+
+def run(cfg, P, A, pl, ell, D, rng, spectra, psig_scale=1.0, poisson=False):
+    cl, sl, blmin, blmax, bw = pl
+    out = {}
+    for X in spectra:
+        p = P[X]
+        mp = (p[:, 0] >= rng[0]) & (p[:, 1] <= rng[1])
+        pcl = cl[sl[X]]
+        # align plik_lite rows with c0009 rows by ell_eff
+        ee = {int(round(e)): i for i, e in enumerate(pcl[:, 0])}
+        idx = np.array([ee[int(round(e))] for e in p[mp, 2]])
+        psig = pcl[idx, 2] * psig_scale
+        pd = p[mp, 3]
+        pt = planck_template_bins(ell, D[X], p[mp, 0].astype(int), p[mp, 1].astype(int), blmin, blmax, bw)
+        a = A[X]
+        ma = (a[:, 0] >= rng[0]) & (a[:, 1] <= rng[1])
+        ad, asg = a[ma, 3], a[ma, 4]
+        at = act_template_bins(ell, D[X], a[ma, 0], a[ma, 1])
+        if poisson:
+            # c (l/3000)^2 in D_l -> C_b units for Planck: C = 2 pi c / 3000^2 * l/(l+1) ~ flat
+            lp = p[mp, 2]
+            pex = 2 * np.pi / 3000.0 ** 2 * lp / (lp + 1)
+            aex = (0.5 * (a[ma, 0] + a[ma, 1]) / 3000.0) ** 2
+            fp = amp_fit(pd, pt, psig, pex)
+            fa = amp_fit(ad, at, asg, aex)
+        else:
+            fp = amp_fit(pd, pt, psig)
+            fa = amp_fit(ad, at, asg)
+        R, sR = ratio(fa, fp)
+        Rs, sRs = ratio(scaled(fa), scaled(fp))
+        out[X] = dict(range=list(rng), n_planck=fp["n"], n_act=fa["n"],
+                      A_planck=fp["A"], sA_planck=fp["sA"], chi2_planck=fp["chi2"], dof_planck=fp["dof"],
+                      A_act=fa["A"], sA_act=fa["sA"], chi2_act=fa["chi2"], dof_act=fa["dof"],
+                      R=R, sigma_R=sR, sigma_R_chi2scaled=sRs)
+        if poisson:
+            out[X].update(c_planck_uK2=fp["c"], sc_planck_uK2=fp["sc"], c_act_uK2=fa["c"], sc_act_uK2=fa["sc"])
+    for X in ("TE", "EE"):
+        if X in out and "TT" in out:
+            r = out[X]["R"] / out["TT"]["R"]
+            out[X]["R_over_R_TT"] = r
+            out[X]["sigma_R_over_R_TT"] = abs(r) * np.hypot(out[X]["sigma_R"] / out[X]["R"],
+                                                            out["TT"]["sigma_R"] / out["TT"]["R"])
+    return out
+
+
+def main():
+    cfg_path, data, out_path = sys.argv[1:4]
+    cfg = yaml.safe_load(open(cfg_path))
+    inp = cfg["inputs"]
+    for k, v in inp.items():
+        h = sha256("%s/%s" % (data, v["file"]))
+        if h != v["sha256"]:
+            raise SystemExit("sha256 mismatch for %s: %s" % (v["file"], h))
+    P = read_planck("%s/%s" % (data, inp["planck_bandpowers"]["file"]))
+    A = read_act("%s/%s" % (data, inp["act_bandpowers"]["file"]))
+    pl = read_plik_lite("%s/%s" % (data, inp["planck_sigma"]["file"]))
+    ell, D = template(cfg["template"])
+    rng = cfg["selection"]["primary_range"]
+    spectra = cfg["selection"]["spectra"]
+    res = {"primary": run(cfg, P, A, pl, ell, D, rng, spectra)}
+    V = cfg["variants"]
+    res["V1_low_ell"] = run(cfg, P, A, pl, ell, D, V["V1_low_ell"]["range"], spectra)
+    res["V2_tt_poisson"] = run(cfg, P, A, pl, ell, D, rng, ["TT"], poisson=True)
+    res["V3_planck_sigma_x1p5"] = run(cfg, P, A, pl, ell, D, rng, spectra,
+                                      psig_scale=V["V3_planck_sigma_x1p5"]["planck_sigma_scale"])
+    ell4, D4 = template(cfg["template"], ns=V["V4_template_ns"]["template_ns"])
+    res["V4_template_ns"] = run(cfg, P, A, pl, ell4, D4, rng, spectra)
+    res["V5_subranges"] = {"%d-%d" % tuple(r): run(cfg, P, A, pl, ell, D, r, spectra)
+                           for r in V["V5_subranges"]["ranges"]}
+    res["inputs_sha256"] = {k: v["sha256"] for k, v in inp.items()}
+    res["config_sha256"] = sha256(cfg_path)
+    res = sig(res)
+    with open(out_path, "w") as f:
+        json.dump(res, f, indent=1, sort_keys=True)
+        f.write("\n")
+    p = res["primary"]
+    for X in spectra:
+        print("%s R=%.4f +- %.4f (chi2-scaled %.4f)  A_P=%.4f A_A=%.4f  chi2 P %.1f/%d A %.1f/%d" % (
+            X, p[X]["R"], p[X]["sigma_R"], p[X]["sigma_R_chi2scaled"], p[X]["A_planck"], p[X]["A_act"],
+            p[X]["chi2_planck"], p[X]["dof_planck"], p[X]["chi2_act"], p[X]["dof_act"]))
+
+
+if __name__ == "__main__":
+    main()

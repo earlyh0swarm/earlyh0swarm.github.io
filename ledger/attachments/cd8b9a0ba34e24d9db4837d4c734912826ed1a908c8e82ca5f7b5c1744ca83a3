@@ -1,0 +1,476 @@
+{
+ "V1_low_ell": {
+  "EE": {
+   "A_act": 1.00114,
+   "A_planck": 1.10755,
+   "R": 0.903918,
+   "R_over_R_TT": 0.898618,
+   "chi2_act": 14.1371,
+   "chi2_planck": 204.712,
+   "dof_act": 13,
+   "dof_planck": 78,
+   "n_act": 14,
+   "n_planck": 79,
+   "range": [
+    776,
+    1500
+   ],
+   "sA_act": 0.0049907,
+   "sA_planck": 0.0105717,
+   "sigma_R": 0.00973377,
+   "sigma_R_chi2scaled": 0.0147463,
+   "sigma_R_over_R_TT": 0.0101385
+  },
+  "TE": {
+   "A_act": 1.00853,
+   "A_planck": 1.02258,
+   "R": 0.986264,
+   "R_over_R_TT": 0.980481,
+   "chi2_act": 14.3855,
+   "chi2_planck": 161.582,
+   "dof_act": 13,
+   "dof_planck": 78,
+   "n_act": 14,
+   "n_planck": 79,
+   "range": [
+    776,
+    1500
+   ],
+   "sA_act": 0.00998356,
+   "sA_planck": 0.0111261,
+   "sigma_R": 0.0145077,
+   "sigma_R_chi2scaled": 0.018548,
+   "sigma_R_over_R_TT": 0.0147955
+  },
+  "TT": {
+   "A_act": 1.02205,
+   "A_planck": 1.01606,
+   "R": 1.0059,
+   "chi2_act": 7.55691,
+   "chi2_planck": 110.846,
+   "dof_act": 13,
+   "dof_planck": 78,
+   "n_act": 14,
+   "n_planck": 79,
+   "range": [
+    776,
+    1500
+   ],
+   "sA_act": 0.00297036,
+   "sA_planck": 0.00172633,
+   "sigma_R": 0.00338633,
+   "sigma_R_chi2scaled": 0.00356332
+  }
+ },
+ "V2_tt_poisson": {
+  "TT": {
+   "A_act": 1.01734,
+   "A_planck": 1.00614,
+   "R": 1.01113,
+   "c_act_uK2": 25.1939,
+   "c_planck_uK2": 66.9153,
+   "chi2_act": 25.3252,
+   "chi2_planck": 139.273,
+   "dof_act": 22,
+   "dof_planck": 107,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00326547,
+   "sA_planck": 0.00216496,
+   "sc_act_uK2": 5.1527,
+   "sc_planck_uK2": 6.23458,
+   "sigma_R": 0.00390735,
+   "sigma_R_chi2scaled": 0.00427636
+  }
+ },
+ "V3_planck_sigma_x1p5": {
+  "EE": {
+   "A_act": 1.00348,
+   "A_planck": 1.10977,
+   "R": 0.90422,
+   "R_over_R_TT": 0.898293,
+   "chi2_act": 23.3577,
+   "chi2_planck": 187.935,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00466907,
+   "sA_planck": 0.0157935,
+   "sigma_R": 0.0135385,
+   "sigma_R_chi2scaled": 0.0174965,
+   "sigma_R_over_R_TT": 0.0137656
+  },
+  "TE": {
+   "A_act": 0.999014,
+   "A_planck": 1.02367,
+   "R": 0.975914,
+   "R_over_R_TT": 0.969516,
+   "chi2_act": 34.2435,
+   "chi2_planck": 107.868,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00916603,
+   "sA_planck": 0.016426,
+   "sigma_R": 0.0180389,
+   "sigma_R_chi2scaled": 0.0190944,
+   "sigma_R_over_R_TT": 0.0181979
+  },
+  "TT": {
+   "A_act": 1.02853,
+   "A_planck": 1.02178,
+   "R": 1.0066,
+   "chi2_act": 49.2319,
+   "chi2_planck": 113.097,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00232984,
+   "sA_planck": 0.00240075,
+   "sigma_R": 0.00328523,
+   "sigma_R_chi2scaled": 0.00412146
+  }
+ },
+ "V4_template_ns": {
+  "EE": {
+   "A_act": 0.992635,
+   "A_planck": 1.10072,
+   "R": 0.901803,
+   "R_over_R_TT": 0.897799,
+   "chi2_act": 19.8858,
+   "chi2_planck": 422.148,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00461844,
+   "sA_planck": 0.0104428,
+   "sigma_R": 0.00952908,
+   "sigma_R_chi2scaled": 0.0174276,
+   "sigma_R_over_R_TT": 0.00980368
+  },
+  "TE": {
+   "A_act": 0.985593,
+   "A_planck": 1.01326,
+   "R": 0.9727,
+   "R_over_R_TT": 0.968382,
+   "chi2_act": 38.0487,
+   "chi2_planck": 240.408,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00904435,
+   "sA_planck": 0.0108378,
+   "sigma_R": 0.0137083,
+   "sigma_R_chi2scaled": 0.0193069,
+   "sigma_R_over_R_TT": 0.0139056
+  },
+  "TT": {
+   "A_act": 1.01263,
+   "A_planck": 1.00813,
+   "R": 1.00446,
+   "chi2_act": 40.1988,
+   "chi2_planck": 215.27,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00229378,
+   "sA_planck": 0.00157904,
+   "sigma_R": 0.00276624,
+   "sigma_R_chi2scaled": 0.00373921
+  }
+ },
+ "V5_subranges": {
+  "1200-1600": {
+   "EE": {
+    "A_act": 1.01814,
+    "A_planck": 1.12447,
+    "R": 0.905441,
+    "R_over_R_TT": 0.908705,
+    "chi2_act": 5.78077,
+    "chi2_planck": 113.682,
+    "dof_act": 6,
+    "dof_planck": 37,
+    "n_act": 7,
+    "n_planck": 38,
+    "range": [
+     1200,
+     1600
+    ],
+    "sA_act": 0.00907763,
+    "sA_planck": 0.0383834,
+    "sigma_R": 0.0319437,
+    "sigma_R_chi2scaled": 0.0547731,
+    "sigma_R_over_R_TT": 0.0323375
+   },
+   "TE": {
+    "A_act": 0.994635,
+    "A_planck": 1.07399,
+    "R": 0.926113,
+    "R_over_R_TT": 0.929452,
+    "chi2_act": 4.13758,
+    "chi2_planck": 78.2272,
+    "dof_act": 6,
+    "dof_planck": 37,
+    "n_act": 7,
+    "n_planck": 38,
+    "range": [
+     1200,
+     1600
+    ],
+    "sA_act": 0.0161215,
+    "sA_planck": 0.0244686,
+    "sigma_R": 0.0258943,
+    "sigma_R_chi2scaled": 0.0341551,
+    "sigma_R_over_R_TT": 0.0263464
+   },
+   "TT": {
+    "A_act": 1.02328,
+    "A_planck": 1.02697,
+    "R": 0.996407,
+    "chi2_act": 3.11207,
+    "chi2_planck": 55.6758,
+    "dof_act": 6,
+    "dof_planck": 37,
+    "n_act": 7,
+    "n_planck": 38,
+    "range": [
+     1200,
+     1600
+    ],
+    "sA_act": 0.00401561,
+    "sA_planck": 0.00258371,
+    "sigma_R": 0.00464474,
+    "sigma_R_chi2scaled": 0.00497449
+   }
+  },
+  "1600-1996": {
+   "EE": {
+    "A_act": 0.999808,
+    "A_planck": 1.64861,
+    "R": 0.606455,
+    "R_over_R_TT": 0.622155,
+    "chi2_act": 4.92645,
+    "chi2_planck": 182.696,
+    "dof_act": 6,
+    "dof_planck": 22,
+    "n_act": 7,
+    "n_planck": 23,
+    "range": [
+     1600,
+     1996
+    ],
+    "sA_act": 0.019079,
+    "sA_planck": 0.178066,
+    "sigma_R": 0.0665173,
+    "sigma_R_chi2scaled": 0.189116,
+    "sigma_R_over_R_TT": 0.0683814
+   },
+   "TE": {
+    "A_act": 0.944938,
+    "A_planck": 1.03774,
+    "R": 0.910573,
+    "R_over_R_TT": 0.934146,
+    "chi2_act": 13.2545,
+    "chi2_planck": 67.9859,
+    "dof_act": 6,
+    "dof_planck": 22,
+    "n_act": 7,
+    "n_planck": 23,
+    "range": [
+     1600,
+     1996
+    ],
+    "sA_act": 0.0235073,
+    "sA_planck": 0.0628386,
+    "sigma_R": 0.05961,
+    "sigma_R_chi2scaled": 0.102609,
+    "sigma_R_over_R_TT": 0.0615101
+   },
+   "TT": {
+    "A_act": 1.04213,
+    "A_planck": 1.06911,
+    "R": 0.974765,
+    "chi2_act": 25.3138,
+    "chi2_planck": 47.1135,
+    "dof_act": 6,
+    "dof_planck": 22,
+    "n_act": 7,
+    "n_planck": 23,
+    "range": [
+     1600,
+     1996
+    ],
+    "sA_act": 0.00465074,
+    "sA_planck": 0.0058801,
+    "sigma_R": 0.00690404,
+    "sigma_R_chi2scaled": 0.0118907
+   }
+  },
+  "776-1200": {
+   "EE": {
+    "A_act": 0.994542,
+    "A_planck": 1.10501,
+    "R": 0.900027,
+    "R_over_R_TT": 0.890772,
+    "chi2_act": 5.12982,
+    "chi2_planck": 109.566,
+    "dof_act": 7,
+    "dof_planck": 45,
+    "n_act": 8,
+    "n_planck": 46,
+    "range": [
+     776,
+     1200
+    ],
+    "sA_act": 0.00598401,
+    "sA_planck": 0.0109895,
+    "sigma_R": 0.0104615,
+    "sigma_R_chi2scaled": 0.0149798,
+    "sigma_R_over_R_TT": 0.0111187
+   },
+   "TE": {
+    "A_act": 1.0175,
+    "A_planck": 1.00949,
+    "R": 1.00794,
+    "R_over_R_TT": 0.997574,
+    "chi2_act": 9.33881,
+    "chi2_planck": 85.1925,
+    "dof_act": 7,
+    "dof_planck": 45,
+    "n_act": 8,
+    "n_planck": 46,
+    "range": [
+     776,
+     1200
+    ],
+    "sA_act": 0.0127003,
+    "sA_planck": 0.0124878,
+    "sigma_R": 0.0177129,
+    "sigma_R_chi2scaled": 0.0224831,
+    "sigma_R_over_R_TT": 0.0181087
+   },
+   "TT": {
+    "A_act": 1.02214,
+    "A_planck": 1.01163,
+    "R": 1.01039,
+    "chi2_act": 5.36483,
+    "chi2_planck": 51.6011,
+    "dof_act": 7,
+    "dof_planck": 45,
+    "n_act": 8,
+    "n_planck": 46,
+    "range": [
+     776,
+     1200
+    ],
+    "sA_act": 0.00407831,
+    "sA_planck": 0.00221073,
+    "sigma_R": 0.00459649,
+    "sigma_R_chi2scaled": 0.00467364
+   }
+  }
+ },
+ "config_sha256": "5aab058f47f3fb7ef1227524440018c581a10a1a65ddca12113d5aba892fb5d0",
+ "inputs_sha256": {
+  "act_bandpowers": "510cf22e71d91242cd7f7df92081c7ce15bb6b3c6ba5f2c15f56db2c50180221",
+  "planck_bandpowers": "3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3",
+  "planck_sigma": "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7"
+ },
+ "primary": {
+  "EE": {
+   "A_act": 1.00348,
+   "A_planck": 1.10977,
+   "R": 0.90422,
+   "R_over_R_TT": 0.898293,
+   "chi2_act": 23.3577,
+   "chi2_planck": 422.854,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00466907,
+   "sA_planck": 0.010529,
+   "sigma_R": 0.00955494,
+   "sigma_R_chi2scaled": 0.0174965,
+   "sigma_R_over_R_TT": 0.00980939
+  },
+  "TE": {
+   "A_act": 0.999014,
+   "A_planck": 1.02367,
+   "R": 0.975914,
+   "R_over_R_TT": 0.969516,
+   "chi2_act": 34.2435,
+   "chi2_planck": 242.704,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00916603,
+   "sA_planck": 0.0109507,
+   "sigma_R": 0.0137537,
+   "sigma_R_chi2scaled": 0.0190866,
+   "sigma_R_over_R_TT": 0.013922
+  },
+  "TT": {
+   "A_act": 1.02853,
+   "A_planck": 1.02178,
+   "R": 1.0066,
+   "chi2_act": 49.2319,
+   "chi2_planck": 254.468,
+   "dof_act": 23,
+   "dof_planck": 108,
+   "n_act": 24,
+   "n_planck": 109,
+   "range": [
+    776,
+    1996
+   ],
+   "sA_act": 0.00232984,
+   "sA_planck": 0.0016005,
+   "sigma_R": 0.00277222,
+   "sigma_R_chi2scaled": 0.00412146
+  }
+ }
+}

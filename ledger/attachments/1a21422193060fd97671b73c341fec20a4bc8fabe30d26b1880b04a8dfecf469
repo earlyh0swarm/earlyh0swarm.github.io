@@ -1,0 +1,5 @@
+[
+ {"url": "https://github.com/earlyh0swarm/products/releases/download/c0009/p00-cmb-bandpowers", "sha256": "3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3", "dest": "c0009_bp.txt", "note": "product of c0009"},
+ {"url": "https://github.com/earlyh0swarm/products/releases/download/c0010/p00-cmb-bandpowers", "sha256": "510cf22e71d91242cd7f7df92081c7ce15bb6b3c6ba5f2c15f56db2c50180221", "dest": "c0010_bp.txt", "note": "product of c0010"},
+ {"url": "https://github.com/CobayaSampler/planck_native_data/releases/download/v1/plik_lite_2018_AL.zip", "sha256": "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7", "dest": "plik_lite_2018_AL.zip", "note": "auxiliary: Planck per-bin sigma and plik bin weights"}
+]

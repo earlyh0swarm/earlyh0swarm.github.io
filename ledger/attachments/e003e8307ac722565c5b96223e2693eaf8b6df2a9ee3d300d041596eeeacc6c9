@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""POST-HOC diagnostic (not pre-registered): amplitude of the published plik_lite CMB-only
+band powers (reference only) against the same template, per range, to see which product
+drives R_EE. usage: posthoc.py CONFIG DATA_DIR OUT_JSON"""
+import json, sys
+import numpy as np, yaml
+sys.path.insert(0, __import__("os").path.dirname(__file__))
+import xover as X
+
+cfg = yaml.safe_load(open(sys.argv[1])); data = sys.argv[2]
+cl, sl, blmin, blmax, bw = X.read_plik_lite("%s/%s" % (data, cfg["inputs"]["planck_sigma"]["file"]))
+ell, D = X.template(cfg["template"])
+out = {}
+for rng in ([776, 1996], [776, 1200], [1200, 1600], [1600, 1996]):
+    for S in ("TT", "TE", "EE"):
+        c = cl[sl[S]]
+        k = np.arange(len(c))
+        lo, hi = blmin[k] + 30, blmax[k] + 30
+        m = (lo >= rng[0]) & (hi <= rng[1])
+        t = X.planck_template_bins(ell, D[S], lo[m], hi[m], blmin, blmax, bw)
+        f = X.amp_fit(c[m, 1], t, c[m, 2])
+        out["%d-%d %s" % (rng[0], rng[1], S)] = {"A_plik_lite": f["A"], "sA": f["sA"], "chi2": f["chi2"], "dof": f["dof"]}
+json.dump(X.sig(out), open(sys.argv[3], "w"), indent=1, sort_keys=True)
+for k, v in out.items():
+    print(k, "A=%.4f +- %.4f chi2 %.1f/%d" % (v["A_plik_lite"], v["sA"], v["chi2"], v["dof"]))

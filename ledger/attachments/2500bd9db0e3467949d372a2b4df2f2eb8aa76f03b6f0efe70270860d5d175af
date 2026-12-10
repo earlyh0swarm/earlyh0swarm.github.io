@@ -1,0 +1,22 @@
+#!/bin/sh
+# usage: run.sh [spotcheck]   inputs in /data (data_manifest.json), outputs in /work
+set -e
+HERE=$(cd "$(dirname "$0")" && pwd)
+DATA=${DATA:-/data}
+WORK=${WORK:-/work}
+PY=${PY:-python3}
+mkdir -p "$WORK"
+"$PY" -I "$HERE/xover.py" "$HERE/xover_config.yaml" "$DATA" "$WORK/xover_result.json"
+if [ "$1" = "spotcheck" ]; then
+"$PY" -I - "$WORK" <<'PYEOF'
+import hashlib, json, sys
+w = sys.argv[1]
+r = json.load(open(w + "/xover_result.json"))
+sha = hashlib.sha256(open(w + "/xover_result.json", "rb").read()).hexdigest()
+p = r["primary"]
+json.dump({"product_sha256": sha,
+           "R_TT": p["TT"]["R"], "R_TE": p["TE"]["R"], "R_EE": p["EE"]["R"],
+           "chi2_at_bestfit": p["TT"]["chi2_act"] + p["TT"]["chi2_planck"]},
+          open(w + "/spotcheck.json", "w"), indent=1)
+PYEOF
+fi

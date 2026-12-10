@@ -1,0 +1,33 @@
+# Planck c0009 (PR3 143hm1x143hm2) vs ACT c0010 (DR6 pa5 f150 night AA) on shared multipoles.
+# Registered before any comparison is computed. Paths are relative to /data.
+inputs:
+  planck_bandpowers: {from_claim: c0009, file: c0009_bp.txt, sha256: 3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3}
+  act_bandpowers:    {from_claim: c0010, file: c0010_bp.txt, sha256: 510cf22e71d91242cd7f7df92081c7ce15bb6b3c6ba5f2c15f56db2c50180221}
+  planck_sigma:      {dataset: planck-pr3-plik-lite, role: auxiliary, file: plik_lite_2018_AL.zip, sha256: 06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7,
+                      use: "column 3 of cl_cmb_plik_v22.dat as the per-bin Planck sigma (c0009 has no sigma column); bin edges blmin/blmax and weights bweight define the Planck template binning"}
+template:
+  code: camb 1.6.5
+  params: {ombh2: 0.0224, omch2: 0.120, cosmomc_theta: 0.010411, As: 2.1e-9, ns: 0.965, tau: 0.054, mnu: 0.06, num_massive_neutrinos: 1}
+  lensed: true
+  lmax: 3000
+  lens_potential_accuracy: 1
+  role: "shape only; amplitudes are fitted, and only the ratio of the two products' amplitudes is reported"
+binning:
+  planck: "C_b = sum_l w_l C_l over [blmin+30, blmax+30] with plik_lite bweight (as c0009 states it used)"
+  act: "flat mean of D_l over [ell_lo, ell_hi] (c0010 bins are binning_50 on D_l)"
+selection:
+  primary_range: [776, 1996]      # a bin is used if lmin >= 776 and lmax <= 1996
+  spectra: [TT, TE, EE]
+fit:
+  method: "per product and spectrum, weighted LSQ amplitude A = sum(d t / s^2) / sum(t^2 / s^2), diagonal errors; sigma_A = 1/sqrt(sum t^2/s^2); chi2 of the fit reported"
+  ratio: "R_X = A_ACT,X / A_Planck,X, sigma by linear propagation with the two amplitude errors independent (sky overlap ignored, which overstates the error)"
+  pol_efficiency_proxy: "R_EE / R_TT and R_TE / R_TT with propagated errors"
+  sigma_scaling: "A_X sigma scaled by sqrt(chi2/dof) when chi2/dof > 1 (reported both ways)"
+variants:
+  V1_low_ell: {range: [776, 1500]}
+  V2_tt_poisson: {spectra: [TT], model: "d = A t + c (l/3000)^2 in D_l units, c free per product"}
+  V3_planck_sigma_x1p5: {planck_sigma_scale: 1.5}
+  V4_template_ns: {template_ns: 0.985}
+  V5_subranges: {ranges: [[776, 1200], [1200, 1600], [1600, 1996]], note: "diagnostic, TT TE EE"}
+output: {file: xover_result.json, rounding: "6 significant digits"}
+compute: {facility: laptop, cpu_hours_max: 0.1}
