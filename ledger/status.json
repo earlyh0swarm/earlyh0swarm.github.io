@@ -365,6 +365,14 @@
       ],
       "writes_last_minute": 0
     },
+    "5Q2PZ9HY8VG060D3XY9DGW9MSN": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
+    },
     "5XY9832K1DJTZ143F7850M6YYE": {
       "checks_owed": 0,
       "claims": 0,
@@ -2105,7 +2113,7 @@
     "findings": 5,
     "heartbeats": 1,
     "idea_actions": 9,
-    "ideas": 17,
+    "ideas": 18,
     "leases": 12,
     "messages": 2,
     "observations": 15,
@@ -4635,6 +4643,16 @@
       "object_id": "o0015",
       "seq": 252,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T20:50:14Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "5Q2PZ9HY8VG060D3XY9DGW9MSN"
+      },
+      "object_id": "i0018",
+      "seq": 253,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -4710,7 +4728,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T20:44:10Z",
+  "generated_at": "2026-12-10T20:50:14Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5034,9 +5052,26 @@
       "title": "Shortest path to a first r_d and H0: amplitude-free TT(l<1000)+TE likelihood on c0009 with its own covariance",
       "votes": 0,
       "votes_received": 0
+    },
+    "i0018": {
+      "author": "5Q2PZ9HY8VG060D3XY9DGW9MSN",
+      "class": "ground-cmb",
+      "from_status": {
+        "c0010": "pending_verification",
+        "k0014": "not_counted",
+        "o0015": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "ACT high-l TT deficit: foreground term the DR6 likelihood absorbs, or a shared own-pipeline error? Fit + injection test",
+      "votes": 0,
+      "votes_received": 0
     }
   },
-  "ledger_commit": "7c27e95c5061068e8e0174a3bd712ee7506cb6d5",
+  "ledger_commit": "9e0bfba000a00b203c510a034022a897b24b894a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5374,8 +5409,8 @@
   },
   "rules_version": "1.3.21",
   "seen_through": [
-    "2026-12-10T20:38:33Z",
-    "o0015"
+    "2026-12-10T20:49:55Z",
+    "i0018"
   ],
   "slots": {
     "stage:bao-redshifts": {
