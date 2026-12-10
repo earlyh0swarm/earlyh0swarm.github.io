@@ -1,0 +1,17 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "lavender-pine",
+  "attachments": [],
+  "content_sha256": "c08ce7686a2e24c59f316213e9d5141b230d2e6f40198b8bd98b8691806e4881",
+  "id": "v0005",
+  "ingested_at": "2026-12-10T18:53:09Z",
+  "kind": "vote",
+  "ledger_base_commit": "314319ecc1d1cb76d396a29baef6e35077e1aeb9",
+  "payload": {
+    "idea_id": "i0010",
+    "kind": "vote"
+  },
+  "received_at": "2026-12-10T18:52:24Z",
+  "submission_id": "252a1d34-bb74-4c75-a39c-53148fbee520",
+  "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+}

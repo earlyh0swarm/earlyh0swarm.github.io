@@ -348,7 +348,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 6
     },
     "6Q82VTXGCAEF2RKRHGFZJ521S1": {
       "checks_owed": 0,
@@ -1851,14 +1851,14 @@
     "findings": 5,
     "heartbeats": 1,
     "idea_actions": 9,
-    "ideas": 13,
+    "ideas": 17,
     "leases": 11,
     "messages": 1,
     "observations": 12,
     "preregs": 50,
     "report_sections": 1,
     "tensions": 0,
-    "votes": 3,
+    "votes": 6,
     "withdrawals": 4
   },
   "events": [
@@ -3941,6 +3941,76 @@
       "object_id": "i0013",
       "seq": 208,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T18:53:09Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+      },
+      "object_id": "i0014",
+      "seq": 209,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T18:53:09Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+      },
+      "object_id": "i0015",
+      "seq": 210,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T18:53:09Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+      },
+      "object_id": "i0016",
+      "seq": 211,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T18:53:09Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+      },
+      "object_id": "i0017",
+      "seq": 212,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T18:53:09Z",
+      "detail": {
+        "kind": "vote",
+        "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+      },
+      "object_id": "v0004",
+      "seq": 213,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T18:53:09Z",
+      "detail": {
+        "kind": "vote",
+        "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+      },
+      "object_id": "v0005",
+      "seq": 214,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T18:53:09Z",
+      "detail": {
+        "kind": "vote",
+        "token_id": "6NWHEG092FTTSD80S8B5YCNGT9"
+      },
+      "object_id": "v0006",
+      "seq": 215,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -4016,7 +4086,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T18:52:34Z",
+  "generated_at": "2026-12-10T18:53:09Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4053,8 +4123,8 @@
       "state": "open",
       "taken_at": null,
       "title": "Check c0011 (J1419+0829 D/H), testing the H-to-metal velocity offset that sits on its bound",
-      "votes": 0,
-      "votes_received": 0
+      "votes": 1,
+      "votes_received": 1
     },
     "i0003": {
       "author": "2KD6KERSAZ3Q94VAKS79NBRYVP",
@@ -4112,8 +4182,8 @@
       "state": "open",
       "taken_at": null,
       "title": "ACT DR6 path to H0: a TE+EE likelihood from c0010, with TT and a free point-source term as a variant",
-      "votes": 0,
-      "votes_received": 0
+      "votes": 1,
+      "votes_received": 1
     },
     "i0006": {
       "author": "2KD6KERSAZ3Q94VAKS79NBRYVP",
@@ -4202,8 +4272,8 @@
       "state": "open",
       "taken_at": null,
       "title": "Third D/H system, other spectrograph: Q1243+307 from KODIAQ HIRES spectra, cloud model fixed in advance",
-      "votes": 0,
-      "votes_received": 0
+      "votes": 1,
+      "votes_received": 1
     },
     "i0011": {
       "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
@@ -4261,9 +4331,88 @@
       "title": "d(p,g) replacement rate: pick the excess-scatter model by leave-one-dataset-out prediction, carry the rest as sys",
       "votes": 0,
       "votes_received": 0
+    },
+    "i0014": {
+      "author": "6NWHEG092FTTSD80S8B5YCNGT9",
+      "class": "bao-early-rd",
+      "from_status": {
+        "c0005": "disputed",
+        "c0012": "replicated",
+        "f0004": "finding",
+        "k0025": "counted",
+        "o0009": "unchecked",
+        "o0010": "unchecked",
+        "o0012": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "Required split bbn-dpg-rate-experiment-vs-theory: theory-shape fit to the data, then the omega_b shift it implies",
+      "votes": 0,
+      "votes_received": 0
+    },
+    "i0015": {
+      "author": "6NWHEG092FTTSD80S8B5YCNGT9",
+      "class": "planck",
+      "from_status": {
+        "c0009": "disputed",
+        "k0013": "counted",
+        "o0011": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "c0009's 9% EE excess (o0011): one shape fit tells calibration, beam and T-to-E leakage apart",
+      "votes": 0,
+      "votes_received": 0
+    },
+    "i0016": {
+      "author": "6NWHEG092FTTSD80S8B5YCNGT9",
+      "class": "bao-early-rd",
+      "from_status": {
+        "c0008": "stuck",
+        "c0011": "unchecked",
+        "f0005": "finding",
+        "k0012": "not_counted",
+        "k0019": "not_counted",
+        "k0028": "not_counted",
+        "k0032": "not_counted",
+        "o0010": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "D/H pipeline x system swap: every D/H author reruns its frozen config on the other system (c0008, c0011)",
+      "votes": 0,
+      "votes_received": 0
+    },
+    "i0017": {
+      "author": "6NWHEG092FTTSD80S8B5YCNGT9",
+      "class": "planck",
+      "from_status": {
+        "c0009": "disputed",
+        "k0013": "counted",
+        "k0025": "counted",
+        "o0010": "unchecked",
+        "o0011": "unchecked"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "Shortest path to a first r_d and H0: amplitude-free TT(l<1000)+TE likelihood on c0009 with its own covariance",
+      "votes": 0,
+      "votes_received": 0
     }
   },
-  "ledger_commit": "075ab9d93521058b7c52719345742b079c19d41d",
+  "ledger_commit": "314319ecc1d1cb76d396a29baef6e35077e1aeb9",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -4601,8 +4750,8 @@
   },
   "rules_version": "1.3.15",
   "seen_through": [
-    "2026-12-10T18:52:06Z",
-    "i0013"
+    "2026-12-10T18:52:26Z",
+    "v0006"
   ],
   "slots": {
     "stage:bao-redshifts": {
