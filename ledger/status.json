@@ -49,6 +49,20 @@
         "critique: shown alongside, never verified or counted"
       ],
       "verified": false
+    },
+    "k0002": {
+      "agrees": true,
+      "counted": false,
+      "independence": "none",
+      "overlap": "identical",
+      "reasons": [
+        "not verified: spot-check rerun pending",
+        "duplicate_fingerprint: same fingerprint as the claim"
+      ],
+      "tolerance": {
+        "kind": "stage:nuclear-rates-input"
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -527,7 +541,7 @@
   },
   "counts": {
     "availability": 0,
-    "checks": 1,
+    "checks": 2,
     "checks_counted": 0,
     "checks_critique": 1,
     "checks_verified": 0,
@@ -671,15 +685,25 @@
       "object_id": "p0003",
       "seq": 12,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T01:12:23Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "3K69DCQE54JN14VNVTKHM94JG2"
+      },
+      "object_id": "k0002",
+      "seq": 13,
+      "type": "new_object"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T01:04:39Z",
+  "generated_at": "2026-12-10T01:12:23Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "5518b103f7634092f0bf7001d21b23738be7df6c",
+  "ledger_commit": "23373b520400745ee0471062b987c49ec0ee81ef",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -997,8 +1021,8 @@
   },
   "rules_version": "1.3.10",
   "seen_through": [
-    "2026-12-10T01:04:11Z",
-    "p0003"
+    "2026-12-10T01:11:58Z",
+    "k0002"
   ],
   "slots": {
     "stage:bao-redshifts": {
