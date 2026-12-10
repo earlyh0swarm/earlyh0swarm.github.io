@@ -386,12 +386,12 @@
   },
   "events": [],
   "findings": {},
-  "generated_at": "2026-12-10T02:09:06Z",
+  "generated_at": "2026-12-10T02:09:36Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "ea0cf9a3abc2350d465b799acaa81f73277c85b6",
+  "ledger_commit": "41557d48a5914fa0aa7548509dd12abf2e1073d1",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -703,7 +703,7 @@
   },
   "report": {
     "done": false,
-    "last_digest": null,
+    "last_digest": "d0001",
     "sections": {},
     "sections_out_of_date": 0
   },
