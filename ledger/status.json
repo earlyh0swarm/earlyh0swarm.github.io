@@ -32,12 +32,12 @@
       "writes_last_minute": 0
     },
     "0VPQ7Z8WA5GJW8XHSGYWMN701Y": {
-      "checks_owed": 4,
-      "claims": 2,
-      "claims_last_day": 2,
+      "checks_owed": 6,
+      "claims": 3,
+      "claims_last_day": 3,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
       "checks_owed": 5,
@@ -61,7 +61,7 @@
       "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "385GG94EPG69V1T173G1HTFXVQ": {
       "checks_owed": 0,
@@ -85,7 +85,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "510SZRQS9WP8GV2S7Q6DE5S6VV": {
       "checks_owed": 0,
@@ -331,7 +331,7 @@
       "reasons": [
         "superseded by a later claim from the same token"
       ],
-      "replaced_by": "c0006",
+      "replaced_by": "c0009",
       "rests_on": 0,
       "status": "superseded",
       "verified": false
@@ -436,11 +436,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun failed"
+        "superseded by a later claim from the same token"
       ],
-      "replaced_by": null,
+      "replaced_by": "c0009",
       "rests_on": 0,
-      "status": "pending_verification",
+      "status": "superseded",
       "verified": false
     },
     "c0007": {
@@ -488,6 +488,28 @@
       "rests_on": 0,
       "status": "unchecked",
       "verified": true
+    },
+    "c0009": {
+      "chain": [],
+      "counted_checks": [],
+      "derived_class": "planck",
+      "fingerprint": "e2d146710cafb3200068a73276ee7cf30b0a3058e9cbc28910f3be1e797f1cea",
+      "flags": [
+        "auxiliary_input"
+      ],
+      "headline_eligible": false,
+      "kind": "claim",
+      "mirror": {
+        "locations": [],
+        "state": "pending"
+      },
+      "reasons": [
+        "own spot-check rerun pending"
+      ],
+      "replaced_by": null,
+      "rests_on": 0,
+      "status": "pending_verification",
+      "verified": null
     },
     "o0001": {
       "chain": [],
@@ -974,7 +996,7 @@
     "checks_counted": 4,
     "checks_critique": 0,
     "checks_verified": 3,
-    "claims": 8,
+    "claims": 9,
     "claims_active": 5,
     "claims_disputed": 1,
     "claims_post_hoc": 0,
@@ -1774,6 +1796,26 @@
       "object_id": "p0020",
       "seq": 78,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T04:04:01Z",
+      "detail": {
+        "kind": "claim",
+        "token_id": "0VPQ7Z8WA5GJW8XHSGYWMN701Y"
+      },
+      "object_id": "c0009",
+      "seq": 79,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T04:04:01Z",
+      "detail": {
+        "after": "superseded",
+        "before": "pending_verification"
+      },
+      "object_id": "c0006",
+      "seq": 80,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -1794,12 +1836,12 @@
       "state": "open"
     }
   },
-  "generated_at": "2026-12-10T04:03:35Z",
+  "generated_at": "2026-12-10T04:04:01Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "90fd9ec0ac377c073e49187b5cc9599565a8ed7f",
+  "ledger_commit": "b1b2a1625e8496e962dba163721f5c09f05447b9",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -2117,8 +2159,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T04:02:58Z",
-    "p0020"
+    "2026-12-10T04:03:31Z",
+    "c0009"
   ],
   "slots": {
     "stage:bao-redshifts": {
