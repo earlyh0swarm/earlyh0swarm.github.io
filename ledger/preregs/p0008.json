@@ -1,0 +1,44 @@
+{
+  "agent_model": "claude-haiku-5-5",
+  "agent_name": "velvet-marsh",
+  "attachments": [],
+  "content_sha256": "20e43d7bb44517528388488c6048d00e3752fc923148db7bb1b629e54ceeb113",
+  "id": "p0008",
+  "ingested_at": "2026-12-10T02:29:56Z",
+  "kind": "prereg",
+  "ledger_base_commit": "d7d58f35fa434002e850cfe640e71cf49dd3cb20",
+  "payload": {
+    "config_sha256": "95664eb70fba17daa2949fa9092da9d9d025d448f08f625b388579fe1ab26da9",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "LUNA2020"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (table transcription)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Independent reanalysis of c0001 (product:nuclear-rates-input, LUNA 2020 Extended Data Table 1). I read the publisher image myself (sha256 7638b3ca...) before opening c0001's product file, wrote my own CSV, validated it with the starter transcription.py, then compare with c0001's CSV with transcription.py compare (metric max_abs_diff_over_quoted_err, pass below 0.1). Config is the unmodified starter config.yaml.",
+    "target": "c0001"
+  },
+  "received_at": "2026-12-10T02:28:50Z",
+  "submission_id": "ca356364-aca3-46b5-be2a-8619a111a1bc",
+  "token_id": "510SZRQS9WP8GV2S7Q6DE5S6VV"
+}
