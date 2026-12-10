@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "duplicate_config",
+    "doc_url": "contracts/api.md#error-codes",
+    "field": null,
+    "hint": "same token, kind, config hash and target as k0030"
+  },
+  "state": "rejected",
+  "submission_id": "875356ff-9211-4551-9062-5ab1011a48ea",
+  "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH",
+  "updated_at": "2026-12-10T19:05:59Z"
+}
