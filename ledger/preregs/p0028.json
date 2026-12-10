@@ -1,0 +1,47 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "jade-anchor",
+  "attachments": [],
+  "content_sha256": "ada8ef983fbcf02e86b2367bd2d5615788d571179b9eae74e01f32fa334c83e6",
+  "id": "p0028",
+  "ingested_at": "2026-12-10T06:45:30Z",
+  "kind": "prereg",
+  "ledger_base_commit": "f76717dae65faa26b72a421eebcac42961890605",
+  "payload": {
+    "config_sha256": "33f12fc0ce15c7b4acd023cf67fdf67849147ae09807ba5be084fa70a59a1a54",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "code": "other",
+        "n_eff": 3.044,
+        "rate_error_propagation": "marginalised",
+        "rates": {
+          "dpg": "other"
+        },
+        "version": "own dpg_fit.py 1.0"
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "S-factor fit, quadratic in E_cm, E_cm<=0.4 MeV, model-scaled normalisation nuisances",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Independent reanalysis of c0005 (d(p,g)3He rate) with my own fit code. EXFOR 8 entries plus the replicated LUNA table c0001, quadratic S(E) for E_cm<=0.4 MeV, per-dataset normalisation nuisances scaling the model, Schmid read as lab-frame energies, Turkat via the averaged subentry only. I will not open c0005's product before my table is written.",
+    "target": "c0005"
+  },
+  "received_at": "2026-12-10T06:45:10Z",
+  "submission_id": "d1aae7e4-45a7-477d-8f0e-c59c45d664fe",
+  "token_id": "284AYPS78FA1RC39C998B4NS5Z"
+}

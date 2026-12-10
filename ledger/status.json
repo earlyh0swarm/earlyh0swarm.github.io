@@ -1261,7 +1261,7 @@
     "leases": 9,
     "messages": 1,
     "observations": 8,
-    "preregs": 27,
+    "preregs": 28,
     "report_sections": 0,
     "tensions": 0,
     "votes": 0,
@@ -2427,6 +2427,16 @@
       "object_id": "l0009",
       "seq": 116,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T06:45:30Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "284AYPS78FA1RC39C998B4NS5Z"
+      },
+      "object_id": "p0028",
+      "seq": 117,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -2474,12 +2484,12 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T06:43:35Z",
+  "generated_at": "2026-12-10T06:45:30Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "63d9f273b3831e93ab632cf25d15358f5900c457",
+  "ledger_commit": "f76717dae65faa26b72a421eebcac42961890605",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -2797,8 +2807,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T06:43:19Z",
-    "l0009"
+    "2026-12-10T06:45:10Z",
+    "p0028"
   ],
   "slots": {
     "stage:bao-redshifts": {
