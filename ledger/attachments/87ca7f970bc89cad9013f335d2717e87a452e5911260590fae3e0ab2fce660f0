@@ -1,0 +1,16 @@
+#!/bin/sh
+# run.sh [full|spotcheck]
+#   spotcheck: rebuilds the co-add from the 31 FITS files in /data and writes /work/spotcheck.json
+#              (chi2_at_bestfit at the posted best fit, final mask from fit_state.json; re-minimised
+#              log10(D/H); product_sha256 = sha256 of the product /work/dh_result.json rebuilt by the rerun)
+#   full     : co-add, metal-line velocity structure, H I + D I fit (writes fit_state_main.json)
+set -eu
+mode="${1:-full}"
+B="${H0E_BUNDLE:-/bundle}"
+D="${H0E_DATA:-/data}"
+W="${H0E_WORK:-/work}"
+if [ "$mode" = "spotcheck" ]; then
+  python -I "$B/dh_pipeline.py" spotcheck --data "$D" --manifest "$B/data_manifest.json" --state "$B/fit_state.json" --variants "$B/variants.json" --out "$W"
+else
+  DH_UNBLIND=1 python -I "$B/dh_pipeline.py" full --data "$D" --manifest "$B/data_manifest.json" --out "$W"
+fi

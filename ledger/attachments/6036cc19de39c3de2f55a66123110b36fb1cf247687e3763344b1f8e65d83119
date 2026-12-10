@@ -1,0 +1,14 @@
+[
+ {
+  "label": "V1 free per-component N(HI) (pre-registered variant)",
+  "value": -4.6827,
+  "sigma": 0.0367,
+  "change": "N(H I)_k free per metal component instead of tied to the O I column fractions"
+ },
+ {
+  "label": "V2 satellites anywhere (pre-registered variant)",
+  "value": -5.1782,
+  "sigma": 0.1024,
+  "change": "no forbidden velocity interval for H I-only satellites (they may sit on the D I positions)"
+ }
+]
