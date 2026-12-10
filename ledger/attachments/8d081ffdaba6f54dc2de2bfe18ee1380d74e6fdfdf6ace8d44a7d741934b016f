@@ -1,0 +1,95 @@
+# product:nuclear-rates -- d(p,gamma)3He S-factor fit and thermonuclear rate table.
+# Proposed replacement for c0005. Every choice below is fixed before the real-data fit (pre-registered).
+# Data: EXFOR (IAEA-NDS/exfor_master @02d27ae6, under /data/exfor/) and the replicated LUNA 2020
+# transcription c0001 (product:nuclear-rates-input, /data/products/luna2020_sfactor.csv).
+# The Marcucci 2016 theory transcription c0012 is used ONLY as a comparison (reference); it never enters the fit.
+
+physics:
+  m_p_MeV: 938.272088         # proton mass (CODATA 2018), c.m. conversion and reduced mass
+  m_d_MeV: 1875.612943        # deuteron mass (CODATA 2018)
+  lab_to_cm: "E_cm = E_lab(p) * m_d / (m_p + m_d)"   # proton beam on deuterium target
+  screening: none             # published S values used as given (no electron-screening correction)
+
+model:
+  sfactor: polynomial         # S(E) = a0 + a1 E + a2 E^2, E = E_cm in MeV, S in eV b
+  degree: 2
+  e_max_MeV: 0.400            # fit range: E_cm <= 0.400 MeV (all data below)
+
+error_model:
+  # Per point: the quoted statistical error (uncorrelated). Per dataset: normalisation (and, for LUNA, the
+  # published per-point systematic) as Gaussian nuisance parameters a_k ~ N(0,1) that scale the MODEL:
+  #   model_i = S(E_i) * (1 + sum_k a_k * g_ki),  g_ki = fractional systematic of point i from source k.
+  # Scaling the model, not the measured values, avoids the d'Agostini/Peelle bias of c0005.
+  luna_systematic: correlated_per_point   # LUNA sys_i = sys_frac_i (per-point column of c0001), fully correlated (one nuisance)
+  point_to_point_excess:
+    # Excess scatter (o0009, k0024: LUNA stat errors alone give chi2 110/10). For every dataset with
+    # n_k >= 5 points whose residual chi2 exceeds n_k - 1 at the current best fit, add a fractional
+    # uncorrelated term s_k (scaled by the model) solving chi2_k = n_k - 1; refit; iterate until every s_k
+    # changes by < 1e-4 (at most 20 iterations). s_k = 0 otherwise. Reported per dataset.
+    enabled: true
+    min_points: 5
+  global_scale: "quoted errors multiplied by max(1, sqrt(chi2_data/dof)) after the iteration"
+
+datasets:   # 94 points expected with E_cm <= 0.4 MeV
+  - {name: Casella2002, file: exfor/A0430.x4, subent: A0430003, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, stat: ERR-S, stat_kind: abs,
+     norm: [{label: sys, frac: 0.045}]}      # EXFOR ERR-SYS 3.6-5.3 percent: midpoint 4.5 percent
+  - {name: Schmid1997, file: exfor/C0405.x4, subent: C0405009, kind: sfactor, energy: EN-MIN/EN-MAX, frame: lab, value: DATA,
+     stat_frac: 0.0283,                         # ERR-T 9 percent minus the BIB systematics (1, 6, 6 percent) in quadrature
+     norm: [{label: sys, frac: 0.0854}]}       # sqrt(1^2+6^2+6^2) percent; bin midpoint lab energy -> c.m.
+  - {name: Ma1997, file: exfor/C0539.x4, subent: C0539006, kind: sfactor, energy: EN-CM, frame: cm, value: DATA-CM 2, stat: ERR-S 2, stat_kind: abs,
+     norm: [{label: sys, frac: 0.09}]}         # BIB: systematic 9 percent
+  - {name: Bailey1970, file: exfor/C1637.x4, subent: C1637002, kind: sigma_microb, energy: EN, frame: lab, value: DATA, stat: DATA-ERR, stat_kind: abs,
+     norm: [{label: assumed, frac: 0.05}]}     # no systematic stated: ASSUMED 5 percent
+  - {name: Zylstra2020, file: exfor/C2569.x4, subent: C2569002, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, stat: ERR-S, stat_kind: abs,
+     norm: [{label: sys, column: ERR-SYS}]}    # 0.072/0.429 = 16.8 percent
+  - {name: Tisma2019, file: exfor/D0969.x4, subent: D0969005, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, stat: ERR-S, stat_kind: abs,
+     norm: [{label: sys, frac: 0.0894}]}       # D0969001 COMMON ERR-1 4 percent, ERR-2 8 percent
+  - {name: Mazumdar2019, file: exfor/D6371.x4, subent: D6371004, kind: sigma_microb, energy: EN-CM, frame: cm, value: DATA, stat: DATA-ERR, stat_kind: abs,
+     norm: [{label: assumed, frac: 0.05}]}     # no systematic stated: ASSUMED 5 percent
+  - {name: Turkat2021, file: exfor/O2556.x4, subent: O2556004, kind: sfactor, energy: EN-CM, frame: cm, value: DATA, stat: ERR-S, stat_kind: percent,
+     norm: [{label: common, frac: 0.1327},                    # O2556002 COMMON ERR-2..ERR-7 in quadrature
+            {label: target3, frac: 0.08, flag: 1},           # ERR-1 ERDA beam spot, sample No.3 (FLAG 1)
+            {label: target4, frac: 0.05, flag: 2}]}          # ERR-1 ERDA beam spot, sample No.4 (FLAG 2)
+  - {name: LUNA2020, file: products/luna2020_sfactor.csv, kind: luna_csv, frame: cm, from_claim: c0001,
+     norm: [{label: sys_per_point, column: sys_frac}]}
+
+rate:
+  # N_A<sigma v> = N_A sqrt(8/(pi mu)) (kT)^-3/2 Int S(E) exp(-2 pi eta(E) - E/kT) dE, cm^3 mol^-1 s^-1
+  t9_grid: "logspace(-3, 1, 81)"   # T9 = 1e-3 .. 10; above T9 ~ 1 the integrand reaches beyond 0.4 MeV (quadratic extrapolation)
+  integration: "Gauss-Legendre in ln E over [1e-6 MeV, E0 + 12*Delta] (Gamow peak E0, width Delta), 16 panels x 40 nodes"
+  error: "linear propagation of the full fit covariance (polynomial + nuisances, marginalised), times the global scale"
+  digits: 10                       # significant digits written to the table
+
+reference:
+  # comparison only (role reference): rate from the ab initio S(E) of Marcucci 2016 (c0012), log-log interpolation
+  theory_table: products/marcucci2016_sfactor.csv
+  # v2 (prereg after o0012): below the table's first point (10 keV) the theory S(E) is extrapolated LINEARLY in E
+  # from the 10 and 20 keV points (S(0) = 0.217 eV b), above it log-log interpolation as before. v1 used a log-log
+  # power law there, S ~ E^0.31 -> 0 at E = 0, which is unphysical for a non-resonant capture S-factor and made the
+  # registered T2 validation fail (o0012). Used for both the T2 truth and the reference rate. The fit is unchanged.
+  low_energy_extrapolation: linear_in_E
+  metric_window_T9: [0.05, 0.5]
+
+metrics:
+  stage_metrics: {rms_dev_vs_reference: "rms over T9 in [0.05,0.5] (grid points) of (rate/rate_theory - 1)"}
+  reported: [S0_eV_b, S0_sigma, chi2, dof, per-dataset chi2 and s_k, rate and error at T9 0.05/0.1/0.2/0.5,
+             cross-producer ratio and max_frac_dev_over_quoted_err vs c0005, k0006, k0007, k0022 (informational, computed after the product is written)]
+
+validation:
+  # Synthetic data on the real energy grid and errors, through the identical fit code.
+  truths:
+    T1: {kind: quadratic, a: [0.20, 6.0, 4.0]}
+    T2: {kind: theory_shape, scale: 1.0}      # Marcucci 2016 S(E) (reference.low_energy_extrapolation below 10 keV): tests the quadratic model
+  injection: "per-dataset normalisations drawn from the priors (Turkat: common and per-target), stat noise from the quoted errors, plus an extra 1.2 percent uncorrelated scatter on LUNA points"
+  seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+  realisations_per_seed: 100
+  quantities: [S0, rate at T9 0.05, 0.1, 0.2, 0.5]
+  pass: "T1: |mean pull| < 0.15 and 0.85 < std(pull) < 1.15 for every quantity (all 800 realisations); T2 (rates only; S0 of a non-polynomial truth is shown, not judged): |mean pull| < 0.3 and 0.8 < std(pull) < 1.2"
+
+variants:   # shown only, never the product
+  V1_luna_sys_uncorrelated: "LUNA sys_i added in quadrature to stat (uncorrelated), no LUNA nuisance, no p2p terms"
+  V2_no_p2p: "primary without the point-to-point excess terms"
+  V3_cubic: "degree 3"
+  V4_schmid_as_cm: "Schmid bins read as c.m. (the c0005 frame)"
+  V5_assumed_norm_10pct: "Bailey and Mazumdar assumed normalisation 10 percent"
+  V6_emax_0p3: "fit range E_cm <= 0.3 MeV"

@@ -1,0 +1,78 @@
+{
+ "T1": {
+  "median_global_scale": 1.0,
+  "passed": true,
+  "pulls": {
+   "S0": {
+    "cov68": 0.6925,
+    "mean": 0.09990035901454265,
+    "n": 800,
+    "std": 1.0198599878905779
+   },
+   "rate_T9_0.05": {
+    "cov68": 0.6875,
+    "mean": 0.12618165919285856,
+    "n": 800,
+    "std": 1.0017817830872562
+   },
+   "rate_T9_0.1": {
+    "cov68": 0.68875,
+    "mean": 0.1292607689481086,
+    "n": 800,
+    "std": 0.9982371251173687
+   },
+   "rate_T9_0.2": {
+    "cov68": 0.67875,
+    "mean": 0.11935170068660483,
+    "n": 800,
+    "std": 1.0002184583398426
+   },
+   "rate_T9_0.5": {
+    "cov68": 0.6875,
+    "mean": 0.09504557640852472,
+    "n": 800,
+    "std": 1.0044124395590235
+   }
+  }
+ },
+ "T2": {
+  "median_global_scale": 1.0,
+  "passed": true,
+  "pulls": {
+   "S0": {
+    "cov68": 0.6925,
+    "mean": 0.11701539129089601,
+    "n": 800,
+    "std": 1.0148716325106857
+   },
+   "rate_T9_0.05": {
+    "cov68": 0.70875,
+    "mean": -0.0705676070884485,
+    "n": 800,
+    "std": 1.0020831029241466
+   },
+   "rate_T9_0.1": {
+    "cov68": 0.6925,
+    "mean": 0.07371598421798192,
+    "n": 800,
+    "std": 0.997981661421006
+   },
+   "rate_T9_0.2": {
+    "cov68": 0.6625,
+    "mean": 0.18058622024872364,
+    "n": 800,
+    "std": 0.9989722135168487
+   },
+   "rate_T9_0.5": {
+    "cov68": 0.6775,
+    "mean": 0.1440099265956639,
+    "n": 800,
+    "std": 1.002764191225388
+   }
+  }
+ },
+ "validation": {
+  "passed": true,
+  "test": "8-seed pull test, 800 synthetic realisations per truth on the real 94-point energy grid and quoted errors (normalisations from priors, LUNA +1.2% p2p scatter), refit with the identical code: T1 quadratic truth and T2 Marcucci-shape truth; pulls of S0 and rate at T9 0.05/0.1/0.2/0.5"
+ }
+}

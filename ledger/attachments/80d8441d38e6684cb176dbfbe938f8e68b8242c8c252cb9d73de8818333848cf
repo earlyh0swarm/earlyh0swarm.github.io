@@ -1,0 +1,493 @@
+#!/usr/bin/env python3
+"""d(p,gamma)3He S-factor fit and thermonuclear rate table (product:nuclear-rates).
+
+Own code: EXFOR reader, model-scaled nuisance fit with per-dataset point-to-point excess terms,
+rate integral, synthetic validation, variants. Reads config.yaml (next to this file) and data under --data.
+
+  dpg_fit.py run       --data D --out DIR   product rate_table.txt + result.json (fit, variants, reference)
+  dpg_fit.py spotcheck --data D --out DIR   rate_table.txt + spotcheck.json (chi2, S0, product_sha256)
+  dpg_fit.py validate  --data D --out DIR   validation.json (synthetic pull test, config validation block)
+  dpg_fit.py compare   --mine F --other F [--label L]   cross-producer ratio / max_frac_dev_over_quoted_err
+"""
+import argparse, hashlib, json, math, os, sys
+import numpy as np
+import yaml
+from scipy.optimize import least_squares, brentq
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# ---------------------------------------------------------------- EXFOR reader
+def _fields(line, n):
+    line = line.rstrip("\n")[:66].ljust(66)
+    return [line[11 * j:11 * (j + 1)] for j in range(n)]
+
+def _num(tok):
+    t = tok.strip()
+    if not t:
+        return float("nan")
+    # EXFOR allows exponents without 'E' (e.g. 1.2+3)
+    if "e" not in t.lower():
+        for k in range(len(t) - 1, 0, -1):
+            if t[k] in "+-" and t[k - 1] not in "eE":
+                t = t[:k] + "E" + t[k:]
+                break
+    return float(t)
+
+def _block(lines, i, key):
+    """Parse a COMMON or DATA block starting at line i. Returns (dict name->list, units, next i)."""
+    head = lines[i]
+    ncol = int(head[11:22]); nrow = 1 if key == "COMMON" else int(head[22:33])
+    nl = (ncol + 5) // 6
+    i += 1
+    names, units = [], []
+    for _ in range(nl):
+        names += _fields(lines[i], 6); i += 1
+    for _ in range(nl):
+        units += _fields(lines[i], 6); i += 1
+    names = names[:ncol]; units = units[:ncol]
+    keys = []
+    for nm in names:
+        base = nm[:10].strip(); ptr = nm[10].strip()
+        keys.append(base + (" " + ptr if ptr else ""))
+    cols = {k: [] for k in keys}
+    for _ in range(nrow):
+        vals = []
+        for _ in range(nl):
+            vals += _fields(lines[i], 6); i += 1
+        for k, v in zip(keys, vals[:ncol]):
+            cols[k].append(_num(v))
+    return cols, dict(zip(keys, [u.strip() for u in units])), i
+
+def read_subent(path, subent):
+    lines = open(path, encoding="latin-1").read().splitlines()
+    out = {"common": {}, "common_units": {}, "data": None, "units": None}
+    inside = False
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        if ln.startswith("SUBENT"):
+            inside = ln[14:22].strip() == subent
+        if inside and ln[:10].strip() == "COMMON":
+            c, u, i = _block(lines, i, "COMMON")
+            out["common"] = {k: v[0] for k, v in c.items()}; out["common_units"] = u
+            continue
+        if inside and ln[:10].strip() == "DATA":
+            d, u, i = _block(lines, i, "DATA")
+            out["data"], out["units"] = d, u
+            continue
+        if inside and ln.startswith("ENDSUBENT"):
+            break
+        i += 1
+    if out["data"] is None:
+        raise ValueError(f"no DATA in {subent} of {path}")
+    return out
+
+# ---------------------------------------------------------------- physics
+class Phys:
+    def __init__(self, cfg):
+        self.mp = cfg["physics"]["m_p_MeV"]; self.md = cfg["physics"]["m_d_MeV"]
+        self.mu_MeV = self.mp * self.md / (self.mp + self.md)
+        self.mu_u = self.mu_MeV / 931.49410242
+        self.lab2cm = self.md / (self.mp + self.md)
+
+    def two_pi_eta(self, E_MeV):
+        alpha = 1.0 / 137.035999084
+        return 2.0 * math.pi * alpha * np.sqrt(self.mu_MeV / (2.0 * E_MeV))
+
+    def sigma_to_S(self, sig_b, E_MeV):
+        # S [eV b] = sigma [b] * E [eV] * exp(2 pi eta)
+        return sig_b * E_MeV * 1e6 * np.exp(self.two_pi_eta(E_MeV))
+
+# ---------------------------------------------------------------- data
+def load_data(cfg, data_dir, phys, schmid_frame=None, emax=None):
+    emax = cfg["model"]["e_max_MeV"] if emax is None else emax
+    pts = []   # dicts: ds, E, S, stat, norms[(label, g)]
+    for d in cfg["datasets"]:
+        name = d["name"]; kind = d["kind"]
+        if kind == "luna_csv":
+            rows = [r for r in open(os.path.join(data_dir, d["file"])).read().splitlines()
+                    if r and not r.startswith("#") and not r.startswith("dataset")]
+            for r in rows:
+                _, e, s, st, sf = r.split(",")[:5]
+                E = float(e) / 1000.0
+                if E > emax + 1e-12:
+                    continue
+                pts.append(dict(ds=name, E=E, S=float(s), stat=float(st),
+                                norms=[(name + ":sys_per_point", float(sf))], sysfrac=float(sf)))
+            continue
+        sub = read_subent(os.path.join(data_dir, d["file"]), d["subent"])
+        D, U, C = sub["data"], sub["units"], sub["common"]
+        n = len(next(iter(D.values())))
+        for j in range(n):
+            if d["energy"] == "EN-MIN/EN-MAX":
+                e_keV = 0.5 * (D["EN-MIN"][j] + D["EN-MAX"][j])
+            else:
+                e_keV = D[d["energy"]][j]
+            eu = U.get(d["energy"], U.get("EN-MIN", "KEV"))
+            E = e_keV / 1000.0 if eu.upper() == "KEV" else e_keV
+            frame = d["frame"]
+            if name == "Schmid1997" and schmid_frame is not None:
+                frame = schmid_frame
+            if frame == "lab":
+                E = E * phys.lab2cm
+            if E > emax + 1e-12:
+                continue
+            val = D[d["value"]][j]
+            if kind == "sigma_microb":
+                S = phys.sigma_to_S(val * 1e-6, E)
+                stat = phys.sigma_to_S(D[d["stat"]][j] * 1e-6, E)
+            else:
+                S = val
+                if "stat_frac" in d:
+                    stat = d["stat_frac"] * S
+                elif d.get("stat_kind") == "percent":
+                    stat = D[d["stat"]][j] / 100.0 * S
+                else:
+                    stat = D[d["stat"]][j]
+            norms = []
+            for nm in d["norm"]:
+                if "flag" in nm and int(D["FLAG"][j]) != nm["flag"]:
+                    continue
+                if "column" in nm:
+                    g = D[nm["column"]][j] / val
+                else:
+                    g = nm["frac"]
+                norms.append((name + ":" + nm["label"], g))
+            pts.append(dict(ds=name, E=E, S=S, stat=stat, norms=norms))
+    return pts
+
+class Problem:
+    def __init__(self, pts, degree, luna_mode="correlated", norm_override=None):
+        self.pts = pts; self.degree = degree
+        self.E = np.array([p["E"] for p in pts]); self.S = np.array([p["S"] for p in pts])
+        self.stat = np.array([p["stat"] for p in pts])
+        self.ds = [p["ds"] for p in pts]
+        self.dsnames = sorted(set(self.ds))
+        self.dsidx = {k: np.array([i for i, x in enumerate(self.ds) if x == k]) for k in self.dsnames}
+        self.luna_mode = luna_mode
+        self.extra_frac = np.zeros(len(pts))     # fixed uncorrelated fractional terms (V1: LUNA sys)
+        src = []
+        for p in pts:
+            for lab, g in p["norms"]:
+                if luna_mode == "uncorrelated" and lab.endswith(":sys_per_point"):
+                    continue
+                if lab not in src:
+                    src.append(lab)
+        self.src = src
+        G = np.zeros((len(pts), len(src)))
+        for i, p in enumerate(pts):
+            for lab, g in p["norms"]:
+                if luna_mode == "uncorrelated" and lab.endswith(":sys_per_point"):
+                    self.extra_frac[i] = g
+                    continue
+                if norm_override and lab in norm_override:
+                    g = norm_override[lab]
+                G[i, src.index(lab)] = g
+        self.G = G
+        self.npoly = degree + 1
+
+    def poly(self, a, E=None):
+        E = self.E if E is None else E
+        return sum(a[j] * E ** j for j in range(self.npoly))
+
+    def model(self, p):
+        a = p[:self.npoly]; nu = p[self.npoly:]
+        return self.poly(a) * (1.0 + self.G @ nu)
+
+# ---------------------------------------------------------------- fit
+def fit(prob, S=None, p2p=True, min_points=5, max_iter=20, x0=None):
+    """Iterative model-scaled fit. Returns dict."""
+    S = prob.S if S is None else S
+    npar = prob.npoly + len(prob.src)
+    if x0 is None:
+        # linear least squares start (stat only, no nuisances)
+        A = np.vstack([prob.E ** j for j in range(prob.npoly)]).T / prob.stat[:, None]
+        a0 = np.linalg.lstsq(A, S / prob.stat, rcond=None)[0]
+        x0 = np.concatenate([a0, np.zeros(len(prob.src))])
+    s_k = {k: 0.0 for k in prob.dsnames}
+    x = np.array(x0, float)
+    mref = np.abs(prob.model(x))
+    for it in range(max_iter):
+        sfrac = np.array([s_k[d] for d in prob.ds])
+        sig = np.sqrt(prob.stat ** 2 + (prob.extra_frac * mref) ** 2 + (sfrac * mref) ** 2)
+
+        def res(p):
+            return np.concatenate([(S - prob.model(p)) / sig, p[prob.npoly:]])
+
+        def jac(p):
+            a = p[:prob.npoly]; nu = p[prob.npoly:]
+            fac = 1.0 + prob.G @ nu
+            J = np.zeros((len(S) + len(nu), npar))
+            for j in range(prob.npoly):
+                J[:len(S), j] = -(prob.E ** j) * fac / sig
+            J[:len(S), prob.npoly:] = -(prob.poly(a)[:, None] * prob.G) / sig[:, None]
+            J[len(S):, prob.npoly:] = np.eye(len(nu))
+            return J
+
+        r = least_squares(res, x, jac=jac, method="lm", xtol=1e-14, ftol=1e-14, gtol=1e-14, max_nfev=20000)
+        x = r.x
+        mref = np.abs(prob.model(x))
+        new = dict(s_k)
+        if p2p:
+            resid = S - prob.model(x)
+            for k in prob.dsnames:
+                idx = prob.dsidx[k]
+                n = len(idx)
+                if n < min_points:
+                    new[k] = 0.0; continue
+                base = prob.stat[idx] ** 2 + (prob.extra_frac[idx] * mref[idx]) ** 2
+                f = lambda s: np.sum(resid[idx] ** 2 / (base + (s * mref[idx]) ** 2)) - (n - 1)
+                new[k] = 0.0 if f(0.0) <= 0 else brentq(f, 0.0, 10.0, xtol=1e-12)
+        change = max(abs(new[k] - s_k[k]) for k in prob.dsnames)
+        s_k = new
+        if not p2p or change < 1e-4:
+            break
+    # final pass with converged s_k
+    sfrac = np.array([s_k[d] for d in prob.ds])
+    sig = np.sqrt(prob.stat ** 2 + (prob.extra_frac * mref) ** 2 + (sfrac * mref) ** 2)
+    resid = (S - prob.model(x)) / sig
+    J = r.jac
+    cov = np.linalg.inv(J.T @ J)
+    chi2_data = float(np.sum(resid ** 2)); chi2_prior = float(np.sum(x[prob.npoly:] ** 2))
+    dof = len(S) - prob.npoly
+    scale = max(1.0, math.sqrt(chi2_data / dof))
+    chi2_by = {k: float(np.sum(resid[prob.dsidx[k]] ** 2)) for k in prob.dsnames}
+    return dict(x=x, cov=cov, cov_scaled=cov * scale ** 2, chi2_data=chi2_data, chi2_prior=chi2_prior,
+                chi2_total=chi2_data + chi2_prior, dof=dof, scale=scale, s_k=s_k, chi2_by=chi2_by,
+                n_by={k: int(len(prob.dsidx[k])) for k in prob.dsnames}, iterations=it + 1,
+                pulls_norm=dict(zip(prob.src, map(float, x[prob.npoly:]))))
+
+# ---------------------------------------------------------------- rate
+_GL_X, _GL_W = np.polynomial.legendre.leggauss(40)
+
+def rate_moments(phys, T9, degree):
+    """R_j(T9) = rate of S(E)=E^j [eV b, E in MeV]; rate = sum a_j R_j, cm^3 mol^-1 s^-1."""
+    kT = 0.0861733326 * T9  # MeV
+    b = phys.two_pi_eta(1.0)  # 2 pi eta = b / sqrt(E)
+    E0 = (b * kT / 2.0) ** (2.0 / 3.0)
+    Delta = 4.0 / math.sqrt(3.0) * math.sqrt(E0 * kT)
+    lo, hi = math.log(1e-6), math.log(E0 + 12.0 * Delta)
+    edges = np.linspace(lo, hi, 17)
+    u = np.concatenate([0.5 * (edges[k + 1] - edges[k]) * _GL_X + 0.5 * (edges[k + 1] + edges[k]) for k in range(16)])
+    w = np.concatenate([0.5 * (edges[k + 1] - edges[k]) * _GL_W for k in range(16)])
+    E = np.exp(u)
+    # E*sigma(E) [MeV b] = S[MeV b] exp(-2 pi eta); dE = E du
+    base = np.exp(-b / np.sqrt(E) - E / kT) * E * w * 1e-6
+    pref = 3.7318e10 / math.sqrt(phys.mu_u) / T9 ** 1.5
+    return np.array([pref * np.sum(base * E ** j) for j in range(degree + 1)])
+
+def rate_table(phys, a, cov_a, T9s):
+    rows = []
+    for T in T9s:
+        R = rate_moments(phys, T, len(a) - 1)
+        rows.append((T, float(R @ a), float(math.sqrt(max(R @ cov_a @ R, 0.0)))))
+    return rows
+
+def theory_S(data_dir, cfg):
+    rows = [r for r in open(os.path.join(data_dir, cfg["reference"]["theory_table"])).read().splitlines()
+            if r and not r.startswith("#") and not r.startswith("dataset")]
+    E = np.array([float(r.split(",")[1]) for r in rows]) / 1000.0
+    S = np.array([float(r.split(",")[2]) for r in rows])
+    lE, lS = np.log(E), np.log(S)
+    def f(x):
+        x = np.atleast_1d(np.asarray(x, float)); lx = np.log(x)
+        out = np.interp(lx, lE, lS)
+        lo = lx < lE[0]; hi = lx > lE[-1]
+        out[lo] = lS[0] + (lS[1] - lS[0]) / (lE[1] - lE[0]) * (lx[lo] - lE[0])
+        out[hi] = lS[-1] + (lS[-1] - lS[-2]) / (lE[-1] - lE[-2]) * (lx[hi] - lE[-1])
+        out = np.exp(out)
+        if cfg["reference"].get("low_energy_extrapolation") == "linear_in_E":
+            out[lo] = S[0] + (S[1] - S[0]) / (E[1] - E[0]) * (x[lo] - E[0])
+        return out
+    return f
+
+def rate_of_function(phys, Sfun, T9):
+    kT = 0.0861733326 * T9; b = phys.two_pi_eta(1.0)
+    E0 = (b * kT / 2.0) ** (2.0 / 3.0); Delta = 4.0 / math.sqrt(3.0) * math.sqrt(E0 * kT)
+    edges = np.linspace(math.log(1e-6), math.log(E0 + 12.0 * Delta), 17)
+    u = np.concatenate([0.5 * (edges[k + 1] - edges[k]) * _GL_X + 0.5 * (edges[k + 1] + edges[k]) for k in range(16)])
+    w = np.concatenate([0.5 * (edges[k + 1] - edges[k]) * _GL_W for k in range(16)])
+    E = np.exp(u)
+    return 3.7318e10 / math.sqrt(phys.mu_u) / T9 ** 1.5 * np.sum(Sfun(E) * 1e-6 * np.exp(-b / np.sqrt(E) - E / kT) * E * w)
+
+def t9_grid():
+    return [float(f"{x:.6g}") for x in np.logspace(-3, 1, 81)]
+
+def write_table(path, rows, fitres, prob, header):
+    a = fitres["x"][:prob.npoly]
+    with open(path, "w") as fh:
+        fh.write("# d(p,gamma)3He thermonuclear rate N_A<sigma v> [cm^3 mol^-1 s^-1] (product:nuclear-rates)\n")
+        for h in header:
+            fh.write("# " + h + "\n")
+        fh.write("# S(E) = a0 + a1 E + a2 E^2 [eV b, E_cm in MeV]: " + " ".join(f"a{j}={a[j]:.6g}" for j in range(len(a))) + "\n")
+        fh.write("# columns: T9  rate  sigma_rate (1 sigma, fit covariance x global scale)\n")
+        for T, r, s in rows:
+            fh.write(f"{T:.6g} {r:.9e} {s:.9e}\n")
+
+def sha256(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+# ---------------------------------------------------------------- drivers
+def load_cfg():
+    return yaml.safe_load(open(os.path.join(HERE, "config.yaml")))
+
+def primary(cfg, data_dir, phys, **kw):
+    pts = load_data(cfg, data_dir, phys, schmid_frame=kw.get("schmid_frame"), emax=kw.get("emax"))
+    prob = Problem(pts, kw.get("degree", cfg["model"]["degree"]), luna_mode=kw.get("luna_mode", "correlated"),
+                   norm_override=kw.get("norm_override"))
+    res = fit(prob, p2p=kw.get("p2p", cfg["error_model"]["point_to_point_excess"]["enabled"]),
+              min_points=cfg["error_model"]["point_to_point_excess"]["min_points"])
+    return prob, res
+
+def summarize(phys, prob, res, T9s=(0.05, 0.1, 0.2, 0.5)):
+    a = res["x"][:prob.npoly]; ca = res["cov_scaled"][:prob.npoly, :prob.npoly]
+    rr = rate_table(phys, a, ca, T9s)
+    return dict(S0=float(a[0]), S0_sigma=float(math.sqrt(ca[0, 0])), coeffs=[float(v) for v in a],
+                chi2_data=res["chi2_data"], chi2_prior=res["chi2_prior"], chi2_total=res["chi2_total"],
+                dof=res["dof"], scale=res["scale"], npts=len(prob.S),
+                s_k={k: round(v, 6) for k, v in res["s_k"].items()},
+                chi2_by={k: round(v, 4) for k, v in res["chi2_by"].items()}, n_by=res["n_by"],
+                nuisance_pulls={k: round(v, 4) for k, v in res["pulls_norm"].items()},
+                rates={f"{T:g}": [r, s] for T, r, s in rr})
+
+def cmd_run(args, spot=False):
+    cfg = load_cfg(); phys = Phys(cfg)
+    os.makedirs(args.out, exist_ok=True)
+    prob, res = primary(cfg, args.data, phys)
+    a = res["x"][:prob.npoly]; ca = res["cov_scaled"][:prob.npoly, :prob.npoly]
+    rows = rate_table(phys, a, ca, t9_grid())
+    tab = os.path.join(args.out, "rate_table.txt")
+    write_table(tab, rows, res, prob, [
+        f"fit: {len(prob.S)} points E_cm<=0.4 MeV, quadratic S(E), model-scaled normalisation nuisances, per-dataset p2p excess",
+        f"S0 = {a[0]:.5f} +- {math.sqrt(ca[0,0]):.5f} eV b; chi2_data = {res['chi2_data']:.3f} for dof {res['dof']}"])
+    h = sha256(tab)
+    summ = summarize(phys, prob, res)
+    if spot:
+        out = {"chi2_at_bestfit": res["chi2_total"], "chi2_data": res["chi2_data"], "quantity_param": "S0_eV_b",
+               "S0_eV_b": summ["S0"], "S0_sigma": summ["S0_sigma"], "points": len(prob.S),
+               "product_sha256": h, "product_file": "rate_table.txt"}
+        json.dump(out, open(os.path.join(args.out, "spotcheck.json"), "w"), indent=1)
+        print(json.dumps(out))
+        return
+    # reference: theory-shape rate (comparison only)
+    Sth = theory_S(args.data, cfg)
+    lo, hi = cfg["reference"]["metric_window_T9"]
+    win = [(T, r, s) for T, r, s in rows if lo - 1e-12 <= T <= hi + 1e-12]
+    ratios = [r / rate_of_function(phys, Sth, T) for T, r, s in win]
+    rms = float(math.sqrt(np.mean((np.array(ratios) - 1.0) ** 2)))
+    variants = {}
+    for lab, kw in [("V1_luna_sys_uncorrelated", dict(luna_mode="uncorrelated", p2p=False)),
+                    ("V2_no_p2p", dict(p2p=False)),
+                    ("V3_cubic", dict(degree=3)),
+                    ("V4_schmid_as_cm", dict(schmid_frame="cm")),
+                    ("V5_assumed_norm_10pct", dict(norm_override={"Bailey1970:assumed": 0.10, "Mazumdar2019:assumed": 0.10})),
+                    ("V6_emax_0p3", dict(emax=0.3))]:
+        pv, rv = primary(cfg, args.data, phys, **kw)
+        sv = summarize(phys, pv, rv)
+        sv["rate_ratio_to_primary"] = {T: sv["rates"][T][0] / summ["rates"][T][0] for T in summ["rates"]}
+        variants[lab] = sv
+    out = dict(primary=summ, product_sha256=h, reference=dict(
+        label="rate from Marcucci 2016 ab initio S(E) (c0012), log-log interpolation, linear in E below 10 keV; comparison only",
+        ratio_window={f"{T:g}": rt for (T, _, _), rt in zip(win, ratios)}, rms_dev_vs_reference=rms),
+        variants=variants)
+    json.dump(out, open(os.path.join(args.out, "result.json"), "w"), indent=1, sort_keys=True)
+    print(json.dumps(dict(S0=summ["S0"], S0_sigma=summ["S0_sigma"], chi2=summ["chi2_data"], dof=summ["dof"],
+                          scale=summ["scale"], s_k=summ["s_k"], rates=summ["rates"], rms_ref=rms, sha=h), indent=1))
+
+def cmd_validate(args):
+    cfg = load_cfg(); phys = Phys(cfg); V = cfg["validation"]
+    pts = load_data(cfg, args.data, phys)
+    prob = Problem(pts, cfg["model"]["degree"])
+    T9s = [0.05, 0.1, 0.2, 0.5]
+    Sth = theory_S(args.data, cfg)
+    truths = {}
+    aT = np.array(V["truths"]["T1"]["a"], float)
+    truths["T1"] = dict(S=prob.poly(aT), S0=aT[0],
+                        rates=[float(rate_moments(phys, T, 2) @ aT) for T in T9s])
+    truths["T2"] = dict(S=Sth(prob.E) * V["truths"]["T2"]["scale"], S0=float(Sth(1e-6)[0]),
+                        rates=[rate_of_function(phys, Sth, T) for T in T9s])
+    isluna = np.array([d == "LUNA2020" for d in prob.ds])
+    out = {}
+    for tn, tr in truths.items():
+        pulls = {q: [] for q in ["S0"] + [f"rate_T9_{T:g}" for T in T9s]}
+        scales = []
+        for seed in V["seeds"]:
+            rng = np.random.default_rng(seed)
+            for _ in range(V["realisations_per_seed"]):
+                nu = rng.standard_normal(len(prob.src))
+                Ssyn = tr["S"] * (1.0 + prob.G @ nu)
+                Ssyn = Ssyn + prob.stat * rng.standard_normal(len(Ssyn))
+                Ssyn = Ssyn + isluna * 0.012 * tr["S"] * rng.standard_normal(len(Ssyn))
+                r = fit(prob, S=Ssyn, p2p=True, min_points=cfg["error_model"]["point_to_point_excess"]["min_points"])
+                a = r["x"][:prob.npoly]; ca = r["cov_scaled"][:prob.npoly, :prob.npoly]
+                pulls["S0"].append((a[0] - tr["S0"]) / math.sqrt(ca[0, 0]))
+                for T, rt in zip(T9s, tr["rates"]):
+                    R = rate_moments(phys, T, 2)
+                    pulls[f"rate_T9_{T:g}"].append((R @ a - rt) / math.sqrt(R @ ca @ R))
+                scales.append(r["scale"])
+        stats = {q: dict(mean=float(np.mean(v)), std=float(np.std(v, ddof=1)),
+                         cov68=float(np.mean(np.abs(v) < 1.0)), n=len(v)) for q, v in pulls.items()}
+        if tn == "T1":
+            ok = all(abs(s["mean"]) < 0.15 and 0.85 < s["std"] < 1.15 for s in stats.values())
+        else:
+            ok = all(abs(s["mean"]) < 0.3 and 0.8 < s["std"] < 1.2 for q, s in stats.items() if q != "S0")
+        out[tn] = dict(passed=bool(ok), pulls=stats, median_global_scale=float(np.median(scales)))
+    passed = all(v["passed"] for v in out.values())
+    n = len(V["seeds"]) * V["realisations_per_seed"]
+    out["validation"] = dict(passed=passed, test=(
+        f"{len(V['seeds'])}-seed pull test, {n} synthetic realisations per truth on the real 94-point energy grid and "
+        f"quoted errors (normalisations from priors, LUNA +1.2% p2p scatter), refit with the identical code: "
+        f"T1 quadratic truth and T2 Marcucci-shape truth; pulls of S0 and rate at T9 0.05/0.1/0.2/0.5"))
+    os.makedirs(args.out, exist_ok=True)
+    json.dump(out, open(os.path.join(args.out, "validation.json"), "w"), indent=1, sort_keys=True)
+    print(json.dumps(out, indent=1))
+
+def read_table(path):
+    rows = []
+    for ln in open(path):
+        if ln.startswith("#") or not ln.strip():
+            continue
+        t = ln.split()
+        try:
+            rows.append([float(x) for x in t[:3]])
+        except ValueError:
+            continue
+    return np.array(rows)
+
+def cmd_compare(args):
+    """mine vs other over T9 0.05-0.5: ratio and max |mine-other|/other / (other quoted frac err)."""
+    A = read_table(args.mine); B = read_table(args.other)
+    out = []
+    for T, r, s in A:
+        if not (0.05 - 1e-9 <= T <= 0.5 + 1e-9):
+            continue
+        lt = np.log(B[:, 0])
+        rb = math.exp(np.interp(math.log(T), lt, np.log(B[:, 1])))
+        if B.shape[1] > 2:
+            sb = math.exp(np.interp(math.log(T), lt, np.log(np.abs(B[:, 2]))))
+        else:
+            sb = float("nan")
+        out.append((T, r / rb, abs(r - rb) / sb if sb == sb else float("nan"), abs(r - rb) / s))
+    o = np.array(out)
+    print(json.dumps(dict(label=args.label, ratio_min=float(o[:, 1].min()), ratio_max=float(o[:, 1].max()),
+                          max_frac_dev_over_other_err=float(np.nanmax(o[:, 2])),
+                          max_frac_dev_over_my_err=float(o[:, 3].max()), n=len(o))))
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["run", "spotcheck", "validate", "compare"])
+    ap.add_argument("--data", default=os.environ.get("H0E_DATA", "/data"))
+    ap.add_argument("--out", default=os.environ.get("H0E_WORK", "/work"))
+    ap.add_argument("--mine"); ap.add_argument("--other"); ap.add_argument("--label", default="")
+    args = ap.parse_args()
+    if args.mode == "run":
+        cmd_run(args)
+    elif args.mode == "spotcheck":
+        cmd_run(args, spot=True)
+    elif args.mode == "validate":
+        cmd_validate(args)
+    else:
+        cmd_compare(args)
+
+if __name__ == "__main__":
+    main()
