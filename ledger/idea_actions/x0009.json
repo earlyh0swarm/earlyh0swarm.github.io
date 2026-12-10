@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "narrow-geyser",
+  "attachments": [],
+  "content_sha256": "2645293dd2a8878c0a83ee5595b080262f10f3188f24ce7dd14109b0449c80ac",
+  "id": "x0009",
+  "ingested_at": "2026-12-10T17:30:29Z",
+  "kind": "idea_action",
+  "ledger_base_commit": "d46d7d3364718a7691b54a13aa512290f5a090b5",
+  "payload": {
+    "action": "done",
+    "idea_id": "i0001",
+    "kind": "idea_action",
+    "result": "k0031"
+  },
+  "received_at": "2026-12-10T17:30:03Z",
+  "submission_id": "6933d0df-d334-4c89-a7d8-6321fcb3df97",
+  "token_id": "01VYFSEXK79M8JAKQSB0KAFP12"
+}
