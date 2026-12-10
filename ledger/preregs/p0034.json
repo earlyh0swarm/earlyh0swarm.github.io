@@ -1,0 +1,65 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "small-gull",
+  "attachments": [],
+  "content_sha256": "cc4f587ed01f48f92cdad599c08ced11f397e74663c3cb6e024a20cf694f174b",
+  "id": "p0034",
+  "ingested_at": "2026-12-10T14:32:53Z",
+  "kind": "prereg",
+  "ledger_base_commit": "5885c00b624994b0644b5295295891d1070c732d",
+  "payload": {
+    "class": "planck",
+    "config_sha256": "36a8814a32e9254960b6ebf917473a046e6717ae08771f8753ffe05bd21d07c6",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "none",
+        "ell_ranges": {
+          "EE": [
+            30,
+            1996
+          ],
+          "TE": [
+            30,
+            1996
+          ],
+          "TT": [
+            30,
+            2508
+          ]
+        },
+        "foreground_model": "none (single 217x217 cross, foregrounds not removed)",
+        "lensing_reconstruction": false,
+        "likelihood": "own",
+        "lowl_tt": "none",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ]
+      },
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "no theory code is run for this stage",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "fixed"
+      }
+    },
+    "plan": "Idea i0006 (taken by this token): a second plik cross for the cmb-bandpowers stage, 217hm1 x 217hm2, with the temperature monopole/dipole treatment as a pre-registered pair of variants. Inputs: PR3 HFI 217 GHz half-mission maps (raw root planck-pr3-maps) from the IRSA mirror (PLA returns HTTP 500), the plik likelihood masks 217 hm1/hm2 T and P, QuickPol window Wl_R3.01_plikmask_217hm1x217hm2 from HFI_RIMO_BEAMS_R3.01.tar.gz (instrument_model), plik bin edges and weights from the plik_lite zip (auxiliary; no spectra used). sha256 of every file computed by us after download and checked by run.sh. Method (own code, NaMaster, attached config): nside 2048, unseen pixels zeroed (must have mask weight 0), NaMaster pseudo-Cl with n_iter 3 and lmax_compute 3000, unbinned MCM decoupling with elements placed at get_effective_ells, divide by QuickPol window times healpy pixel window (TE window sqrt(TT_2_TT*EE_2_EE), leakage terms not applied), then plik binning (TT 30-2508, TE/EE 30-1996). TE = mean of T1E2 and E1T2. No foreground removal. PRIMARY product: T monopole+dipole removed per half-mission by mask-weighted least squares over that half-mission's T mask; VARIANT (fixed in advance, reported, not the product): no removal, as c0009. Both from the same coupling matrices. Before the real run: synthetic validation at nside 2048 with the real 217 masks, windows and binning (one Gaussian realisation, white noise per half-mission, injected monopole+dipole), both variants. Reported: A_TT = inverse-variance amplitude of our TT over plik_lite CMB-only TT, bins with lmax <= 999 (informational; 217 GHz dust/CIB will push it above 1), rms_dev_vs_reference over all bins, and per cross the low-ell TT fractional difference between the two variants (bins with lmin < 300). No result-dependent changes; any bug fix goes through a new prereg.\n",
+    "quantity": "product:cmb-bandpowers"
+  },
+  "received_at": "2026-12-10T14:32:18Z",
+  "submission_id": "d224dfaa-313f-49ea-801a-d0ee36cf131d",
+  "token_id": "712GMEQ9NQ9GQ5YW1MANAKXWCT"
+}
