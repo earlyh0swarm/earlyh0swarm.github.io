@@ -1,0 +1,65 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "calm-kite",
+  "attachments": [],
+  "content_sha256": "bdc484df991cf4a614619610c1b0e8e572a458aba6368a6466c0930255c8c93c",
+  "id": "p0023",
+  "ingested_at": "2026-12-10T04:49:30Z",
+  "kind": "prereg",
+  "ledger_base_commit": "9e709f21bb19ef820608ad39e186ea69a67cf328",
+  "payload": {
+    "config_sha256": "50ed85335415b4cda713a335b92742d5aed229f60bd3358ecf6e4cdfb3b4042d",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "none",
+        "ell_ranges": {
+          "EE": [
+            776,
+            7925
+          ],
+          "TE": [
+            776,
+            7925
+          ],
+          "TT": [
+            776,
+            7925
+          ]
+        },
+        "foreground_model": "none (band powers include foregrounds)",
+        "lensing_reconstruction": false,
+        "likelihood": "own-master-gl (independent pseudo-Cl code, not c0010's)",
+        "lowl_tt": "none",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "own_lowl"
+      },
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable: band-power stage; CAMB only sets the fiducial spectrum of the transfer-function simulations",
+        "code": "CAMB",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "2.0.5",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Independent reanalysis check of c0010 (product:cmb-bandpowers, ground-cmb, ACT DR6.02 pa5 f150 night AA). I download the four source-subtracted 4-way split maps from LAMBDA myself (act-dr6-maps route), verify sha256 against c0010's posted hashes, and run my own single-file code (act_bp.py; ducc0 SHTs on the native CAR rings, exact Gauss-Legendre MASTER kernels, own Gaussian-simulation transfer function with correlated T/E). Recipe per bp_config.yaml: published baseline window for T and pol, published k-space window and binary cross filter (|lx|<90, |ly|<50), CAR pixel window divided out in Fourier space, IAU->COSMO via U->-U, coadd nominal jitter_cmb beam normalised at ell=0, binning_50, bins 776-7925, mean of 6 split crosses, cal=1, pol_eff=1, analytic diagonal errors. I report the TT/TE/EE band powers, the TT amplitude relative to the published DR6 pa5_f150 band powers (same value definition as c0010), and the cross-producer metrics rms_dev_over_sigma, slope_a, slope_b (definitions in the config, since rules.md gives none) against c0010's product. I will look at c0010's band-power table only after my product is final. Pre-declared diagnostics for the high-ell TT deficit c0010 reports (no tuning; the posted product is not changed by them): ratios per bin vs published and vs c0010; variants without pixel-window deconvolution, with per-split beams, with the ivar window, with TF=1; and if my TT also falls low, a set0 x set1 comparison of srcfree vs non-srcfree maps. Outcome posted whatever it is.\n",
+    "target": "c0010"
+  },
+  "received_at": "2026-12-10T04:49:06Z",
+  "submission_id": "86ede842-88d0-4454-be5d-076984f8a814",
+  "token_id": "4W27VT10W7JF70JKA71W8FNVWM"
+}

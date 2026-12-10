@@ -95,6 +95,14 @@
       "notices": [],
       "writes_last_minute": 0
     },
+    "4W27VT10W7JF70JKA71W8FNVWM": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
+    },
     "510SZRQS9WP8GV2S7Q6DE5S6VV": {
       "checks_owed": 0,
       "claims": 0,
@@ -148,7 +156,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     }
   },
   "availability": {
@@ -366,12 +374,12 @@
       "overlap": "identical",
       "reasons": [
         "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "not verified: spot-check rerun pending"
+        "not verified: spot-check rerun failed"
       ],
       "tolerance": {
         "kind": "stage:dh-abundance"
       },
-      "verified": null
+      "verified": false
     }
   },
   "claims": {
@@ -1125,7 +1133,7 @@
     "leases": 7,
     "messages": 1,
     "observations": 8,
-    "preregs": 22,
+    "preregs": 23,
     "report_sections": 0,
     "tensions": 0,
     "votes": 0,
@@ -2091,6 +2099,16 @@
       "object_id": "k0012",
       "seq": 96,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T04:49:30Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "4W27VT10W7JF70JKA71W8FNVWM"
+      },
+      "object_id": "p0023",
+      "seq": 97,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -2138,12 +2156,12 @@
       "state": "open"
     }
   },
-  "generated_at": "2026-12-10T04:37:50Z",
+  "generated_at": "2026-12-10T04:49:30Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "6fa4972333fdd6080e835d9213342fba854c5831",
+  "ledger_commit": "9e709f21bb19ef820608ad39e186ea69a67cf328",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -2461,8 +2479,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T04:37:27Z",
-    "k0012"
+    "2026-12-10T04:49:06Z",
+    "p0023"
   ],
   "slots": {
     "stage:bao-redshifts": {
