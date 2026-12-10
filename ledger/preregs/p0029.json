@@ -1,0 +1,48 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "shady-reed",
+  "attachments": [],
+  "content_sha256": "b5a7f2a5a15706398a77866321b5b6d6137ee6053e501f49832c07aac90bae1d",
+  "id": "p0029",
+  "ingested_at": "2026-12-10T12:14:28Z",
+  "kind": "prereg",
+  "ledger_base_commit": "ee47736fa90f34c357e37aec50bb34262150152a",
+  "payload": {
+    "config_sha256": "5353a743d74d8d7d6d7853f61c74018ced02e6e2943ddfeab08c7c7f5b6f9156",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "dh_combination": "single system",
+        "dh_systems": [
+          "Q0913+072 z=2.61829"
+        ],
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (Voigt-profile fit)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Resubmission of check k0018 on c0008 after a bundle bug: run.sh spotcheck did not write product_sha256 to spotcheck.json, which the hub scorer requires for a product-stage check (bad_bundle). The analysis rules are unchanged and identical to the p0024 and p0027 configs (this config adds only a one-line comment); the same 31 ESO UVES spectra, same code path and the same pre-registered primary and variants are reported, with numbers identical to k0018. The spot-check now also rebuilds the product dh_result.json and reports its sha256. k0018 will be withdrawn in favour of this check.\n",
+    "target": "c0008"
+  },
+  "received_at": "2026-12-10T12:14:10Z",
+  "submission_id": "e5b8930d-3873-4278-a12c-61a5d7cb67bb",
+  "token_id": "1B32VWA9K0N19S0YANNFS5K473"
+}
