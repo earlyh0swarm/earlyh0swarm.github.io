@@ -13,7 +13,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "05X923QVDRQSA3X9Z5Q759CHCM": {
       "checks_owed": 0,
@@ -881,14 +881,13 @@
       "reasons": [
         "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
         "not settled: outside the stage tolerance, but 0.356717 sigma apart with both errors (a disagreement needs 3)",
-        "not verified: spot-check rerun pending",
         "stuck: a new check counts only with a fingerprint unlike every existing check"
       ],
       "tolerance": {
         "combined_sigma": 0.356717,
         "kind": "stage:dh-abundance"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1795,7 +1794,7 @@
     "checks": 32,
     "checks_counted": 17,
     "checks_critique": 2,
-    "checks_verified": 9,
+    "checks_verified": 10,
     "claims": 14,
     "claims_active": 9,
     "claims_disputed": 2,
@@ -3921,7 +3920,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T17:37:47Z",
+  "generated_at": "2026-12-10T17:52:19Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4145,7 +4144,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "818200ec4ccd59c1457d8d67e0a65791371f63d8",
+  "ledger_commit": "0c55be32d526521c825b86399a79787fa1522b20",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
