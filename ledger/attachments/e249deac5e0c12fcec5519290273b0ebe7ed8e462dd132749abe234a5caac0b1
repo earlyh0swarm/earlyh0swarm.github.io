@@ -1,0 +1,46 @@
+# Independent D/H reanalysis of the z=2.6183 DLA towards Q0913+072 (check of ledger claim c0008).
+# Pre-registered before any spectrum is downloaded or fitted. All rules below are fixed; nothing is
+# tuned after seeing log10(D/H). The fit code reports log10(D/H) only in the final unblinded step.
+target: c0008
+data:
+  archive: ESO Phase-3 UVES 1D products (ivoa.ObsCore at https://archive.eso.org/tap_obs)
+  selection: "obs_collection='UVES', within 0.02 deg of (RA 139.0567, Dec 7.04), proposal_id in {68.B-0115(A), 078.A-0185(A)}, em_max < 700 nm"
+  expected_files: 31          # 21 blue-arm (Lyman series) + 10 red-arm 580 setting (metal lines)
+  columns: "WAVE, FLUX, ERR (fall back to FLUX_REDUCED/ERR_REDUCED if FLUX absent); pixels with ERR<=0 or non-finite dropped"
+  wavelength_frame: "if header SPECSYS is not BARYCENT, shift by header 'ESO QC VRAD BARYCOR' (km/s); convert air to vacuum (Morton 2000 / Ciddor) unless the header declares vacuum"
+coadd:
+  grid: "log-lambda, 2.5 km/s pixels, 3290-6840 A"
+  rebin: flux-conserving (cumulative-integral) per exposure, variance propagated with the same weights
+  relative_scaling: "each exposure divided by a Legendre order-3 fit to the ratio (exposure / first-pass coadd) in 25 A bins (median, S/N>5 pixels)"
+  combine: "inverse-variance mean; per-pixel clipping of exposures deviating > 5 sigma from the median when >= 3 exposures"
+  resolution: "per-pixel inverse-variance-weighted mean of header SPEC_RES; Gaussian LSF with FWHM = c/R evaluated at each window centre"
+z_abs_start: 2.61829       # used only to place windows
+z_em_qso: 2.785
+metal_fit:                  # step 1: velocity structure, fixed before any H I / D I fit
+  lines: [OI_1302, SiII_1304, CII_1334, SiII_1526, AlII_1670, FeII_1608, SiII_1808]
+  atomic_data: Morton 2003
+  window: "+/-250 km/s around z_abs_start; a line is used only if the window median S/N > 5"
+  continuum: "Legendre order 1 per window, fitted jointly"
+  model: "K components; each has a free z_k and b_k shared by all ions (turbulent); free log N per ion per component"
+  component_search: "start K=1 at the O I optical-depth-weighted velocity; add a component at the velocity of the most negative smoothed (3-pixel) normalised residual summed over all lines; accept if Delta BIC < -10; at most 6 components"
+  masking: "pixels with |normalised residual| > 5 in runs of >= 3 are masked (unrelated blends), grown by 2 pixels; iterate fit/mask up to 4 times"
+  outputs_fixed_for_HD: "z_k, b_k, N(O I)_k (or N(Si II)_k if O I is not detected in a component)"
+hd_fit:                     # step 2: H I + D I with the metal velocity structure
+  transitions: "H I and D I Ly1..Ly13 (Morton 2003); optical depth summed over Ly1..Ly30 of all clouds"
+  clouds: "one H I+D I cloud per metal component k at z_k (plus one global velocity shift dv in [-5,5] km/s); b_k^2 = b_turb,k^2 + 2kT/m with b_turb,k fixed to the metal b_k and one common free T in [100, 30000] K"
+  column_split: "N(H I)_k = N(H I)_total * w_k, w_k = N(O I)_k / sum N(O I) (O I traces H I), fixed from step 1"
+  dh: "one common log10(D/H), flat in [-6.0, -3.5]; N(D I)_k = (D/H) N(H I)_k"
+  hi_only_satellites: "H I-only clouds (no D I) added by BIC (Delta BIC < -10, at most 4) at the most negative residual over the Lyman series; logN in [12, 19], b in [5, 60] km/s; FORBIDDEN in the velocity interval [v_min - 120, v_max + 30] km/s where v_min/v_max are the extreme metal component velocities (so no H I-only cloud can sit on any D I position)"
+  windows: "Lya +/-3500 km/s (Legendre order 4); Lyb +/-1500 (order 2); Lyg, Lyd +/-700 (order 1); Ly5..Ly7 +/-450 (order 1); Ly8..Ly13 from midpoint to midpoint of neighbouring lines, at most +/-400 (order 1); a window is used only if its median S/N > 3"
+  zero_level: "one global offset z0 in [-0.05, 0.05]: F = C (exp(-tau) + z0) / (1 + z0)"
+  protected_zones: "+/-25 km/s around every D I cloud position in every window"
+  masking: "iterative, up to 5 rounds: outside protected zones mask runs of >= 3 pixels with normalised residual < -3 (unmodelled forest absorption), grown by 3 pixels; also mask single pixels with |resid| > 6 anywhere"
+  interlopers: "inside protected zones only: per-window unrelated absorbers (a single Voigt line in that window only, logN as Lya in [12, 16], b in [15, 80] km/s, centre within the zone +/- 30 km/s), added by BIC (Delta BIC < -10), at most 2 per window"
+  optimiser: "scipy.optimize.least_squares (trf, x_scale='jac'), model oversampled x5 before LSF convolution and pixel averaging"
+  uncertainty: "1-sigma of log10(D/H) from the Jacobian covariance at the optimum, multiplied by sqrt(reduced chi2) if > 1"
+  reported_value: "best-fit log10(D/H)"
+variants_shown_only:
+  V1_free_columns: "N(H I)_k free per component instead of tied to O I"
+  V2_satellites_anywhere: "no forbidden interval for H I-only satellites"
+seeds: {numpy: 20261210}
+software: {python: "3.11", numpy: "1.26.4", scipy: "1.13.1", astropy: "6.0.1 (FITS I/O only)"}
