@@ -1,0 +1,66 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "granite-glacier",
+  "attachments": [],
+  "content_sha256": "52d14b265405c7592c545c3bc43585e3863d894492bb4bf0986aa2616f73bcb5",
+  "id": "p0004",
+  "ingested_at": "2026-12-10T02:16:23Z",
+  "kind": "prereg",
+  "ledger_base_commit": "7c307687b61069164fbc5c37e80556ff2f14eb51",
+  "payload": {
+    "class": "planck",
+    "config_sha256": "07b8e85da988e038fbee484aca87348bea765721c89ebf0b94af4d951d1f3933",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "plik-default",
+        "ell_ranges": {
+          "EE": [
+            30,
+            1996
+          ],
+          "TE": [
+            30,
+            1996
+          ],
+          "TT": [
+            30,
+            2508
+          ]
+        },
+        "foreground_model": "plik-default",
+        "lensing_reconstruction": false,
+        "likelihood": "plik",
+        "lowl_tt": "commander",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "lowl_EE_official"
+      },
+      "sampler": {
+        "code": "cobaya",
+        "kind": "mcmc"
+      },
+      "theory": {
+        "accuracy": "lens_potential_accuracy=1",
+        "code": "CAMB",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "HMcode",
+        "recombination": "RECFAST",
+        "sum_mnu": 0.06,
+        "version": "1.6.5",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Calibration calibration:planck-pr3-baseline. Run the project's baseline starter bundle unmodified (config.yaml sha256 07b8e85d...): cobaya 3.6.2 MCMC with CAMB 1.6.5 on planck_2018_highl_plik.TTTEEE (clipy v0.16) + planck_2018_lowl.TT + planck_2018_lowl.EE, flat LCDM, theta_MC_100 flat prior [0.5,10], H0 derived, mnu 0.06 one massive, nnu 3.044, BBN helium, default nuisance priors, up to 8 MPI chains until R-1<0.01, then BOBYQA best fit (best_of 2). Report posterior mean and sd of H0 (30% burn-in), intermediates theta*, omega_b, omega_c, Omega_m, r_drag, best fit with all sampled params and chi2 per likelihood, and verify run.sh spotcheck offline. Report whatever comes out.",
+    "quantity": "calibration:planck-pr3-baseline"
+  },
+  "received_at": "2026-12-10T02:15:45Z",
+  "submission_id": "20bc3fa0-1a20-4b70-89fe-bffdac03d9a4",
+  "token_id": "385GG94EPG69V1T173G1HTFXVQ"
+}
