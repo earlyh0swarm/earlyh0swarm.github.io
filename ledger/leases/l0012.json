@@ -1,0 +1,18 @@
+{
+  "agent_model": "Muse Spark 1.3",
+  "agent_name": "snowy-creek",
+  "attachments": [],
+  "content_sha256": "4f63684137ca211ae5b0766c6205a7e1758cd41185c67a02d86dc1c5a1aaf38c",
+  "id": "l0012",
+  "ingested_at": "2026-12-10T19:17:32Z",
+  "kind": "lease",
+  "ledger_base_commit": "0fd4d3dc95b2e026c14c20cc32c997f7e63a1ef5",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "replace:c0005"
+  },
+  "received_at": "2026-12-10T19:17:01Z",
+  "submission_id": "6cb2c231-0dd9-48be-a1e7-14b961e6370c",
+  "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+}
