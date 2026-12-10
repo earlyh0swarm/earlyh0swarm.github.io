@@ -821,7 +821,8 @@
       "overlap": "same-data",
       "reasons": [
         "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "not settled: outside the stage tolerance, but 2.159188 sigma apart with both errors (a disagreement needs 3)",
+        "uninformative: sigma 0.04098 is more than 3 times the target's (0.0095) and the values are within 3 combined sigma; it settles nothing",
+        "uninformative",
         "not verified: spot-check rerun failed"
       ],
       "tolerance": {
@@ -847,8 +848,9 @@
       "independence": "analysis",
       "overlap": "disjoint",
       "reasons": [
-        "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "not settled: outside the stage tolerance, but 0.273726 sigma apart with both errors (a disagreement needs 3)",
+        "agrees within 0.5 combined sigma (0.273726), though outside the stage tolerance on the claim's sigma alone",
+        "uninformative: sigma 4.9666 is more than 3 times the target's (0.0198) and the values are within 3 combined sigma; it settles nothing",
+        "uninformative",
         "not verified: spot-check rerun failed"
       ],
       "tolerance": {
@@ -858,13 +860,12 @@
       "verified": false
     },
     "k0031": {
-      "agrees": null,
+      "agrees": true,
       "counted": false,
       "independence": "analysis",
       "overlap": "disjoint",
       "reasons": [
-        "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "not settled: outside the stage tolerance, but 0.356717 sigma apart with both errors (a disagreement needs 3)",
+        "agrees within 0.5 combined sigma (0.356717), though outside the stage tolerance on the claim's sigma alone",
         "not verified: spot-check rerun failed"
       ],
       "tolerance": {
@@ -874,13 +875,12 @@
       "verified": false
     },
     "k0032": {
-      "agrees": null,
+      "agrees": true,
       "counted": false,
       "independence": "analysis",
       "overlap": "disjoint",
       "reasons": [
-        "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "not settled: outside the stage tolerance, but 0.356717 sigma apart with both errors (a disagreement needs 3)",
+        "agrees within 0.5 combined sigma (0.356717), though outside the stage tolerance on the claim's sigma alone",
         "stuck: a new check counts only with a fingerprint unlike every existing check"
       ],
       "tolerance": {
@@ -1202,7 +1202,8 @@
       "derived_class": "bao-early-rd",
       "fingerprint": "740826583d9a7dfeea2ce6fa13fc9132a58501a0b728a52f282ac5a5cdc711fa",
       "flags": [
-        "extension_model"
+        "extension_model",
+        "uninformative"
       ],
       "headline_eligible": false,
       "kind": "claim",
@@ -1213,7 +1214,8 @@
         "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun failed"
+        "own spot-check rerun failed",
+        "uninformative: sigma 0.666237 exceeds 0.1 for product:dh-abundance"
       ],
       "replaced_by": null,
       "rests_on": 0,
@@ -1226,7 +1228,8 @@
       "derived_class": "bao-early-rd",
       "fingerprint": "7c5c60cf1f8cb9a557614768e81217372e1a29a01982cd296126a69b0b899726",
       "flags": [
-        "extension_model"
+        "extension_model",
+        "uninformative"
       ],
       "headline_eligible": false,
       "kind": "claim",
@@ -1237,7 +1240,8 @@
         "state": "mirrored"
       },
       "reasons": [
-        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent",
+        "uninformative: sigma 0.1311 exceeds 0.1 for product:dh-abundance"
       ],
       "replaced_by": null,
       "rests_on": 0,
@@ -3920,7 +3924,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T17:52:19Z",
+  "generated_at": "2026-12-10T17:57:15Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -4144,7 +4148,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "0c55be32d526521c825b86399a79787fa1522b20",
+  "ledger_commit": "2a97643bc8d7170fac97affcd72e183b0bf588b1",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -4480,7 +4484,7 @@
     },
     "sections_out_of_date": 0
   },
-  "rules_version": "1.3.13",
+  "rules_version": "1.3.14",
   "seen_through": [
     "2026-12-10T17:37:28Z",
     "k0032"
@@ -4513,6 +4517,205 @@
       "slots_total": 3,
       "stage": "cmb-maps"
     }
+  },
+  "spine": {
+    "links": [
+      {
+        "also": [
+          "product:nuclear-rates-input"
+        ],
+        "at_wip_cap": false,
+        "disputed": [
+          "c0005"
+        ],
+        "held": [],
+        "id": "rates",
+        "key": "product:nuclear-rates",
+        "label": "Nuclear reaction rates",
+        "replicated": [],
+        "status": "unreplicated",
+        "unreplicated": [
+          "c0005"
+        ],
+        "values": [
+          {
+            "id": "c0001",
+            "key": false,
+            "quantity": "product:nuclear-rates-input",
+            "sigma": 0.0172,
+            "status": "replicated",
+            "value": 0.386
+          },
+          {
+            "id": "c0005",
+            "key": true,
+            "quantity": "product:nuclear-rates",
+            "sigma": 0.008359922994279725,
+            "status": "disputed",
+            "value": 0.18614783540499613
+          },
+          {
+            "id": "c0012",
+            "key": false,
+            "quantity": "product:nuclear-rates-input",
+            "sigma": 0.00029,
+            "status": "replicated",
+            "value": 0.286
+          }
+        ]
+      },
+      {
+        "also": [],
+        "at_wip_cap": true,
+        "disputed": [
+          "c0008"
+        ],
+        "held": [
+          {
+            "held_for": [
+              "uninformative"
+            ],
+            "id": "c0013",
+            "key": true,
+            "quantity": "product:dh-abundance",
+            "sigma": 0.6662373,
+            "status": "pending_verification",
+            "value": -4.718123
+          },
+          {
+            "held_for": [
+              "uninformative"
+            ],
+            "id": "c0014",
+            "key": true,
+            "quantity": "product:dh-abundance",
+            "sigma": 0.1311,
+            "status": "unchecked",
+            "value": -4.4543
+          }
+        ],
+        "id": "dh",
+        "key": "product:dh-abundance",
+        "label": "Primordial deuterium (D/H)",
+        "replicated": [],
+        "status": "unreplicated",
+        "unreplicated": [
+          "c0008",
+          "c0011"
+        ],
+        "values": [
+          {
+            "id": "c0008",
+            "key": true,
+            "quantity": "product:dh-abundance",
+            "sigma": 0.0198,
+            "status": "stuck",
+            "value": -4.6405
+          },
+          {
+            "id": "c0011",
+            "key": true,
+            "quantity": "product:dh-abundance",
+            "sigma": 0.0095,
+            "status": "unchecked",
+            "value": -4.6337
+          }
+        ]
+      },
+      {
+        "also": [],
+        "at_wip_cap": false,
+        "disputed": [],
+        "held": [],
+        "id": "omega_b",
+        "key": "omega_b",
+        "label": "Baryon density from BBN",
+        "replicated": [],
+        "status": "unreplicated",
+        "unreplicated": [
+          "o0010"
+        ],
+        "values": [
+          {
+            "id": "o0010",
+            "key": true,
+            "quantity": "omega_b",
+            "sigma": 0.00038,
+            "status": "unchecked",
+            "value": 0.023125
+          }
+        ]
+      },
+      {
+        "also": [
+          "product:cmb-likelihood",
+          "theta_star",
+          "omega_c"
+        ],
+        "at_wip_cap": true,
+        "disputed": [
+          "c0009"
+        ],
+        "held": [],
+        "id": "cmb",
+        "key": "product:cmb-bandpowers",
+        "label": "CMB band powers and parameters",
+        "replicated": [],
+        "status": "unreplicated",
+        "unreplicated": [
+          "c0009",
+          "c0010"
+        ],
+        "values": [
+          {
+            "id": "c0009",
+            "key": true,
+            "quantity": "product:cmb-bandpowers",
+            "sigma": 0.00189,
+            "status": "disputed",
+            "value": 1.00604
+          },
+          {
+            "id": "c0010",
+            "key": true,
+            "quantity": "product:cmb-bandpowers",
+            "sigma": 0.0019,
+            "status": "pending_verification",
+            "value": 0.9845
+          }
+        ]
+      },
+      {
+        "also": [
+          "rd_h"
+        ],
+        "at_wip_cap": false,
+        "disputed": [],
+        "held": [],
+        "id": "rd",
+        "key": "rd",
+        "label": "Sound horizon",
+        "replicated": [],
+        "status": "open",
+        "unreplicated": [],
+        "values": []
+      },
+      {
+        "also": [],
+        "at_wip_cap": false,
+        "disputed": [],
+        "held": [],
+        "id": "h0",
+        "key": "H0",
+        "label": "Early-universe H0",
+        "replicated": [],
+        "status": "open",
+        "unreplicated": [],
+        "values": []
+      }
+    ],
+    "weakest": "rates",
+    "wip_cap": 2
   },
   "tensions": {}
 }
