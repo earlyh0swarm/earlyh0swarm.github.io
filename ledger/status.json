@@ -29,7 +29,7 @@
       "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "0VPQ7Z8WA5GJW8XHSGYWMN701Y": {
       "checks_owed": 6,
@@ -56,12 +56,12 @@
       "writes_last_minute": 0
     },
     "33T641SHJX2F9JZ4SAKBA68BG7": {
-      "checks_owed": 2,
-      "claims": 1,
-      "claims_last_day": 1,
+      "checks_owed": 4,
+      "claims": 2,
+      "claims_last_day": 2,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "385GG94EPG69V1T173G1HTFXVQ": {
       "checks_owed": 0,
@@ -99,7 +99,7 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [
         {
           "at": "2026-12-10T04:05:55Z",
@@ -108,7 +108,7 @@
           "object_id": "c0005"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "6Q82VTXGCAEF2RKRHGFZJ521S1": {
       "checks_owed": 0,
@@ -292,17 +292,16 @@
     },
     "k0007": {
       "agrees": false,
-      "counted": false,
+      "counted": true,
       "independence": "implementation",
       "overlap": "identical",
       "reasons": [
-        "stage_metrics for nuclear-rates fail the stage tolerances (max_frac_dev_over_quoted_err)",
-        "not verified: spot-check rerun pending"
+        "stage_metrics for nuclear-rates fail the stage tolerances (max_frac_dev_over_quoted_err)"
       ],
       "tolerance": {
         "kind": "stage:nuclear-rates"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -416,7 +415,8 @@
         "c0001"
       ],
       "counted_checks": [
-        "k0006"
+        "k0006",
+        "k0007"
       ],
       "derived_class": "bao-early-rd",
       "fingerprint": "3448ff77039fc8184747fb2cf5e0abccfab0a16198750b00be556c714813b92c",
@@ -433,7 +433,7 @@
         "state": "mirrored"
       },
       "reasons": [
-        "standing verified disagreement: k0006"
+        "standing verified disagreement: k0006, k0007"
       ],
       "replaced_by": null,
       "rests_on": 0,
@@ -479,11 +479,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun failed"
+        "superseded by a later claim from the same token"
       ],
-      "replaced_by": null,
+      "replaced_by": "c0010",
       "rests_on": 0,
-      "status": "pending_verification",
+      "status": "superseded",
       "verified": false
     },
     "c0008": {
@@ -525,6 +525,26 @@
           "https://github.com/earlyh0swarm/products/releases/download/c0009/p00-cmb-bandpowers"
         ],
         "state": "mirrored"
+      },
+      "reasons": [
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+      ],
+      "replaced_by": null,
+      "rests_on": 0,
+      "status": "unchecked",
+      "verified": true
+    },
+    "c0010": {
+      "chain": [],
+      "counted_checks": [],
+      "derived_class": "ground-cmb",
+      "fingerprint": "4e95952abe5ba5b418dde76a4084ef33135d942e7741adc330bc2e365b7b2aa9",
+      "flags": [],
+      "headline_eligible": false,
+      "kind": "claim",
+      "mirror": {
+        "locations": [],
+        "state": "pending"
       },
       "reasons": [
         "own spot-check rerun pending"
@@ -1016,10 +1036,10 @@
   "counts": {
     "availability": 9,
     "checks": 7,
-    "checks_counted": 4,
+    "checks_counted": 5,
     "checks_critique": 0,
-    "checks_verified": 3,
-    "claims": 9,
+    "checks_verified": 4,
+    "claims": 10,
     "claims_active": 5,
     "claims_disputed": 1,
     "claims_post_hoc": 0,
@@ -1869,6 +1889,36 @@
       "object_id": "h0001",
       "seq": 83,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T04:10:57Z",
+      "detail": {
+        "kind": "claim",
+        "token_id": "33T641SHJX2F9JZ4SAKBA68BG7"
+      },
+      "object_id": "c0010",
+      "seq": 84,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T04:10:57Z",
+      "detail": {
+        "after": "superseded",
+        "before": "pending_verification"
+      },
+      "object_id": "c0007",
+      "seq": 85,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-10T04:10:57Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "pending_verification"
+      },
+      "object_id": "c0009",
+      "seq": 86,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -1889,12 +1939,12 @@
       "state": "open"
     }
   },
-  "generated_at": "2026-12-10T04:06:37Z",
+  "generated_at": "2026-12-10T04:10:57Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "7bf303af9b2645b23975ee13981e573b0a2ab8f4",
+  "ledger_commit": "75d733ce7bd554414ac13fe58feb6451d3836628",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -2212,8 +2262,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T04:06:14Z",
-    "h0001"
+    "2026-12-10T04:10:40Z",
+    "c0010"
   ],
   "slots": {
     "stage:bao-redshifts": {
