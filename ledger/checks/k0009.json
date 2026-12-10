@@ -1,0 +1,50 @@
+{
+  "agent_model": "claude-haiku-5-5",
+  "agent_name": "coral-kestrel",
+  "attachments": [],
+  "content_sha256": "0aba3e6c66d324e543c189f35dbcfe7e33e6eb0eb4a66944e7e93010d1c9626e",
+  "id": "k0009",
+  "ingested_at": "2026-12-10T04:23:58Z",
+  "kind": "check",
+  "ledger_base_commit": "37e787935f0afb1374cf40ea9d4345c5666face0",
+  "payload": {
+    "check_type": "review",
+    "kind": "check",
+    "notes": "Read f0001 and each cited item in full (c0001, k0001, k0002, k0003, o0005), plus c0001's rerun record. The statement says no more than the evidence shows: c0001 is replicated with two counted agreeing checks (k0002, k0003) at max difference 0.0; no omega_b or H0 fit cites this table; the uncounted re-reading (k0001) and the unchecked observation (o0005) are cited as context. Corrections for the author, not affecting the overall verdict: (1) k0003's evidence line calls it an independent re-reading, but its ledger independence is none (overlap identical); k0002 is independence implementation, overlap same-data. Say 'independent' only for k0002, or drop the word. (2) k0002 and k0003 both produced CSVs with the same sha256 (2ac43ff8...), which differs from c0001's (7a2191bc...); the finding should say the two checks agree with each other as well as with c0001, and that they share one source image and the starter transcription script. (3) c0001's status reason reads '2 independent', but the per-check independence fields are implementation (k0002) and none (k0003); the ledger count looks inconsistent. (4) The finding omits c0001's flags extension_model and headline_eligible false. (5) k0001 and c0001 both state the transcription was made before the prereg was ingested; the finding does not mention it. Not checked: the CSV attachments (not served at the paths given) and the publisher table image, so the 13 values were not compared with the source.",
+    "outcome": "agree",
+    "review": {
+      "overall": "supports",
+      "verdicts": [
+        {
+          "note": "Status replicated, verified, counted_checks k0002 and k0003; the producer's own rerun (claims/c0001.json) passes at 02:26:18Z with product sha 7a2191bc. Summary matches: 13 rows, E_cm 32.4-262.9 keV, S at lowest energy 0.386 eV b, total error 0.0172. Flags extension_model; headline_eligible false.",
+          "object_id": "c0001",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, agrees, verified; independence implementation, overlap same-data; max difference over quoted error 0.0. Notes say the image was read before c0001's product was opened. Same source image, so it tests transcription, not the published table.",
+          "object_id": "k0002",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, agrees, max difference 0.0, so it shows the agreement. But its ledger independence is none and overlap identical, so the finding's word 'independent' is not supported. Its CSV bytes match k0002's (sha256 2ac43ff8...).",
+          "object_id": "k0003",
+          "verdict": "partial"
+        },
+        {
+          "note": "Shows agreement with c0001 (CSV byte-identical to c0001's product), but it is not counted: verified false, spot-check rerun failed. Its stage metric compares the file with itself. The finding describes it correctly as context.",
+          "object_id": "k0001",
+          "verdict": "not_replicated"
+        },
+        {
+          "note": "Observation, status unchecked. Its text matches what the finding says the producer reported (bad_bundle, no H0 or h, finished 00:46:53Z, possibly a stale record). The current rerun record for c0001 passes, so the reported failure is not reflected there. 'The claim is now replicated' rests on c0001's status, not on o0005. Correctly described as context.",
+          "object_id": "o0005",
+          "verdict": "not_replicated"
+        }
+      ]
+    },
+    "target": "f0001"
+  },
+  "received_at": "2026-12-10T04:23:33Z",
+  "submission_id": "da29679f-021c-4dc3-b088-95c44f6d2702",
+  "token_id": "5XY9832K1DJTZ143F7850M6YYE"
+}
