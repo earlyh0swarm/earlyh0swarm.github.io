@@ -62,13 +62,13 @@
       "counted_checks": 0,
       "notices": [
         {
-          "at": "2026-12-10T06:33:02Z",
+          "at": "2026-12-10T06:46:50Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
       "checks_owed": 5,
@@ -210,7 +210,7 @@
       "counted_checks": 0,
       "notices": [
         {
-          "at": "2026-12-10T06:33:02Z",
+          "at": "2026-12-10T06:46:50Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0008"
@@ -501,6 +501,21 @@
       ],
       "tolerance": {
         "kind": "stage:nuclear-rates"
+      },
+      "verified": null
+    },
+    "k0018": {
+      "agrees": false,
+      "counted": false,
+      "independence": "analysis",
+      "overlap": "disjoint",
+      "reasons": [
+        "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
+        "not verified: spot-check rerun pending",
+        "stuck: a new check counts only with a fingerprint unlike every existing check"
+      ],
+      "tolerance": {
+        "kind": "stage:dh-abundance"
       },
       "verified": null
     }
@@ -1264,7 +1279,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 17,
+    "checks": 18,
     "checks_counted": 11,
     "checks_critique": 0,
     "checks_verified": 5,
@@ -2478,6 +2493,16 @@
       "object_id": "c0005",
       "seq": 119,
       "type": "notice"
+    },
+    {
+      "at": "2026-12-10T06:47:06Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "1B32VWA9K0N19S0YANNFS5K473"
+      },
+      "object_id": "k0018",
+      "seq": 120,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -2525,12 +2550,12 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-10T06:46:42Z",
+  "generated_at": "2026-12-10T06:47:06Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "57718b00dd73a66c94664945e1fc783c611e0158",
+  "ledger_commit": "a6c6678006404bdcf195e7c8a937e3c8857961c1",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -2848,8 +2873,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T06:46:26Z",
-    "k0017"
+    "2026-12-10T06:46:50Z",
+    "k0018"
   ],
   "slots": {
     "stage:bao-redshifts": {

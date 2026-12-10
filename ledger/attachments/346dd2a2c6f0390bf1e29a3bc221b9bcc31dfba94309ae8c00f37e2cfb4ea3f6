@@ -1,0 +1,188 @@
+[
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T19:31:59.704",
+  "sha256": "065a04f7a8c93e06255f47688c498f4905aec68277352b089afe6f593cfc3128",
+  "dest": "ADP.2020-07-06T19:31:59.704.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T19:31:59.704, 1967040 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T19:31:59.708",
+  "sha256": "d94f8e3742c02ba47113c8c8047e36c5f29fb9a508b3c2ca98da6f7c9f418ee7",
+  "dest": "ADP.2020-07-06T19:31:59.708.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T19:31:59.708, 1189440 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T19:31:59.711",
+  "sha256": "901d9db0a301a9a744e871f4f9b1fd2f12ddfb664e19c5637086954ccb20b1b2",
+  "dest": "ADP.2020-07-06T19:31:59.711.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T19:31:59.711, 1189440 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T19:31:59.714",
+  "sha256": "91b8f939d6521b3e34a533b5fb352683ed527ca82389515f091a44f3574d6d21",
+  "dest": "ADP.2020-07-06T19:31:59.714.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T19:31:59.714, 1967040 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T19:38:54.101",
+  "sha256": "fd23c0e20db7b7b1f41df7140588586ca98a57b490722b286f8bfe5cfe9ec352",
+  "dest": "ADP.2020-07-06T19:38:54.101.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T19:38:54.101, 1192320 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T19:38:54.104",
+  "sha256": "19abe8e654e0a0cae24dd05b09ca8c1f520e9e14db9bdd8b9030c244b30c61a0",
+  "dest": "ADP.2020-07-06T19:38:54.104.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T19:38:54.104, 1964160 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:20:43.271",
+  "sha256": "6d8b125bb0e785eda6012a159ab3ceef5de4b3e68b318fe6d904a1bc3103dc2f",
+  "dest": "ADP.2020-07-06T20:20:43.271.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:20:43.271, 1189440 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:20:43.274",
+  "sha256": "0adbca97165a3f3b476e5ad39c7297f6cbb99848d54fe5bcfa4e21bddf042943",
+  "dest": "ADP.2020-07-06T20:20:43.274.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:20:43.274, 1961280 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:21:14.981",
+  "sha256": "53fcca995891bd5d45765e161b62798ca60c204173dd8340563a4c1cb6a55f86",
+  "dest": "ADP.2020-07-06T20:21:14.981.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:21:14.981, 1189440 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:21:14.984",
+  "sha256": "af7c7756074c7e272bcf5b6cd00afb9bd011fa3a3c2e7f387c7983c414d99ea2",
+  "dest": "ADP.2020-07-06T20:21:14.984.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:21:14.984, 1964160 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:21:14.988",
+  "sha256": "4e70679a4fcd2a3106ca145cd431e166d162bd5c52edafbc82c4621e0524fe62",
+  "dest": "ADP.2020-07-06T20:21:14.988.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:21:14.988, 1964160 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:21:14.992",
+  "sha256": "a55b6c45bc1a955abe12edc80db21b6781642eff116ad770202667a19becc5e4",
+  "dest": "ADP.2020-07-06T20:21:14.992.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:21:14.992, 1189440 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:21:51.361",
+  "sha256": "e74cb71c8b8619bce0e23f14f1e1b2a52484597411cbc1942c2f5dab533ca552",
+  "dest": "ADP.2020-07-06T20:21:51.361.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:21:51.361, 1964160 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:21:51.372",
+  "sha256": "c6c863caa5857d1982e0dfcf08a6c576c8ead0abffc1d553fe45b0be810c6c03",
+  "dest": "ADP.2020-07-06T20:21:51.372.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:21:51.372, 1186560 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:21:51.375",
+  "sha256": "9f6e96fafecbcb87b8238137ee9611990de54a15761aa8963590f02bb7f7f8ca",
+  "dest": "ADP.2020-07-06T20:21:51.375.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:21:51.375, 1192320 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:22:57.967",
+  "sha256": "80153691c9a3f09ef7f393e825c34626aaaa3ae6c9de3367ca45b8f0295545ba",
+  "dest": "ADP.2020-07-06T20:22:57.967.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:22:57.967, 1186560 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:23:47.894",
+  "sha256": "e985559592153b8cbb928d3ef21d398535148b8a2a24799e90a0534289d820e3",
+  "dest": "ADP.2020-07-06T20:23:47.894.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:23:47.894, 1186560 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:24:33.053",
+  "sha256": "af934905b85d54c7e399082ed1c12ba023a34a3907dd5c7a06fb346c9a9f5abf",
+  "dest": "ADP.2020-07-06T20:24:33.053.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:24:33.053, 1177920 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:26:18.748",
+  "sha256": "d07bf99d10cf2c442351f2196cd43736ec4dfa0e90ab098b267fe1afc023c095",
+  "dest": "ADP.2020-07-06T20:26:18.748.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:26:18.748, 1186560 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:26:18.759",
+  "sha256": "6d5744e95e84482ccb688c082ac702a06bfb5a3a0fe70c09757ba02f2706f4b8",
+  "dest": "ADP.2020-07-06T20:26:18.759.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:26:18.759, 1186560 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T20:26:18.762",
+  "sha256": "eeafc0dc200d5eba062e8ba12ca2d0e5b2a1535113d68f2cf92a1f8255160c6f",
+  "dest": "ADP.2020-07-06T20:26:18.762.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T20:26:18.762, 1186560 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-07-06T21:19:15.133",
+  "sha256": "19b53b3ea49a8bd71fc96a2b8f40689c5526d0e504bd6d64f523dad3452885ab",
+  "dest": "ADP.2020-07-06T21:19:15.133.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-07-06T21:19:15.133, 1186560 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-08-12T08:06:10.386",
+  "sha256": "8032e5aed9ad37186c8c781a5a83c4961c3b53f7145765bc6338ba2379b0f9d7",
+  "dest": "ADP.2020-08-12T08:06:10.386.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-08-12T08:06:10.386, 1192320 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-08-12T08:06:10.392",
+  "sha256": "8ea38429f6cb982f1cb1d1bd49c6228f70efc65a6778504d3d2a1ae8360cd26e",
+  "dest": "ADP.2020-08-12T08:06:10.392.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-08-12T08:06:10.392, 1192320 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-08-12T08:24:36.176",
+  "sha256": "0a499cd67fe21cd10a52cb2fcfd0a4b16d9aaf81dca779e7ddad1c40b6506f48",
+  "dest": "ADP.2020-08-12T08:24:36.176.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-08-12T08:24:36.176, 1082880 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-11-11T16:11:42.314",
+  "sha256": "3effaaf7be89897d4160ceefe43c8b526248c01ad98774f9fc34fdf203a823cd",
+  "dest": "ADP.2020-11-11T16:11:42.314.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-11-11T16:11:42.314, 1923840 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-11-11T16:11:42.318",
+  "sha256": "73fc1385833368783b6848f7d1e95b0bbe4c3fd1395b9844a5fdd98b6312ebfa",
+  "dest": "ADP.2020-11-11T16:11:42.318.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2020-11-11T16:11:42.318, 1189440 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2021-08-26T17:15:08.058",
+  "sha256": "fabb49f59473d2e8568db5b1ff69e8575508b1ce5b9f5b07f2fa4b4315d4384d",
+  "dest": "ADP.2021-08-26T17:15:08.058.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2021-08-26T17:15:08.058, 1080000 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2021-10-04T10:15:27.429",
+  "sha256": "b85daf804817f0b6521428400ce35a08824befd9477d3163ac38ac86e311816e",
+  "dest": "ADP.2021-10-04T10:15:27.429.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2021-10-04T10:15:27.429, 1918080 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2021-10-04T10:15:27.461",
+  "sha256": "9649bfdcc9db598b7aace0231a06234674a7dd4015b1ba1b48b35c7c32e21ad1",
+  "dest": "ADP.2021-10-04T10:15:27.461.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2021-10-04T10:15:27.461, 1920960 bytes"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2021-10-25T17:13:38.348",
+  "sha256": "1190d47f39fe9b9869e1a8aa9c5b44fe9d385c70cb20952685e52ae9f8fb5160",
+  "dest": "ADP.2021-10-25T17:13:38.348.fits",
+  "note": "ESO Phase-3 UVES 1D product ADP.2021-10-25T17:13:38.348, 1080000 bytes"
+ }
+]

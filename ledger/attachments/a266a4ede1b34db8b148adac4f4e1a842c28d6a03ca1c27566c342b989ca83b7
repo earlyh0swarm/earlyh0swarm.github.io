@@ -1,0 +1,856 @@
+#!/usr/bin/env python3
+"""Independent D/H fit of the z=2.618 DLA towards Q0913+072 from ESO Phase-3 UVES 1D spectra.
+
+Steps (rules fixed in dh_metaltied.yaml before any download or fit):
+  coadd   : air->vacuum, barycentric shift (header QC VRAD BARYCOR), flux-conserving rebin to a
+            2.5 km/s log-lambda grid, relative scaling, clipped inverse-variance co-add.
+  metals  : velocity structure (z_k, b_k) and O I column fractions from metal lines (BIC).
+  hd      : joint H I + D I Lyman-series fit on that fixed structure; one common D/H and T.
+  spot    : chi2 at a posted best fit (fit_state.json) on a freshly built co-add.
+
+Continuum Legendre coefficients are linear parameters: they are solved exactly (weighted linear
+least squares) for every set of non-linear parameters (variable projection).
+Only numpy, scipy and astropy (FITS I/O). Deterministic: no random numbers are drawn.
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.special import wofz
+
+C_KMS = 299792.458
+DV_PIX = 2.5
+LAM_LO, LAM_HI = 3290.0, 6840.0
+Z_START = 2.61829
+SEED = 20261210
+
+# ---------------------------------------------------------------- atomic data (Morton 2003)
+# H I Lyman series: (name, lambda0 [A, vacuum], f, Gamma [s^-1])
+HI = [
+    ("Lya", 1215.6701, 0.41641, 6.265e8), ("Lyb", 1025.7223, 0.079142, 1.897e8),
+    ("Lyg", 972.5368, 0.029006, 8.127e7), ("Lyd", 949.7431, 0.013945, 4.204e7),
+    ("Ly5", 937.8035, 0.0078035, 2.450e7), ("Ly6", 930.7483, 0.0048164, 1.236e7),
+    ("Ly7", 926.2257, 0.0031850, 8.255e6), ("Ly8", 923.1504, 0.0022172, 5.785e6),
+    ("Ly9", 920.9631, 0.0016062, 4.210e6), ("Ly10", 919.3514, 0.0012011, 3.160e6),
+    ("Ly11", 918.1294, 0.00092190, 2.432e6), ("Ly12", 917.1806, 0.00072310, 1.911e6),
+    ("Ly13", 916.4290, 0.00057769, 1.529e6),
+]
+RYD_LIMIT = 911.7535
+
+
+def lyman_series(nmax=30):
+    out = list(HI)
+    lam13 = HI[-1][1]
+    k = lam13 * (1 - 1.0 / 14 ** 2)      # scale so the formula matches Ly13 exactly
+    for n in range(15, nmax + 2):
+        lam = k / (1 - 1.0 / n ** 2)
+        f = HI[-1][2] * (14.0 / n) ** 3
+        g = HI[-1][3] * (14.0 / n) ** 3
+        out.append(("Ly%d" % (n - 1), lam, f, g))
+    return out
+
+
+LYMAN = lyman_series(30)
+DH_RATIO = 1215.3394 / 1215.6701      # D I / H I wavelength ratio (isotope shift, -81.6 km/s)
+M_H, M_D = 1.00794, 2.01410
+
+METALS = {
+    "OI_1302": (1302.1685, 0.0520, 5.65e8, 15.999),
+    "SiII_1304": (1304.3702, 0.0863, 1.01e9, 28.086),
+    "CII_1334": (1334.5323, 0.1278, 2.88e8, 12.011),
+    "SiII_1526": (1526.7070, 0.133, 1.13e9, 28.086),
+    "AlII_1670": (1670.7886, 1.74, 1.39e9, 26.982),
+    "FeII_1608": (1608.4508, 0.0577, 2.74e8, 55.845),
+    "SiII_1808": (1808.0129, 0.00208, 2.54e6, 28.086),
+}
+ION_OF = {k: k.split("_")[0] for k in METALS}
+
+KB_AMU = 2 * 1.380649e-23 / 1.66053907e-27 / 1e6   # 2k/m_u in (km/s)^2 per K
+
+
+# ---------------------------------------------------------------- co-add
+def air_to_vac(lam_air):
+    s = 1e4 / lam_air
+    n = 1 + 0.00008336624212083 + 0.02408926869968 / (130.1065924522 - s ** 2) + \
+        0.0001599740894897 / (38.92568793293 - s ** 2)
+    return lam_air * n
+
+
+def read_exposure(path):
+    from astropy.io import fits
+    with fits.open(path, memmap=False) as h:
+        h0, h1 = h[0].header, h[1].header
+        d = h[1].data
+        names = [n.upper() for n in d.columns.names]
+        wcol = "WAVE"
+        fcol, ecol = ("FLUX", "ERR") if "FLUX" in names else ("FLUX_REDUCED", "ERR_REDUCED")
+        lam = np.array(d[wcol][0], dtype=np.float64)
+        flux = np.array(d[fcol][0], dtype=np.float64)
+        err = np.array(d[ecol][0], dtype=np.float64)
+        ucd = str(h1.get("TUCD1", ""))
+        specsys = str(h0.get("SPECSYS", h1.get("SPECSYS", ""))).strip().upper()
+        bary = float(h0.get("HIERARCH ESO QC VRAD BARYCOR", 0.0))
+        res = float(h0.get("SPEC_RES", 40000.0))
+    if "vac" not in ucd.lower():       # Phase-3 UVES WAVE is in air (UCD em.wl;obs.atmos)
+        lam = air_to_vac(lam)
+    if specsys != "BARYCENT":
+        lam = lam * (1 + bary / C_KMS)
+    # FLUX == 0 exactly marks padding at the order/arm ends (with tiny ERR): not data
+    good = np.isfinite(lam) & np.isfinite(flux) & np.isfinite(err) & (err > 0) & (flux != 0)
+    return lam, flux, err, good, res
+
+
+def grid_edges():
+    n = int(np.floor(np.log(LAM_HI / LAM_LO) / (DV_PIX / C_KMS)))
+    edges = LAM_LO * np.exp(np.arange(n + 1) * DV_PIX / C_KMS)
+    return edges
+
+
+def rebin(lam, flux, err, good, edges):
+    """Flux-conserving rebin; returns flux, variance and covered fraction on the new grid."""
+    mid = 0.5 * (lam[1:] + lam[:-1])
+    a = np.concatenate([[lam[0] - (mid[0] - lam[0])], mid])
+    b = np.concatenate([mid, [lam[-1] + (lam[-1] - mid[-1])]])
+    a, b, f, v = a[good], b[good], flux[good], err[good] ** 2
+    nnew = len(edges) - 1
+    fs = np.zeros(nnew)
+    vs = np.zeros(nnew)
+    ws = np.zeros(nnew)
+    j0 = np.searchsorted(edges, a, side="right") - 1
+    for off in range(4):
+        j = j0 + off
+        ok = (j >= 0) & (j < nnew)
+        jj = j[ok]
+        lo = np.maximum(a[ok], edges[jj])
+        hi = np.minimum(b[ok], edges[jj + 1])
+        ov = np.clip(hi - lo, 0, None)
+        np.add.at(fs, jj, f[ok] * ov)
+        np.add.at(vs, jj, v[ok] * ov ** 2)
+        np.add.at(ws, jj, ov)
+    width = np.diff(edges)
+    cov = ws / width
+    with np.errstate(invalid="ignore", divide="ignore"):
+        fo = fs / ws
+        vo = vs / ws ** 2
+    bad = cov < 0.99
+    fo[bad] = np.nan
+    vo[bad] = np.nan
+    return fo, vo
+
+
+def legfit_ratio(lam, ratio, order):
+    x = 2 * (lam - lam.min()) / (lam.max() - lam.min()) - 1
+    return np.polynomial.legendre.legfit(x, ratio, order), lam.min(), lam.max()
+
+
+def coadd(datadir, manifest):
+    edges = grid_edges()
+    cen = np.sqrt(edges[1:] * edges[:-1])
+    F, V, R = [], [], []
+    for m in manifest:
+        lam, flux, err, good, res = read_exposure(os.path.join(datadir, m["dest"]))
+        fo, vo = rebin(lam, flux, err, good, edges)
+        F.append(fo)
+        V.append(vo)
+        R.append(res)
+    F = np.array(F)
+    V = np.array(V)
+    R = np.array(R)
+    valid = np.isfinite(F) & np.isfinite(V) & (V > 0)
+    W = np.where(valid, 1.0 / np.where(valid, V, 1.0), 0.0)
+    Fz = np.where(valid, F, 0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        first = (W * Fz).sum(0) / W.sum(0)
+        first_sn = first * np.sqrt(W.sum(0))
+    # relative scaling: Legendre order 3 to median ratio in 25 A bins (S/N > 5)
+    for i in range(len(F)):
+        ok = valid[i] & np.isfinite(first) & (first_sn > 5) & (Fz[i] / np.sqrt(np.where(valid[i], V[i], 1)) > 5)
+        if ok.sum() < 50:
+            continue
+        lo, hi = cen[ok].min(), cen[ok].max()
+        bins = np.arange(lo, hi + 25.0, 25.0)
+        xs, ys = [], []
+        for k in range(len(bins) - 1):
+            s = ok & (cen >= bins[k]) & (cen < bins[k + 1])
+            if s.sum() >= 20:
+                xs.append(np.median(cen[s]))
+                ys.append(np.median(Fz[i][s] / first[s]))
+        if len(xs) < 2:
+            continue
+        order = min(3, len(xs) - 1)
+        xs, ys = np.array(xs), np.array(ys)
+        x = 2 * (xs - lo) / (hi - lo) - 1
+        coef = np.polynomial.legendre.legfit(x, ys, order)
+        xc = np.clip(2 * (cen - lo) / (hi - lo) - 1, -1, 1)
+        scale = np.polynomial.legendre.legval(xc, coef)
+        scale = np.where(scale > 0.05, scale, np.nan)
+        F[i] = F[i] / scale
+        V[i] = V[i] / scale ** 2
+    valid = np.isfinite(F) & np.isfinite(V) & (V > 0)
+    Fz = np.where(valid, F, 0.0)
+    nexp = valid.sum(0)
+    med = np.full(F.shape[1], np.nan)
+    Fn = np.where(valid, F, np.nan)
+    many = nexp >= 3
+    with np.errstate(all="ignore"):
+        med[many] = np.nanmedian(Fn[:, many], axis=0)
+        dev = np.abs(Fn - med[None, :]) / np.sqrt(np.where(valid, V, 1.0))
+    clip = many[None, :] & valid & (dev > 5)
+    use = valid & ~clip
+    W = np.where(use, 1.0 / np.where(use, V, 1.0), 0.0)
+    wsum = W.sum(0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        flux = (W * np.where(use, F, 0.0)).sum(0) / wsum
+        err = 1.0 / np.sqrt(wsum)
+        res = (W * R[:, None]).sum(0) / wsum
+    ok = wsum > 0
+    flux[~ok] = np.nan
+    err[~ok] = np.nan
+    return {"lam": cen, "flux": flux, "err": err, "res": res, "nexp": use.sum(0), "nclip": int(clip.sum()),
+            "clip_frac": [float(clip[i].sum() / max(1, valid[i].sum())) for i in range(len(F))]}
+
+
+# ---------------------------------------------------------------- profiles
+def tau_line(lam, lam0, f, gam, logN, b, z):
+    lc = lam0 * (1 + z)
+    u = (C_KMS / b) * (lc / lam - 1.0)
+    a = gam * lam0 * 1e-13 / (4 * np.pi * b)
+    H = wofz(u + 1j * a).real
+    return 1.4974e-15 * 10 ** logN * f * lam0 / b * H
+
+
+class Segment:
+    """A fitting window: pixel indices on the co-add, oversampled model grid, LSF kernel."""
+
+    def __init__(self, name, lam, flux, err, idx, R, order, os_=5):
+        self.name = name
+        self.idx = idx
+        self.lam = lam[idx]
+        self.flux = flux[idx]
+        self.err = err[idx]
+        self.order = order
+        sig = C_KMS / R / 2.3548
+        pad = int(np.ceil(5 * sig / DV_PIX)) + 2
+        l0 = self.lam[0] * np.exp(-pad * DV_PIX / C_KMS)
+        n = len(idx) + 2 * pad
+        sub = DV_PIX / os_
+        self.os = os_
+        self.pad = pad
+        # sub-pixel centres: pixel p covers [lam_p e^{-dv/2c}, lam_p e^{+dv/2c}]
+        k = np.arange(n * os_)
+        self.fine = l0 * np.exp(((k + 0.5) * sub - DV_PIX / 2) / C_KMS)
+        half = int(np.ceil(5 * sig / sub))
+        x = np.arange(-half, half + 1) * sub
+        ker = np.exp(-0.5 * (x / sig) ** 2)
+        self.ker = ker / ker.sum()
+        xx = 2 * (self.lam - self.lam.min()) / (self.lam.max() - self.lam.min()) - 1
+        self.basis = np.polynomial.legendre.legvander(xx, order)   # (npix, order+1)
+        self.mask = np.isfinite(self.flux) & np.isfinite(self.err) & (self.err > 0)
+
+    def transmit(self, tau_fine):
+        t = np.exp(-tau_fine)
+        t = np.convolve(t, self.ker, mode="same")
+        t = t.reshape(-1, self.os).mean(1)
+        return t[self.pad:self.pad + len(self.idx)]
+
+
+def solve_continuum(seg, shape, use):
+    """Weighted linear LSQ for Legendre coefficients: flux ~ (basis @ c) * shape."""
+    A = seg.basis[use] * shape[use, None] / seg.err[use, None]
+    y = seg.flux[use] / seg.err[use]
+    c, *_ = np.linalg.lstsq(A, y, rcond=None)
+    return c
+
+
+# ---------------------------------------------------------------- metal fit
+def metal_segments(co):
+    segs = []
+    for name, (l0, f, g, m) in METALS.items():
+        lc = l0 * (1 + Z_START)
+        v = C_KMS * np.log(co["lam"] / lc)
+        idx = np.where(np.abs(v) <= 250)[0]
+        if len(idx) < 50:
+            continue
+        sn = np.nanmedian(co["flux"][idx] / co["err"][idx])
+        if not np.isfinite(sn) or sn <= 5:
+            continue
+        R = float(np.nanmedian(co["res"][idx]))
+        segs.append(Segment(name, co["lam"], co["flux"], co["err"], idx, R, 1))
+    return segs
+
+
+def metal_model(p, segs, K, masks, return_parts=False):
+    ions = sorted(set(ION_OF[s.name] for s in segs))
+    z = p[:K]
+    b = p[K:2 * K]
+    logN = p[2 * K:].reshape(len(ions), K)
+    res = []
+    parts = []
+    for s, m in zip(segs, masks):
+        l0, f, g, mass = METALS[s.name]
+        ii = ions.index(ION_OF[s.name])
+        tau = np.zeros_like(s.fine)
+        for k in range(K):
+            tau += tau_line(s.fine, l0, f, g, logN[ii, k], b[k], z[k])
+        shape = s.transmit(tau)
+        c = solve_continuum(s, shape, m)
+        model = (s.basis @ c) * shape
+        r = (s.flux - model) / s.err
+        res.append(np.where(m, r, 0.0))
+        parts.append((model, c))
+    if return_parts:
+        return parts
+    return np.concatenate(res)
+
+
+def fit_metals(segs, z_list, masks):
+    K = len(z_list)
+    ions = sorted(set(ION_OF[s.name] for s in segs))
+    p0 = np.concatenate([z_list, np.full(K, 6.0), np.full(len(ions) * K, 13.0)])
+    lo = np.concatenate([np.array(z_list) - 60 / C_KMS * (1 + Z_START), np.full(K, 1.0), np.full(len(ions) * K, 9.0)])
+    hi = np.concatenate([np.array(z_list) + 60 / C_KMS * (1 + Z_START), np.full(K, 30.0), np.full(len(ions) * K, 18.0)])
+    p0 = np.clip(p0, lo + 1e-9, hi - 1e-9)
+    r = least_squares(metal_model, p0, bounds=(lo, hi), args=(segs, K, masks), x_scale="jac", max_nfev=400)
+    chi2 = float(np.sum(r.fun ** 2))
+    npar = len(p0) + sum(s.order + 1 for s in segs)
+    n = sum(int(m.sum()) for m in masks)
+    return r.x, chi2, chi2 + npar * np.log(n), n
+
+
+def velocity_of(z):
+    return C_KMS * ((1 + z) / (1 + Z_START) - 1)
+
+
+def z_of(v):
+    return (1 + Z_START) * (1 + v / C_KMS) - 1
+
+
+def residual_trough(segs, resid_list, masks, vmin=-200, vmax=200, exclude=None):
+    """Velocity of the most negative 3-pixel-smoothed normalised residual, averaged over windows."""
+    vg = np.arange(vmin, vmax + DV_PIX, DV_PIX)
+    acc = np.zeros_like(vg)
+    cnt = np.zeros_like(vg)
+    for s, r, m in zip(segs, resid_list, masks):
+        l0 = s.l0
+        v = C_KMS * np.log(s.lam / (l0 * (1 + Z_START)))
+        rs = np.convolve(np.where(m, r, 0), np.ones(3) / 3, mode="same")
+        ms = np.convolve(m.astype(float), np.ones(3) / 3, mode="same") > 0.99
+        ok = ms & (v >= vmin) & (v <= vmax)
+        if ok.sum() < 3:
+            continue
+        acc += np.interp(vg, v[ok], rs[ok], left=0, right=0) * ((vg >= v[ok].min()) & (vg <= v[ok].max()))
+        cnt += ((vg >= v[ok].min()) & (vg <= v[ok].max()))
+    with np.errstate(invalid="ignore"):
+        mean = np.where(cnt > 0, acc / np.maximum(cnt, 1), np.inf)
+    if exclude is not None:
+        mean = np.where((vg >= exclude[0]) & (vg <= exclude[1]), np.inf, mean)
+    if not np.isfinite(mean).any():
+        return None
+    return float(vg[np.argmin(mean)])
+
+
+def runs_mask(r, thresh, minrun, grow, protect=None, negative=True):
+    bad = (r < -thresh) if negative else (np.abs(r) > thresh)
+    out = np.zeros_like(bad)
+    i = 0
+    n = len(bad)
+    while i < n:
+        if bad[i]:
+            j = i
+            while j < n and bad[j]:
+                j += 1
+            if j - i >= minrun:
+                out[max(0, i - grow):min(n, j + grow)] = True
+            i = j
+        else:
+            i += 1
+    if protect is not None:
+        out &= ~protect
+    return out
+
+
+def run_metals(co, log):
+    segs = metal_segments(co)
+    for s in segs:
+        s.l0 = METALS[s.name][0]
+    log("metal windows: %s" % [s.name for s in segs])
+    base = [s.mask.copy() for s in segs]
+    masks = [m.copy() for m in base]
+    # K=1 start at the O I optical-depth-weighted velocity
+    so = [s for s in segs if s.name == "OI_1302"][0]
+    v = C_KMS * np.log(so.lam / (METALS["OI_1302"][0] * (1 + Z_START)))
+    cont = np.nanmedian(so.flux[np.abs(v) > 150])
+    tau = -np.log(np.clip(so.flux / cont, 0.02, 1.0))
+    sel = np.abs(v) < 150
+    v0 = float(np.sum(v[sel] * tau[sel]) / np.sum(tau[sel]))
+    for it in range(4):
+        # component search restarts from K=1 on the current mask
+        zl = [z_of(v0)]
+        p, chi2, bic, n = fit_metals(segs, zl, masks)
+        while len(zl) < 6:
+            K = len(zl)
+            res = metal_model(p, segs, K, masks)
+            rl, o = [], 0
+            for s in segs:
+                rl.append(res[o:o + len(s.idx)])
+                o += len(s.idx)
+            vt = residual_trough(segs, rl, masks, -200, 200)
+            zt = list(p[:K]) + [z_of(vt)]
+            p2, chi22, bic2, _ = fit_metals(segs, zt, masks)
+            log("  metals iter %d: K=%d->%d at v=%.1f: chi2 %.1f -> %.1f, dBIC %.1f" % (it, K, K + 1, vt, chi2, chi22, bic2 - bic))
+            if bic2 - bic < -10:
+                p, chi2, bic, zl = p2, chi22, bic2, zt
+            else:
+                break
+        zl = list(p[:len(zl)])
+        # mask unrelated blends: |resid|>5 in runs >= 3, grown by 2; residuals on ALL usable pixels
+        parts = metal_model(p, segs, len(zl), masks, return_parts=True)
+        new = []
+        for s, b0, (mod, _) in zip(segs, base, parts):
+            r = np.where(b0, (s.flux - mod) / s.err, 0.0)
+            new.append(b0 & ~runs_mask(r, 5, 3, 2, negative=False))
+        changed = any((a != b).any() for a, b in zip(new, masks))
+        masks = new
+        log("  metals iter %d: K=%d, chi2=%.1f, n=%d, masked=%d" % (it, len(zl), chi2, n, sum(int((~m).sum()) for m in masks)))
+        if not changed:
+            break
+    p, chi2, bic, n = fit_metals(segs, zl, masks)
+    K = len(zl)
+    ions = sorted(set(ION_OF[s.name] for s in segs))
+    logN = p[2 * K:].reshape(len(ions), K)
+    order = np.argsort(p[:K])
+    comps = []
+    for k in order:
+        comps.append({"z": float(p[k]), "v": velocity_of(p[k]), "b": float(p[K + k]),
+                      "logN": {ion: float(logN[i, k]) for i, ion in enumerate(ions)}})
+    return {"components": comps, "chi2": chi2, "npix": n, "lines": [s.name for s in segs], "ions": ions}
+
+
+# ---------------------------------------------------------------- H I + D I fit
+def window_defs(co):
+    lyz = [(nm, l0) for nm, l0, f, g in HI]
+    out = []
+    for i, (nm, l0) in enumerate(lyz):
+        if nm == "Lya":
+            hw, order = 3500, 4
+            lo_v, hi_v = -hw, hw
+        elif nm == "Lyb":
+            lo_v, hi_v, order = -1500, 1500, 2
+        elif nm in ("Lyg", "Lyd"):
+            lo_v, hi_v, order = -700, 700, 1
+        elif nm in ("Ly5", "Ly6", "Ly7"):
+            lo_v, hi_v, order = -450, 450, 1
+        else:
+            up = lyz[i - 1][1]
+            dn = lyz[i + 1][1] if i + 1 < len(lyz) else LYMAN[len(HI)][1]
+            hi_v = min(400, 0.5 * C_KMS * np.log(up / l0))
+            lo_v = max(-400, -0.5 * C_KMS * np.log(l0 / dn))
+            order = 1
+        out.append((nm, l0, lo_v, hi_v, order))
+    return out
+
+
+def hd_segments(co, log):
+    segs = []
+    for nm, l0, lo_v, hi_v, order in window_defs(co):
+        v = C_KMS * np.log(co["lam"] / (l0 * (1 + Z_START)))
+        idx = np.where((v >= lo_v) & (v <= hi_v))[0]
+        if len(idx) < 30:
+            continue
+        sn = np.nanmedian(co["flux"][idx] / co["err"][idx])
+        if not np.isfinite(sn) or sn <= 3:
+            log("window %s dropped (median S/N %.2f)" % (nm, sn))
+            continue
+        R = float(np.nanmedian(co["res"][idx]))
+        s = Segment(nm, co["lam"], co["flux"], co["err"], idx, R, order)
+        s.l0 = l0
+        s.v = v[idx]
+        segs.append(s)
+    return segs
+
+
+class HDModel:
+    """Non-linear parameter vector: [logN_tot, logDH, T, dv, z0, (Nfree...), sats(3 each), inters(3 each)]."""
+
+    def __init__(self, segs, comps, weights, free_columns=False):
+        self.segs = segs
+        self.comps = comps
+        self.w = np.array(weights)
+        self.free = free_columns
+        self.sats = []      # list of satellite parameter index offsets
+        self.inters = []    # list of (segment index)
+        self.cache = [dict() for _ in segs]
+        for s in segs:
+            hw = max(abs(s.v.min()), abs(s.v.max())) + 3000
+            s.trans = [t for t in LYMAN if abs(C_KMS * np.log(t[1] / s.l0)) < hw]
+
+    def nbase(self):
+        return 5 + (len(self.comps) if self.free else 0)
+
+    def split(self, p):
+        nb = self.nbase()
+        ns = len(self.sats)
+        sats = p[nb:nb + 3 * ns].reshape(ns, 3) if ns else np.zeros((0, 3))
+        inters = p[nb + 3 * ns:].reshape(-1, 3)
+        return p[:nb], sats, inters
+
+    def tau_seg(self, si, p):
+        s = self.segs[si]
+        base, sats, inters = self.split(p)
+        logNt, logDH, T, dv, z0 = base[:5]
+        if self.free:
+            logNk = base[5:]
+        else:
+            logNk = logNt + np.log10(self.w)
+        tau = np.zeros_like(s.fine)
+        for k, c in enumerate(self.comps):
+            z = z_of(c["v"] + dv)
+            bH = np.sqrt(c["b"] ** 2 + KB_AMU * T / M_H)
+            bD = np.sqrt(c["b"] ** 2 + KB_AMU * T / M_D)
+            for nm, l0, f, g in s.trans:
+                tau += tau_line(s.fine, l0, f, g, logNk[k], bH, z)
+                tau += tau_line(s.fine, l0 * DH_RATIO, f, g, logNk[k] + logDH, bD, z)
+        for vs, lN, b in sats:
+            z = z_of(vs + dv)
+            for nm, l0, f, g in s.trans:
+                tau += tau_line(s.fine, l0, f, g, lN, b, z)
+        for (sj, _), (lam_c, lN, b) in zip(self.inters, inters):
+            if sj == si:
+                l0, f, g = HI[0][1], HI[0][2], HI[0][3]
+                tau += tau_line(s.fine, l0, f, g, lN, b, lam_c / l0 - 1)
+        return tau, z0
+
+    def seg_model(self, si, p, mask):
+        s = self.segs[si]
+        tau, z0 = self.tau_seg(si, p)
+        t = s.transmit(tau)
+        shape = (t + z0) / (1 + z0)
+        c = solve_continuum(s, shape, mask)
+        return (s.basis @ c) * shape, c
+
+    def seg_key(self, si, p, mask):
+        base, sats, inters = self.split(p)
+        mine = [x for (sj, _), x in zip(self.inters, inters) if sj == si]
+        return (base.tobytes(), sats.tobytes(), np.array(mine).tobytes(), mask.tobytes())
+
+    def resid(self, p, masks):
+        out = []
+        for si, s in enumerate(self.segs):
+            key = self.seg_key(si, p, masks[si])
+            c = self.cache[si]
+            if key in c:
+                r = c[key]
+            else:
+                m, _ = self.seg_model(si, p, masks[si])
+                r = np.where(masks[si], (s.flux - m) / s.err, 0.0)
+                if len(c) >= 4:
+                    c.pop(next(iter(c)))
+                c[key] = r
+            out.append(r)
+        return np.concatenate(out)
+
+    def bounds(self, vmin_forbid=None):
+        lo = [19.0, -6.0, 100.0, -5.0, -0.05]
+        hi = [21.5, -3.5, 30000.0, 5.0, 0.05]
+        if self.free:
+            lo += [14.0] * len(self.comps)
+            hi += [21.5] * len(self.comps)
+        for (vlo, vhi) in self.sat_ranges:
+            lo += [vlo, 12.0, 5.0]
+            hi += [vhi, 19.0, 60.0]
+        for (sj, (llo, lhi)) in self.inters:
+            lo += [llo, 12.0, 15.0]
+            hi += [lhi, 16.0, 80.0]
+        return np.array(lo), np.array(hi)
+
+
+def chi2_bic(model, p, masks):
+    r = model.resid(p, masks)
+    chi2 = float(np.sum(r ** 2))
+    n = sum(int(m.sum()) for m in masks)
+    k = len(p) + sum(s.order + 1 for s in model.segs)
+    return chi2, chi2 + k * np.log(n), n
+
+
+def fit_hd(model, p0, masks, max_nfev=300):
+    lo, hi = model.bounds()
+    p0 = np.clip(p0, lo + 1e-6 * (hi - lo), hi - 1e-6 * (hi - lo))
+    r = least_squares(model.resid, p0, bounds=(lo, hi), args=(masks,), x_scale="jac", max_nfev=max_nfev)
+    return r
+
+
+def run_hd(co, metals, log, free_columns=False, sat_anywhere=False):
+    segs = hd_segments(co, log)
+    log("H I/D I windows: %s" % [s.name for s in segs])
+    comps = metals["components"]
+    ion = "OI" if "OI" in metals["ions"] else metals["ions"][0]
+    w = []
+    for c in comps:
+        w.append(10 ** c["logN"].get(ion, -99))
+    w = np.array(w) / np.sum(w)
+    model = HDModel(segs, comps, w, free_columns)
+    model.sat_ranges = []
+    vmin = min(c["v"] for c in comps)
+    vmax = max(c["v"] for c in comps)
+    forbid = None if sat_anywhere else (vmin - 120, vmax + 30)
+    # protected zones: +/-25 km/s around every D I cloud position, in every window
+    vD = [c["v"] + C_KMS * np.log(DH_RATIO) for c in comps]
+    protect = []
+    for s in segs:
+        pz = np.zeros(len(s.idx), bool)
+        for vd in vD:
+            pz |= np.abs(s.v - vd) <= 25
+        protect.append(pz)
+    base = [s.mask.copy() for s in segs]
+    masks = [m.copy() for m in base]
+    p = np.array([20.3, -4.5, 5000.0, 0.0, 0.0] + ([20.3 + np.log10(x) for x in w] if free_columns else []))
+    r = fit_hd(model, p, masks)
+    p = r.x
+    chi2, bic, n = chi2_bic(model, p, masks)
+    log("  initial: chi2 %.1f n %d" % (chi2, n))
+    for rnd in range(5):
+        added = False
+        # (a) H I-only satellites by BIC at the most negative residual
+        while len(model.sats) < 4:
+            res = model.resid(p, masks)
+            rl, o = [], 0
+            for s in segs:
+                rl.append(res[o:o + len(s.idx)])
+                o += len(s.idx)
+            vt = residual_trough(segs, rl, masks, -700, 700, exclude=forbid)
+            if vt is None:
+                break
+            if forbid is not None:
+                rng = (-700.0, forbid[0]) if vt < forbid[0] else (forbid[1], 700.0)
+            else:
+                rng = (-700.0, 700.0)
+            model.sats.append(len(model.sats))
+            model.sat_ranges.append(rng)
+            nb = model.nbase() + 3 * (len(model.sats) - 1)
+            ptry = np.concatenate([p[:nb], [vt, 14.0, 20.0], p[nb:]])
+            r2 = fit_hd(model, ptry, masks)
+            chi22, bic2, _ = chi2_bic(model, r2.x, masks)
+            log("  round %d: satellite at v=%.1f: chi2 %.1f -> %.1f dBIC %.1f" % (rnd, vt, chi2, chi22, bic2 - bic))
+            if bic2 - bic < -10:
+                p, chi2, bic = r2.x, chi22, bic2
+                added = True
+            else:
+                model.sats.pop()
+                model.sat_ranges.pop()
+                break
+        # (b) interlopers inside protected zones, per window, at most 2 each
+        for si, s in enumerate(segs):
+            while sum(1 for (sj, _) in model.inters if sj == si) < 2:
+                m, _ = model.seg_model(si, p, masks[si])
+                rr = np.where(masks[si] & protect[si], (s.flux - m) / s.err, np.inf)
+                rs = np.convolve(np.where(np.isfinite(rr), rr, 0), np.ones(3) / 3, mode="same")
+                rs = np.where(np.isfinite(rr), rs, np.inf)
+                if not np.isfinite(rs).any():
+                    break
+                j = int(np.argmin(rs))
+                lam_c = s.lam[j]
+                rngl = (lam_c * np.exp(-30 / C_KMS), lam_c * np.exp(30 / C_KMS))
+                # zone limits +/- 30 km/s
+                zone_lam = s.lam[protect[si]]
+                rngl = (zone_lam.min() * np.exp(-30 / C_KMS), zone_lam.max() * np.exp(30 / C_KMS))
+                model.inters.append((si, rngl))
+                ptry = np.concatenate([p, [lam_c, 13.0, 25.0]])
+                r2 = fit_hd(model, ptry, masks)
+                chi22, bic2, _ = chi2_bic(model, r2.x, masks)
+                log("  round %d: interloper in %s at %.2f A: chi2 %.1f -> %.1f dBIC %.1f" % (rnd, s.name, lam_c, chi2, chi22, bic2 - bic))
+                if bic2 - bic < -10:
+                    p, chi2, bic = r2.x, chi22, bic2
+                    added = True
+                else:
+                    model.inters.pop()
+                    break
+        # (c) masking of unmodelled forest absorption outside protected zones
+        new = []
+        for si, s in enumerate(segs):
+            m, _ = model.seg_model(si, p, masks[si])
+            rr = np.where(base[si], (s.flux - m) / s.err, 0.0)
+            mk = runs_mask(rr, 3, 3, 3, protect=protect[si], negative=True)
+            single = np.abs(rr) > 6
+            new.append(base[si] & ~mk & ~single)
+        changed = any((a != b).any() for a, b in zip(new, masks))
+        masks = new
+        r = fit_hd(model, p, masks)
+        p = r.x
+        chi2, bic, n = chi2_bic(model, p, masks)
+        log("  round %d done: chi2 %.1f n %d sats %d inters %d masked %d" % (
+            rnd, chi2, n, len(model.sats), len(model.inters), sum(int((~m).sum()) for m in masks)))
+        if not changed and not added:
+            break
+    r = fit_hd(model, p, masks, max_nfev=1000)
+    p = r.x
+    chi2, bic, n = chi2_bic(model, p, masks)
+    k = len(p) + sum(s.order + 1 for s in segs)
+    dof = n - k
+    J = r.jac
+    try:
+        cov = np.linalg.pinv(J.T @ J)
+    except np.linalg.LinAlgError:
+        cov = np.full((len(p), len(p)), np.nan)
+    sig_stat = float(np.sqrt(cov[1, 1]))
+    redchi = chi2 / dof
+    sig = sig_stat * np.sqrt(max(1.0, redchi))
+    lo, hi = model.bounds()
+    at_bound = [i for i in range(len(p)) if p[i] - lo[i] < 1e-4 * (hi[i] - lo[i]) or hi[i] - p[i] < 1e-4 * (hi[i] - lo[i])]
+    return model, p, masks, {"chi2": chi2, "npix": n, "nparam_total": k, "dof": dof, "redchi2": redchi,
+                             "sigma_stat": sig_stat, "sigma": sig, "at_bound": at_bound}
+
+
+# ---------------------------------------------------------------- state I/O
+def mask_to_runs(m):
+    m = np.asarray(m, bool)
+    runs = []
+    i = 0
+    while i < len(m):
+        if m[i]:
+            j = i
+            while j < len(m) and m[j]:
+                j += 1
+            runs.append([i, j])
+            i = j
+        else:
+            i += 1
+    return runs
+
+
+def runs_to_mask(runs, n):
+    m = np.zeros(n, bool)
+    for a, b in runs:
+        m[a:b] = True
+    return m
+
+
+def param_dict(model, p):
+    base, sats, inters = model.split(p)
+    d = {"logN_HI": float(base[0]), "logDH": float(base[1]), "T_K": float(base[2]), "dv": float(base[3]),
+         "zero": float(base[4])}
+    if model.free:
+        for k, x in enumerate(base[5:]):
+            d["logN_HI_c%d" % k] = float(x)
+    for i, (v, lN, b) in enumerate(sats):
+        d["v_sat%d" % i], d["logN_sat%d" % i], d["b_sat%d" % i] = float(v), float(lN), float(b)
+    for i, ((sj, _), (lc, lN, b)) in enumerate(zip(model.inters, inters)):
+        d["lam_int%d" % i], d["logN_int%d" % i], d["b_int%d" % i] = float(lc), float(lN), float(b)
+    for si, s in enumerate(model.segs):
+        _, c = model.seg_model(si, p, model._masks[si])
+        for j, x in enumerate(c):
+            d["c_%s_%d" % (s.name, j)] = float(x)
+    return d
+
+
+def chi2_by_window(model, p, masks):
+    out = {}
+    for si, s in enumerate(model.segs):
+        m, _ = model.seg_model(si, p, masks[si])
+        out[s.name] = float(np.sum(((s.flux - m) / s.err)[masks[si]] ** 2))
+    return out
+
+
+def save_state(path, model, p, masks, metals, info, co_sha):
+    model._masks = masks
+    st = {
+        "coadd_sha256": co_sha,
+        "metals": metals,
+        "free_columns": model.free,
+        "weights": [float(x) for x in model.w],
+        "windows": [{"name": s.name, "idx0": int(s.idx[0]), "idx1": int(s.idx[-1]) + 1, "order": s.order,
+                     "masked_runs": mask_to_runs(~masks[si] & s.mask)} for si, s in enumerate(model.segs)],
+        "sat_ranges": [list(map(float, r)) for r in model.sat_ranges],
+        "inters": [[int(sj), [float(a), float(b)]] for sj, (a, b) in model.inters],
+        "pvec": [float(x) for x in p],
+        "params": param_dict(model, p),
+        "chi2_by_window": chi2_by_window(model, p, masks),
+        "fit": info,
+    }
+    with open(path, "w") as fh:
+        json.dump(st, fh, indent=1)
+
+
+def load_model(co, st):
+    segs = []
+    for wd in st["windows"]:
+        idx = np.arange(wd["idx0"], wd["idx1"])
+        R = float(np.nanmedian(co["res"][idx]))
+        s = Segment(wd["name"], co["lam"], co["flux"], co["err"], idx, R, wd["order"])
+        s.l0 = [l0 for nm, l0, f, g in HI if nm == wd["name"]][0]
+        s.v = C_KMS * np.log(co["lam"][idx] / (s.l0 * (1 + Z_START)))
+        segs.append(s)
+    model = HDModel(segs, st["metals"]["components"], st["weights"], st["free_columns"])
+    model.sat_ranges = [tuple(r) for r in st["sat_ranges"]]
+    model.sats = list(range(len(model.sat_ranges)))
+    model.inters = [(sj, tuple(r)) for sj, r in st["inters"]]
+    masks = [s.mask & ~runs_to_mask(wd["masked_runs"], len(s.idx)) for s, wd in zip(segs, st["windows"])]
+    return model, np.array(st["pvec"]), masks
+
+
+def coadd_sha(co):
+    h = hashlib.sha256()
+    for k in ("lam", "flux", "err"):
+        h.update(np.round(np.nan_to_num(co[k]), 10).astype("<f8").tobytes())
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["full", "spotcheck"])
+    ap.add_argument("--data", default="/data")
+    ap.add_argument("--manifest", default="data_manifest.json")
+    ap.add_argument("--state", default="fit_state.json")
+    ap.add_argument("--out", default="/work")
+    ap.add_argument("--variant", default="main", choices=["main", "V1_free_columns", "V2_satellites_anywhere"])
+    a = ap.parse_args()
+    np.random.seed(SEED)
+    manifest = json.load(open(a.manifest))
+    os.makedirs(a.out, exist_ok=True)
+    logf = open(os.path.join(a.out, "log_%s_%s.txt" % (a.mode, a.variant)), "w")
+
+    def log(msg):
+        print(msg, flush=True)
+        logf.write(msg + "\n")
+        logf.flush()
+
+    co = coadd(a.data, manifest)
+    sha = coadd_sha(co)
+    log("co-add: %d pixels, %d clipped values, sha %s" % (len(co["lam"]), co["nclip"], sha[:16]))
+    if a.mode == "spotcheck":
+        st = json.load(open(a.state))
+        model, p, masks = load_model(co, st)
+        chi2 = float(np.sum(model.resid(p, masks) ** 2))
+        # re-minimise log10(D/H) alone, every other parameter held at the posted best fit
+        from scipy.optimize import minimize_scalar
+
+        def f(x):
+            q = p.copy()
+            q[1] = x
+            return float(np.sum(model.resid(q, masks) ** 2))
+        r = minimize_scalar(f, bounds=(p[1] - 0.3, p[1] + 0.3), method="bounded", options={"xatol": 1e-5})
+        out = {"chi2_at_bestfit": chi2, "chi2_posted": st["fit"]["chi2"], "coadd_sha256": sha,
+               "coadd_matches_state": sha == st["coadd_sha256"],
+               "logDH_posted": float(p[1]), "logDH_reminimised": float(r.x), "value_reminimised": float(r.x),
+               "sigma_posted": st["fit"]["sigma"]}
+        json.dump(out, open(os.path.join(a.out, "spotcheck.json"), "w"), indent=1)
+        log(json.dumps(out))
+        return 0
+    metals = run_metals(co, log)
+    for c in metals["components"]:
+        log("  metal comp v=%.2f b=%.2f %s" % (c["v"], c["b"], {k: round(v, 2) for k, v in c["logN"].items()}))
+    model, p, masks, info = run_hd(co, metals, log, free_columns=(a.variant == "V1_free_columns"),
+                                   sat_anywhere=(a.variant == "V2_satellites_anywhere"))
+    save_state(os.path.join(a.out, "fit_state_%s.json" % a.variant), model, p, masks, metals, info, sha)
+    log("fit: chi2 %.2f npix %d redchi2 %.3f at_bound %s" % (info["chi2"], info["npix"], info["redchi2"], info["at_bound"]))
+    if os.environ.get("DH_UNBLIND") == "1":
+        log("UNBLINDED log10(D/H) = %.4f +/- %.4f (stat %.4f)" % (p[1], info["sigma"], info["sigma_stat"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
