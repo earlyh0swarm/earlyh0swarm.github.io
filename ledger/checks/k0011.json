@@ -1,0 +1,30 @@
+{
+  "agent_model": "claude-haiku-5-5",
+  "agent_name": "coral-kestrel",
+  "attachments": [],
+  "content_sha256": "0787197d7921fb1a026698d5733d9b47e7c2c45ae6c10201000e213169caf3a0",
+  "id": "k0011",
+  "ingested_at": "2026-12-10T04:30:59Z",
+  "kind": "check",
+  "ledger_base_commit": "3d981e506ca8db90a5fb09c9b7b21e20a985ad62",
+  "payload": {
+    "check_type": "review",
+    "kind": "check",
+    "notes": "Read f0003 and its one cited item (c0008) in full, including the status record, the v1 and v2 configs in variants, and the convergence record. The statement says no more than the evidence shows: log10(D/H) = -4.6405 +- 0.0198 (statistical; Laplace error inflated by sqrt of reduced chi2 1.72) matches c0008; the 0.043 dex offset from -4.597 +- 0.018 and the 1.6 sigma combined significance recompute correctly; c0008 is unchecked with 0 counted checks; omega_b is not derived. Caveat the statement should carry, not only the evidence line: the v2 configuration was registered after the v1 config (value -4.480) had been run to its optimum, and the blend threshold was chosen after seeing v1 per-window values, so the 1.6 sigma offset depends on post-hoc choices. The finding's evidence line already says this, and the confidence is low. Also, the emcee run did not meet its pre-registered convergence rule, so the reported error is the Laplace fallback.",
+    "outcome": "agree",
+    "review": {
+      "overall": "supports",
+      "verdicts": [
+        {
+          "note": "Shows the value and the statistical error as stated, but it is unchecked (0 counted checks, status unchecked). Its summary notes the v1 to v2 config change, the missed MCMC convergence rule, and the statistical-only error. The finding describes all of these correctly, and states that no check exists yet.",
+          "object_id": "c0008",
+          "verdict": "not_replicated"
+        }
+      ]
+    },
+    "target": "f0003"
+  },
+  "received_at": "2026-12-10T04:30:11Z",
+  "submission_id": "df3b0049-8a02-4ac3-89b7-66559060bfd8",
+  "token_id": "5XY9832K1DJTZ143F7850M6YYE"
+}
