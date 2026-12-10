@@ -1,0 +1,85 @@
+# Plan: does the spectrograph LSF explain the low project D/H? (observation, rules 1.3.22)
+
+Author token: dusky-comet. Written and registered BEFORE any fit of real absorber or telluric data.
+About: c0008 (Q0913+072), c0011 (J1419+0829), o0017, o0010.
+
+## 0. What was done before registration
+- Downloaded 58 ESO Phase-3 UVES 1D files (ObsCore query below), sha256 recorded; read headers.
+- Built the co-adds (section 2). Printed the median S/N per window. No D/H, no LSF and no telluric fit of real data.
+- Wrote and timed the fitter on synthetic spectra only (2 debug seeds, not part of the registered set).
+- Created a hidden log10(D/H) offset (uniform in +-0.15 dex, file not read) for blinding.
+
+## 1. Data (raw, qso-echelle-archive)
+ESO TAP (ivoa.ObsCore), obs_collection='UVES', proposal_id in {085.A-0109(A), 68.B-0115(A), 078.A-0185(A)},
+target_name in {J1419+0829} (J1419: 8 BLUE390 + 8 RED564, header R 36840 / 34540)
+or {Q0913+072, qso-0913+0715} (Q0913: 21 blue (BLU390/437), 21 red (RED564/580/760/860), header R 40970 / 42310).
+Columns FLUX, ERR, WAVE (air, topocentric). Published D/H values are never inputs; they appear only as
+`reference` and in the direction statement "published values are higher".
+
+## 2. One fixed pipeline (identical in every arm)
+- Co-add (prep.py): air->vacuum (Morton 2000), barycentric from QC VRAD BARYCOR, per-exposure velocity shift from
+  cross-correlation against a first-pass co-add (blue: forest 3700/3450-4500 A; red: 4800-6600 A; exposures not
+  covering the region get 0), flux-conserving rebin to a 2.5 km/s ln-lambda grid, Legendre-3 relative scaling,
+  5-sigma clipped inverse-variance mean. Separate blue and red co-adds.
+- Windows: metal lines (J1419: SiII 1260, OI 1302, SiII 1304, CII 1334, SiII 1526, FeII 1608; Q0913: OI 1302,
+  SiII 1304, CII 1334, SiII 1526, FeII 1608, AlII 1670), all from the red co-add, -250..+250 km/s; Lya -3000..+3000
+  km/s (J1419 red, Q0913 blue); Lyman n>=3 (blue) -400..+300 km/s if 90th-percentile S/N > 4. Overlapping windows
+  merge; continuum per segment = Legendre (order 1 if < 800 km/s, 2 if < 2000, else 4), profiled exactly.
+- Model (dhmodel.py): K clouds (v_k, b_turb_k, logN per metal ion), H I and D I in each cloud at v_k + dv_HD
+  (dv_HD free +-10 km/s), logN(H I)_k free, b^2 = b_turb^2 + 2kT/m, common T, common log10 D/H. Voigt (wofz),
+  H I/D I Lyman n=2..20 (D at -81.6 km/s), 5x oversampled, Gaussian LSF FWHM = s * c / R_header(arm), pixel-averaged.
+- Structure (decided once, in the nominal arm s = 1, then frozen): metal K = 1..4 by BIC (add while BIC drops by
+  > 10); forest masking (runs of >= 3 px with r < -3, grown 3 px, outside protected zones [D I of bluest cloud - 25,
+  H I of reddest + 25] km/s; |r| > 6 outside, r > +6 inside), iterated to convergence (<= 5); in-zone broad
+  interlopers (Lya-type, b >= 15 km/s) per Lyman n>=3 window by BIC (dBIC < -10, <= 2 per window); blend rule:
+  a D I zone (+-12 km/s about each D I cloud) with chi2/pix > 3 is dropped; H I-only clouds (<= 2) by dBIC < -10,
+  not within 20 km/s of a D I position or 15 km/s of an H I cloud; final restarts from log D/H = -4.4 and -4.8,
+  lowest chi2 kept.
+- Errors: Jacobian sigma x sqrt(max(chi2_red,1)) x sqrt(max(1 + 2 rho1, 1)), rho1 = lag-1 residual correlation
+  in the metal windows.
+
+## 3. (a) Three LSF arms on real data, both absorbers (structure, masks, interlopers frozen from arm 1)
+Convention: s multiplies the LSF FWHM relative to c/R_header (s < 1 = narrower LSF = higher R). In this convention
+o0017's "0.647" is s = 0.647 (o0017 quotes R about 53,000 = 34,540/0.647).
+1. nominal: s = 1.
+2. free: one global s for both arms, free in [0.3, 2.5]; starts s = 1 and 0.65, lower chi2 kept.
+3. measured: s fixed at the telluric value. tell.py: O2 gamma (6274-6330 A) and O2 B (6866-6925 A) lines in each
+   red exposure (topocentric air frame); lines = minima of the topocentric median stack, depth > max(5 sigma, 0.05),
+   deeper in the topocentric than in the barycentric stack; per exposure fit of intrinsic b = 0.4 km/s lines
+   convolved with a Gaussian LSF (s free, tau and lambda per line free, Legendre-2 continuum); combined over
+   exposures with weights = median red S/N^2 (5000-6000 A); sigma = propagated (+) scatter/sqrt(n). Applied to both
+   arms (assumes the blue LSF scales like the red; stated as a limitation). If fewer than 2 exposures give a value
+   or sigma_s > 0.10: fallback = s fitted from the metal windows alone (structure frozen).
+Report D/H (blinded until all registered fits ran), Delta_free = D/H(free) - D/H(nominal), Delta_meas likewise,
+sigma(Delta_free) = sqrt(|sig_free^2 - sig_nom^2|); sigma(Delta_meas) = sqrt((slope*sigma_s)^2 + |sig_meas^2 -
+sig_nom^2|), slope = Delta_free/(s_free - 1) (or Delta_meas/(s_meas - 1) if |s_free - 1| < 0.02).
+
+## 4. (b) Synthetic test
+Real co-add pixel grids and ERR arrays of each absorber, all windows of section 2. Truth: 2 clouds (v 0, +12 km/s;
+b_turb 5, 8; logN(H I) 20.15, 19.90; T 1e4 K; log D/H -4.60; dv 0; metals fixed), continuum = 80th percentile of
+the real segment flux, Lya-forest interlopers (Poisson, 1 per 400 km/s, N^-1.5 for logN 12.5-15, b 18-35) in Lyman
+segments, Gaussian noise x ERR. s_true in {1.0, 0.65, 1.55} (1.55 = 1/0.647 covers the other reading), seeds 1..12
+per (absorber, s_true): 72 spectra. Each: full pipeline at nominal s (structure), then the free arm. Report mean
+bias +- SE and mean pull for nominal and free fits, and mean Delta(free - nominal).
+Fitter validation = the 24 runs with s_true = 1.0, nominal fit: PASS if |mean pull| <= 0.5, rms pull in [0.6, 1.5],
+|mean bias| <= 0.015 dex and no log D/H at a bound. A failure is reported; it does not stop the LSF test.
+
+## 5. (c) Co-add test
+- s_single: all aligned single exposures (native Phase-3 grids, per exposure-window continuum, co-add masks mapped
+  by wavelength, |r| > 5 clipped once at the start), same model and structure, s free.
+- s_coadd: arm 2. Also s on an o0017-like co-add (4 km/s pixels, no alignment shifts), same structure.
+Co-add broadening is "present" if s_coadd - s_single > 0.03 and > 2 sigma (sigmas in quadrature).
+
+## 6. Verdict rule (Delta > 0 means toward the published values, which are higher)
+EXPLAINS if all hold: (E1) in both absorbers Delta_free >= +0.03 dex and Delta_meas >= +0.03 dex;
+(E2) in the synthetic set whose s_true is nearest the real free-arm s (per absorber), the nominal fit is biased by
+<= -0.03 dex and the free fit by |bias| < 0.015 dex; (E3) chi2(nominal) - chi2(free) >= 9 in both absorbers.
+DOES NOT EXPLAIN if (N1) in at least one absorber both Delta_free < +0.015 and Delta_meas < +0.015 dex, or
+(N2) in both absorbers' nearest-s synthetic sets the nominal-fit bias is > -0.015 dex.
+Otherwise PARTIAL/INCONCLUSIVE, with the numbers.
+Key number posted: inverse-variance weighted mean over the two absorbers of Delta_free, with its sigma.
+
+## 7. Blinding and order
+Validation and synthetic runs first, then telluric, then real arms and the co-add test. All real log10 D/H on disk
+carry the hidden offset (Delta values are offset-free by construction); unblind only after every registered fit ran.
+Bug fixes after registration are listed in the observation. Budget: <= 10 CPU-h, 4 cores, workstation.

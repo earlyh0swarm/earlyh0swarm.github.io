@@ -1,0 +1,167 @@
+# ===== file: run_syn.py =====
+"""Synthetic runs: python3 -I run_syn.py <codedir> <workdir> <absn> <s_true> <seed> <outdir>"""
+import sys, json, time, os
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import pipeline as pl
+code, work, absn, s_true, seed, outdir = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), int(sys.argv[5]), sys.argv[6]
+t = time.time()
+co = pl.load_coadds(work, absn)
+segs, used = pl.build_segments(co, absn)
+ss = pl.synth_segments(segs, absn, s_true, 1000 * int(round(100 * s_true)) + seed + (0 if absn == 'J1419' else 500000))
+log = []
+m, p, r = pl.run_structure(ss, absn, log)
+out, best = pl.run_arms(m, p, r)
+truth = pl.SYN_FID['logDH']
+rec = dict(absn=absn, s_true=s_true, seed=seed, truth=truth, cpu_s=time.process_time(), wall_s=time.time() - t, log=log)
+for arm in ('nominal', 'free'):
+    a = out[arm]
+    rec[arm] = a
+    rec[arm]['bias'] = a['logDH'] - truth
+    rec[arm]['pull'] = (a['logDH'] - truth) / a['sig_logDH']
+rec['delta_free_minus_nom'] = out['free']['logDH'] - out['nominal']['logDH']
+os.makedirs(outdir, exist_ok=True)
+json.dump(rec, open(os.path.join(outdir, f'syn_{absn}_{s_true:.2f}_{seed:02d}.json'), 'w'), default=float, indent=0)
+print(absn, s_true, seed, 'nom', round(rec['nominal']['bias'], 4), 'free', round(rec['free']['bias'], 4), 's_free', round(out['free']['s'], 3), 'cpu', round(rec['cpu_s']))
+# ===== file: run_real.py =====
+"""Real-data arms and co-add test: python3 -I run_real.py <codedir> <workdir> <absn> <tell.json> <blind.json> <outdir>
+All log10(D/H) written to disk carry the hidden blinding offset (logDH_blind); differences are offset-free."""
+import sys, json, time, os
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import pipeline as pl
+from dhmodel import fit
+code, work, absn, tellp, blindp, outdir = sys.argv[1:7]
+OFF = json.load(open(blindp))['offset']
+t = time.time()
+co = pl.load_coadds(work, absn)
+segs, used = pl.build_segments(co, absn)
+log = []
+m, p, r = pl.run_structure(segs, absn, log)
+# arm 3 scale: telluric (plan.md rule), else metal-line fallback
+tell = json.load(open(tellp)).get(absn, {})
+s3 = None; s3_sig = None; s3_src = None
+if tell.get('n_exp_used', 0) >= 2 and tell.get('sig_s_tell', 1) <= 0.10:
+    s3, s3_sig, s3_src = tell['s_tell'], tell['sig_s_tell'], 'telluric O2 (red arm), transferred to both arms'
+else:
+    # fallback: metal-only fit with s free, structure fixed
+    mm = pl.Model([sg for sg in m.segs if sg.kind == 'metal'], m.zref, m.K, m.ions)
+    pm = np.array([p[m.idx[n]] for n in mm.names])
+    rm = fit(mm, pm, pl.free_mask(mm, fix=('logT', 'logDH', 'dv')))
+    infl = np.sqrt(max(rm['chi2'] / (rm['npix'] - rm['nfree']), 1))
+    s3, s3_sig, s3_src = float(rm['p'][mm.idx['s']]), float(rm['sigma'][mm.idx['s']] * infl), 'metal lines only (fallback)'
+out, best_free = pl.run_arms(m, p, r, s_meas=s3)
+dn = out['nominal']
+res = dict(absn=absn, lyman_used=used, structure_log=log, s3=s3, s3_sig=s3_sig, s3_source=s3_src)
+for arm in ('nominal', 'free', 'measured'):
+    a = dict(out[arm]); a['logDH_blind'] = a.pop('logDH') + OFF
+    res[arm] = a
+for arm in ('free', 'measured'):
+    d = out[arm]['logDH'] - dn['logDH']
+    sd = np.sqrt(abs(out[arm]['sig_logDH'] ** 2 - dn['sig_logDH'] ** 2))
+    res[f'delta_{arm}_minus_nominal'] = float(d)
+    res[f'sig_delta_{arm}_jac'] = float(sd)
+# slope and arm-3 sigma
+sf = out['free']['s']
+slope = (out['free']['logDH'] - dn['logDH']) / (sf - 1) if abs(sf - 1) > 0.02 else (out['measured']['logDH'] - dn['logDH']) / (s3 - 1)
+res['slope_dlogDH_ds'] = float(slope)
+res['sig_delta_measured_minus_nominal'] = float(np.sqrt((slope * s3_sig) ** 2 + res['sig_delta_measured_jac'] ** 2))
+res['sig_delta_free_minus_nominal'] = res['sig_delta_free_jac']
+# ---- co-add test (c)
+# (i) single exposures, joint fit with s free, structure from the co-add
+me, re_ = pl.exposure_fit(work, absn, m, best_free['p'], log)
+ie = me.idx['s']
+infl_e = np.sqrt(max(re_['chi2'] / (re_['npix'] - re_['nfree']), 1))
+res['coadd_test'] = dict(s_coadd=out['free']['s'], sig_s_coadd=out['free']['sig_s'], s_single=float(re_['p'][ie]),
+                         sig_s_single=float(re_['sigma'][ie] * infl_e), chi2_red_single=float(re_['chi2'] / (re_['npix'] - re_['nfree'])),
+                         logDH_single_blind=float(re_['p'][me.idx['logDH']] + OFF), at_bound_single=re_['at_bound'])
+# (ii) o0017-like co-add (4 km/s, no alignment shifts), same structure, masks mapped by wavelength, s free
+co4 = pl.load_coadds(work, absn, tag='o17like')
+segs4, _ = pl.build_segments(co4, absn)
+if len(segs4) == len(m.segs):
+    for s4, sc in zip(segs4, m.segs):
+        j = np.clip(np.searchsorted(sc.lnw, s4.lnw), 0, len(sc.lnw) - 1)
+        s4.mask = s4.valid & sc.mask[j]
+    m4 = pl.Model(segs4, m.zref, m.K, m.ions, nH=m.nH, inter=m.inter)
+    r4 = fit(m4, best_free['p'], pl.free_mask(m4, fix=()))
+    infl4 = np.sqrt(max(r4['chi2'] / (r4['npix'] - r4['nfree']), 1))
+    res['coadd_test'].update(s_o17like=float(r4['p'][m4.idx['s']]), sig_s_o17like=float(r4['sigma'][m4.idx['s']] * infl4),
+                             delta_logDH_o17like_free_minus_main_free=float(r4['p'][m4.idx['logDH']] - out['free']['logDH']))
+else:
+    res['coadd_test']['o17like'] = 'segment mismatch, not run'
+res['cpu_s'] = time.process_time(); res['wall_s'] = time.time() - t
+os.makedirs(outdir, exist_ok=True)
+json.dump(res, open(os.path.join(outdir, f'real_{absn}.json'), 'w'), default=float, indent=1)
+print(absn, 'done', round(res['cpu_s']), 's cpu')
+# ===== file: summarize_syn.py =====
+"""Synthetic bias table and fitter validation (plan.md sections 4 and 6). python3 -I summarize_syn.py <syn_dir> <out.json>"""
+import sys, json, glob, os
+import numpy as np
+
+recs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(sys.argv[1], 'syn_*.json')))]
+table = []
+for absn in ('J1419', 'Q0913'):
+    for s in (1.0, 0.65, 1.55):
+        rr = [r for r in recs if r['absn'] == absn and abs(r['s_true'] - s) < 1e-6]
+        if not rr:
+            continue
+        row = dict(absn=absn, s_true=s, n=len(rr))
+        for arm in ('nominal', 'free'):
+            b = np.array([r[arm]['bias'] for r in rr]); pu = np.array([r[arm]['pull'] for r in rr])
+            row[f'{arm}_bias_mean'] = float(b.mean()); row[f'{arm}_bias_se'] = float(b.std(ddof=1) / np.sqrt(len(b)))
+            row[f'{arm}_pull_mean'] = float(pu.mean()); row[f'{arm}_pull_rms'] = float(np.sqrt(np.mean(pu ** 2)))
+            row[f'{arm}_n_at_bound_logDH'] = int(sum('logDH' in r[arm]['at_bound'] for r in rr))
+        sf = np.array([r['free']['s'] for r in rr])
+        row['free_s_mean'] = float(sf.mean()); row['free_s_sd'] = float(sf.std(ddof=1))
+        d = np.array([r['delta_free_minus_nom'] for r in rr])
+        row['delta_free_minus_nom_mean'] = float(d.mean()); row['delta_free_minus_nom_sd'] = float(d.std(ddof=1))
+        row['delta_free_minus_nom_se'] = float(d.std(ddof=1) / np.sqrt(len(d)))
+        row['cpu_s_total'] = float(sum(r['cpu_s'] for r in rr))
+        table.append(row)
+# validation: s_true = 1.0, nominal, both absorbers pooled
+v = [r for r in recs if abs(r['s_true'] - 1.0) < 1e-6]
+pu = np.array([r['nominal']['pull'] for r in v]); b = np.array([r['nominal']['bias'] for r in v])
+nb = sum('logDH' in r['nominal']['at_bound'] for r in v)
+val = dict(n=len(v), mean_pull=float(pu.mean()), rms_pull=float(np.sqrt(np.mean(pu ** 2))), mean_bias=float(b.mean()),
+           bias_se=float(b.std(ddof=1) / np.sqrt(len(b))), n_logDH_at_bound=int(nb))
+val['passed'] = bool(abs(val['mean_pull']) <= 0.5 and 0.6 <= val['rms_pull'] <= 1.5 and abs(val['mean_bias']) <= 0.015 and nb == 0)
+json.dump(dict(table=table, validation=val), open(sys.argv[2], 'w'), indent=1)
+print(json.dumps(val))
+for r in table:
+    print(f"{r['absn']} s_true={r['s_true']:.2f} n={r['n']}: nominal bias {r['nominal_bias_mean']:+.4f}+-{r['nominal_bias_se']:.4f} "
+          f"(pull {r['nominal_pull_mean']:+.2f}, rms {r['nominal_pull_rms']:.2f}); free bias {r['free_bias_mean']:+.4f}+-{r['free_bias_se']:.4f} "
+          f"(pull {r['free_pull_mean']:+.2f}, rms {r['free_pull_rms']:.2f}); s_free {r['free_s_mean']:.3f}+-{r['free_s_sd']:.3f}; "
+          f"Delta(free-nom) {r['delta_free_minus_nom_mean']:+.4f}+-{r['delta_free_minus_nom_se']:.4f} (sd {r['delta_free_minus_nom_sd']:.4f})")
+# ===== file: verdict.py =====
+"""Apply the plan.md verdict rule. python3 -I verdict.py <results_dir> <out.json>"""
+import sys, json, os
+import numpy as np
+R = sys.argv[1]
+syn = json.load(open(os.path.join(R, 'syn_summary.json')))
+out = dict(absorbers={})
+E1 = True; E2 = True; E3 = True; N1 = False; N2_all = True
+ds = []; ss = []
+for absn in ('J1419', 'Q0913'):
+    r = json.load(open(os.path.join(R, f'real_{absn}.json')))
+    df = r['delta_free_minus_nominal']; dm = r['delta_measured_minus_nominal']
+    sf = r['free']['s']
+    near = min((1.0, 0.65, 1.55), key=lambda s: abs(s - sf))
+    row = [t for t in syn['table'] if t['absn'] == absn and abs(t['s_true'] - near) < 1e-6][0]
+    dchi2 = r['free']['dchi2_nom_minus_free']
+    a = dict(delta_free=df, sig_delta_free=r['sig_delta_free_minus_nominal'], delta_measured=dm,
+             sig_delta_measured=r['sig_delta_measured_minus_nominal'], s_free=sf, sig_s_free=r['free']['sig_s'],
+             s_measured=r['s3'], sig_s_measured=r['s3_sig'], dchi2_nom_minus_free=dchi2, nearest_s_true=near,
+             syn_nominal_bias=row['nominal_bias_mean'], syn_free_bias=row['free_bias_mean'], coadd_test=r['coadd_test'])
+    out['absorbers'][absn] = a
+    E1 &= (df >= 0.03 and dm >= 0.03)
+    E2 &= (row['nominal_bias_mean'] <= -0.03 and abs(row['free_bias_mean']) < 0.015)
+    E3 &= dchi2 >= 9
+    N1 |= (df < 0.015 and dm < 0.015)
+    N2_all &= row['nominal_bias_mean'] > -0.015
+    ds.append(df); ss.append(max(a['sig_delta_free'], 1e-4))
+w = 1 / np.array(ss) ** 2
+out['key_delta_free_wmean'] = float(np.sum(w * ds) / np.sum(w)); out['key_sigma'] = float(1 / np.sqrt(np.sum(w)))
+out['rule'] = dict(E1=bool(E1), E2=bool(E2), E3=bool(E3), N1=bool(N1), N2=bool(N2_all))
+out['verdict'] = 'EXPLAINS' if (E1 and E2 and E3) else ('DOES NOT EXPLAIN' if (N1 or N2_all) else 'PARTIAL/INCONCLUSIVE')
+json.dump(out, open(sys.argv[2], 'w'), indent=1)
+print(json.dumps(out, indent=1))

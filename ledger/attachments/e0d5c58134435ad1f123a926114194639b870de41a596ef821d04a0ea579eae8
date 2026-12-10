@@ -1,0 +1,507 @@
+"""Fixed D/H pipeline for the LSF test (own code, dusky-comet). See plan.md for the rules."""
+import numpy as np, json, os, copy
+from dhmodel import Model, Segment, fit, HI, METALS, DH_RATIO, C
+
+ABSORBERS = {
+    'J1419': dict(zref=3.04973, lya_arm='red', lyman_arm='blue', metal_arm='red',
+                  metal_lines=[('SiII', 1260.4221), ('OI', 1302.1685), ('SiII', 1304.3702), ('CII', 1334.5323),
+                               ('SiII', 1526.7070), ('FeII', 1608.4508)]),
+    'Q0913': dict(zref=2.61829, lya_arm='blue', lyman_arm='blue', metal_arm='red',
+                  metal_lines=[('OI', 1302.1685), ('SiII', 1304.3702), ('CII', 1334.5323), ('SiII', 1526.7070),
+                               ('FeII', 1608.4508), ('AlII', 1670.7886)]),
+}
+WIN_METAL = (-250.0, 250.0)
+WIN_LYMAN = (-400.0, 300.0)
+WIN_LYA = (-3000.0, 3000.0)
+SN_MIN = 4.0
+DSHIFT = (DH_RATIO - 1) * C  # -81.6 km/s
+
+
+def load_coadds(workdir, absn, tag='main'):
+    d = {}
+    for arm in ('blue', 'red'):
+        z = np.load(os.path.join(workdir, f'coadd_{tag}_{absn}_{arm}.npz'))
+        d[arm] = dict(lnw=z['lnw'], flux=z['flux'], err=z['err'], good=z['good'], R=float(z['R'][0]))
+    return d
+
+
+def cont_order(Lkms):
+    return 1 if Lkms < 800 else (2 if Lkms < 2000 else 4)
+
+
+def build_segments(co, absn):
+    cfg = ABSORBERS[absn]; z = cfg['zref']
+    wins = []  # (arm, lnlo, lnhi, kind, label)
+    for ion, lam in cfg['metal_lines']:
+        c = np.log(lam * (1 + z))
+        wins.append((cfg['metal_arm'], c + WIN_METAL[0] / C, c + WIN_METAL[1] / C, 'metal', f'{ion}{lam:.0f}', lam))
+    c = np.log(HI[0]['lam'] * (1 + z))
+    wins.append((cfg['lya_arm'], c + WIN_LYA[0] / C, c + WIN_LYA[1] / C, 'lyman', 'Ly2', HI[0]['lam']))
+    used = []
+    for L in HI[1:]:
+        c = np.log(L['lam'] * (1 + z))
+        arm = cfg['lyman_arm']; a = co[arm]
+        m = (a['lnw'] > c + WIN_LYMAN[0] / C) & (a['lnw'] < c + WIN_LYMAN[1] / C)
+        if m.sum() < 0.9 * (WIN_LYMAN[1] - WIN_LYMAN[0]) / (C * (a['lnw'][1] - a['lnw'][0])):
+            continue
+        g = m & a['good'] & np.isfinite(a['err'])
+        sn = np.percentile(a['flux'][g] / a['err'][g], 90) if g.sum() > 20 else 0
+        if sn > SN_MIN:
+            wins.append((arm, c + WIN_LYMAN[0] / C, c + WIN_LYMAN[1] / C, 'lyman', f"Ly{L['n']}", L['lam']))
+            used.append(L['n'])
+    # merge per arm and kind
+    segs = []
+    for arm in ('blue', 'red'):
+        for kind in ('metal', 'lyman'):
+            ww = sorted([w for w in wins if w[0] == arm and w[3] == kind], key=lambda w: w[1])
+            groups = []
+            for w in ww:
+                if groups and w[1] <= groups[-1][-1][2]:
+                    groups[-1].append(w)
+                else:
+                    groups.append([w])
+            for g in groups:
+                lo = min(w[1] for w in g); hi = max(w[2] for w in g)
+                a = co[arm]
+                m = (a['lnw'] >= lo) & (a['lnw'] <= hi)
+                idx = np.where(m)[0]
+                if len(idx) < 50:
+                    continue
+                err = a['err'][idx].copy(); flux = a['flux'][idx].copy()
+                valid = a['good'][idx] & np.isfinite(err) & (err > 0)
+                err[~valid] = 1e30; flux[~valid] = 0
+                Lk = (hi - lo) * C
+                seg = Segment(arm, a['R'], a['lnw'][idx], flux, err, kind, [(w[4], w[5]) for w in g], cont_order(Lk), [])
+                seg.valid = valid
+                seg.mask = valid.copy()
+                seg.parent = len(segs)
+                segs.append(seg)
+    return segs, used
+
+
+def ions_of(absn):
+    return sorted(set(ion for ion, _ in ABSORBERS[absn]['metal_lines']))
+
+
+def protected(model, p, seg, pad=25.0):
+    P = lambda n: p[model.idx[n]]
+    vs = [P(f'v{k}') for k in range(model.K)]
+    out = []
+    z = model.zref
+    for (lab, lam) in seg.lines:
+        c = np.log(lam * (1 + z))
+        if seg.kind == 'metal':
+            out.append((c + (min(vs) - pad) / C, c + (max(vs) + pad) / C))
+        else:
+            dv = P('dv')
+            out.append((c + (min(vs) + dv + DSHIFT - pad) / C, c + (max(vs) + dv + pad) / C))
+    return out
+
+
+def dzones(model, p, seg, half=12.0):
+    P = lambda n: p[model.idx[n]]
+    out = []
+    for (lab, lam) in seg.lines:
+        if lab == 'Ly2' or seg.kind == 'metal':
+            continue
+        c = np.log(lam * (1 + model.zref))
+        zz = np.zeros(len(seg.lnw), bool)
+        for k in range(model.K):
+            v = P(f'v{k}') + P('dv') + DSHIFT
+            zz |= (seg.lnw > c + (v - half) / C) & (seg.lnw < c + (v + half) / C)
+        out.append((lab, zz))
+    return out
+
+
+def remask(model, p, keep_blend=True):
+    """Forest masking rule (plan.md): runs >=3 px with r<-3 grown by 3 px outside protected zones; |r|>6 outliers
+    outside, r>+6 inside protected zones. Blend-masked D zones stay masked."""
+    r_all, mods = model.resid(p, return_model=True, use_all=True)
+    changed = False
+    for seg, (tr, cont) in zip(model.segs, mods):
+        r = (seg.flux - tr * cont) / seg.err
+        r[~seg.valid] = 0
+        prot = np.zeros(len(r), bool)
+        for lo, hi in protected(model, p, seg):
+            prot |= (seg.lnw >= lo) & (seg.lnw <= hi)
+        neg = r < -3
+        run = np.zeros(len(r), bool)
+        i = 0
+        while i < len(r):
+            if neg[i]:
+                j = i
+                while j < len(r) and neg[j]:
+                    j += 1
+                if j - i >= 3:
+                    run[max(0, i - 3):min(len(r), j + 3)] = True
+                i = j
+            else:
+                i += 1
+        bad = (run & ~prot) | ((np.abs(r) > 6) & ~prot) | ((r > 6) & prot)
+        blend = getattr(seg, 'blend', np.zeros(len(r), bool))
+        newmask = seg.valid & ~bad & ~blend
+        if not np.array_equal(newmask, seg.mask):
+            changed = True
+        seg.mask = newmask
+    return changed
+
+
+def apply_blend_rule(model, p, thresh=3.0):
+    r_all, mods = model.resid(p, return_model=True, use_all=True)
+    dropped = []
+    for seg, (tr, cont) in zip(model.segs, mods):
+        r = (seg.flux - tr * cont) / seg.err
+        if not hasattr(seg, 'blend'):
+            seg.blend = np.zeros(len(r), bool)
+        for lab, zz in dzones(model, p, seg):
+            m = zz & seg.mask
+            if m.sum() < 3:
+                continue
+            c2 = np.mean(r[m] ** 2)
+            if c2 > thresh:
+                seg.blend |= zz
+                seg.mask &= ~zz
+                dropped.append((lab, round(float(c2), 2)))
+    return dropped
+
+
+def free_mask(model, fix=('s',)):
+    return np.array([n not in fix for n in model.names])
+
+
+def metal_only_model(segs, absn, K):
+    ms = [s for s in segs if s.kind == 'metal']
+    return Model(ms, ABSORBERS[absn]['zref'], K, ions_of(absn))
+
+
+def stacked_resid_velocity(model, p, vgrid, which='metal'):
+    """Median over windows of the normalized residual at each velocity (relative to zref)."""
+    r_all, mods = model.resid(p, return_model=True, use_all=True)
+    rows = []
+    for seg, (tr, cont) in zip(model.segs, mods):
+        r = (seg.flux - tr * cont) / seg.err
+        r[~seg.valid] = np.nan
+        for (lab, lam) in seg.lines:
+            if which == 'lyman' and (seg.kind != 'lyman' or lab == 'Ly2'):
+                continue
+            if which == 'metal' and seg.kind != 'metal':
+                continue
+            vv = (seg.lnw - np.log(lam * (1 + model.zref))) * C
+            rows.append(np.interp(vgrid, vv, r, left=np.nan, right=np.nan))
+    return np.nanmedian(np.array(rows), axis=0)
+
+
+def metal_stage(segs, absn, s_fixed, log):
+    vgrid = np.arange(-240, 241, 1.0)
+    best = None
+    prev = None
+    for K in range(1, 5):
+        m = metal_only_model(segs, absn, K)
+        names = m.names
+        p0 = np.zeros(len(names)); lo, hi = m.bounds()
+        if K == 1:
+            # strongest absorption: median over metal windows of normalized flux
+            rows = []
+            for seg in m.segs:
+                for lab, lam in seg.lines:
+                    vv = (seg.lnw - np.log(lam * (1 + m.zref))) * C
+                    fl = seg.flux / np.percentile(seg.flux[seg.valid], 90)
+                    rows.append(np.interp(vgrid, vv, np.where(seg.valid, fl, np.nan)))
+                    v0 = float(vgrid[np.nanargmin(np.nanmedian(np.array(rows), axis=0))])
+            p0[m.idx['v0']] = v0; p0[m.idx['b0']] = 8.0
+            for ion in m.ions:
+                p0[m.idx[f'N_{ion}_0']] = 13.5
+        else:
+            pm, mp = prev
+            for n in mp.names:
+                if n in m.idx:
+                    p0[m.idx[n]] = pm[mp.idx[n]]
+            rv = stacked_resid_velocity(mp, pm, vgrid, 'metal')
+            vnew = float(vgrid[np.nanargmin(rv)])
+            p0[m.idx[f'v{K-1}']] = vnew; p0[m.idx[f'b{K-1}']] = 5.0
+            for ion in m.ions:
+                p0[m.idx[f'N_{ion}_{K-1}']] = np.mean([pm[mp.idx[f'N_{ion}_{k}']] for k in range(K - 1)]) - 0.7
+        p0[m.idx['logT']] = 4.0; p0[m.idx['logDH']] = -4.6; p0[m.idx['dv']] = 0; p0[m.idx['s']] = s_fixed
+        fr = free_mask(m, fix=('s', 'logT', 'logDH', 'dv'))
+        r = fit(m, p0, fr)
+        if K == 1:
+            remask(m, r['p']); r = fit(m, r['p'], fr)
+        bic = r['chi2'] + r['nfree'] * np.log(r['npix'])
+        log.append(dict(stage='metal', K=K, chi2=r['chi2'], npix=r['npix'], bic=bic))
+        if best is not None and bic > best[0] - 10:
+            break
+        best = (bic, K, r['p'], m)
+        prev = (r['p'], m)
+    bic, K, p, m = best
+    for _ in range(3):
+        if not remask(m, p):
+            break
+        p = fit(m, p, free_mask(m, fix=('s', 'logT', 'logDH', 'dv')))['p']
+    return K, p, m
+
+
+def joint_model_from_metal(segs, absn, K, pm, mm, nH=0, s_fixed=1.0, NHtot=20.3):
+    m = Model(segs, ABSORBERS[absn]['zref'], K, ions_of(absn), nH=nH)
+    p = np.zeros(len(m.names))
+    for n in mm.names:
+        if n in m.idx and not n.startswith('NHI'):
+            p[m.idx[n]] = pm[mm.idx[n]]
+    ion = 'OI' if 'OI' in m.ions else m.ions[0]
+    cols = np.array([10 ** pm[mm.idx[f'N_{ion}_{k}']] for k in range(K)])
+    fr = np.maximum(cols / cols.sum(), 1e-3)
+    for k in range(K):
+        p[m.idx[f'NHI{k}']] = max(16.0, NHtot + np.log10(fr[k]))
+    p[m.idx['logT']] = 4.0; p[m.idx['logDH']] = -4.6; p[m.idx['dv']] = 0.0; p[m.idx['s']] = s_fixed
+    return m, p
+
+
+def rebuild(m, p, nH=None, inter=None):
+    m2 = Model(m.segs, m.zref, m.K, m.ions, nH=m.nH if nH is None else nH, inter=m.inter if inter is None else inter)
+    p2 = np.zeros(len(m2.names))
+    for n in m.names:
+        if n in m2.idx:
+            p2[m2.idx[n]] = p[m.idx[n]]
+    return m2, p2
+
+
+def extend_hcloud(m, p, v, b=15.0, N=14.5):
+    m2, p2 = rebuild(m, p, nH=m.nH + 1)
+    j = m.nH
+    p2[m2.idx[f'hv{j}']] = v; p2[m2.idx[f'hb{j}']] = b; p2[m2.idx[f'hN{j}']] = N
+    return m2, p2
+
+
+def interloper_stage(m, p, r, log, maxper=2):
+    """Broad (b>=15) Lya-type interlopers inside protected zones of Lyman windows n>=3, by BIC (plan.md)."""
+    for rnd in range(maxper):
+        r_all, mods = m.resid(p, return_model=True)
+        added = 0
+        for si, (seg, (tr, cont)) in enumerate(zip(m.segs, mods)):
+            if seg.kind != 'lyman':
+                continue
+            rr = (seg.flux - tr * cont) / seg.err
+            rr = np.where(seg.mask, rr, 0.0)
+            sm = np.convolve(rr, np.ones(5) / 5, mode='same')
+            for (lab, lam), (lo, hi) in zip(seg.lines, protected(m, p, seg)):
+                if lab == 'Ly2':
+                    continue
+                zz = (seg.lnw >= lo) & (seg.lnw <= hi) & seg.mask
+                if zz.sum() < 5:
+                    continue
+                n_here = sum(1 for (sj, a, b) in m.inter if sj == si and a == lo - 0 * a and True)
+                ii = np.where(zz)[0][np.argmin(sm[zz])]
+                if sm[ii] > -1.5:
+                    continue
+                m2, p2 = rebuild(m, p, inter=m.inter + [(si, lo, hi)])
+                j = len(m.inter)
+                p2[m2.idx[f'ix{j}']] = np.clip(seg.lnw[ii], lo + 1e-7, hi - 1e-7); p2[m2.idx[f'ib{j}']] = 20.0; p2[m2.idx[f'iN{j}']] = 13.0
+                fr = np.array([nm in (f'ix{j}', f'ib{j}', f'iN{j}') for nm in m2.names])
+                r2 = fit(m2, p2, fr)
+                dbic = r2['chi2'] - r['chi2'] + 3 * np.log(r['npix'])
+                log.append(dict(stage='interloper', window=lab, round=rnd, dbic=float(dbic)))
+                if dbic < -10:
+                    m, p = m2, r2['p']; r = dict(r2, chi2=r2['chi2']); added += 1
+        if added:
+            r = fit(m, p, free_mask(m)); p = r['p']
+        else:
+            break
+    return m, p, r
+
+
+def run_structure(segs, absn, log, s_fixed=1.0):
+    """Determine the structure at fixed LSF scale s_fixed (nominal arm): returns (model, p, fitresult)."""
+    K, pm, mm = metal_stage(segs, absn, s_fixed, log)
+    m, p = joint_model_from_metal(segs, absn, K, pm, mm, s_fixed=s_fixed)
+    fr = free_mask(m)
+    r = fit(m, p, fr); p = r['p']
+    for it in range(5):
+        if not remask(m, p):
+            break
+        r = fit(m, p, fr); p = r['p']
+    m, p, r = interloper_stage(m, p, r, log)
+    if remask(m, p):
+        r = fit(m, p, free_mask(m)); p = r['p']
+    dropped = apply_blend_rule(m, p)
+    log.append(dict(stage='blend', dropped=dropped))
+    if dropped:
+        r = fit(m, p, fr); p = r['p']
+        if remask(m, p):
+            r = fit(m, p, fr); p = r['p']
+    # H I-only clouds by BIC (up to 2)
+    vgrid = np.arange(-400, 301, 2.0)
+    for j in range(2):
+        rv = stacked_resid_velocity(m, p, vgrid, 'lyman')
+        # forbid within 20 km/s of any D I position and within 15 km/s of any H I cloud
+        forb = np.zeros_like(vgrid, bool)
+        for k in range(m.K):
+            vk = p[m.idx[f'v{k}']] + p[m.idx['dv']]
+            forb |= np.abs(vgrid - (vk + DSHIFT)) < 20
+            forb |= np.abs(vgrid - vk) < 15
+        rv = np.where(forb | ~np.isfinite(rv), np.inf, rv)
+        if not np.isfinite(rv).any() or np.min(rv) > -2:
+            break
+        vnew = float(vgrid[np.argmin(rv)])
+        m2, p2 = extend_hcloud(m, p, vnew)
+        r2 = fit(m2, p2, free_mask(m2))
+        bic1 = r['chi2'] + r['nfree'] * np.log(r['npix']); bic2 = r2['chi2'] + r2['nfree'] * np.log(r2['npix'])
+        hv = r2['p'][m2.idx[f'hv{j}']]
+        okv = all(abs(hv - (r2['p'][m2.idx[f'v{k}']] + r2['p'][m2.idx['dv']] + DSHIFT)) >= 20 for k in range(m.K))
+        log.append(dict(stage='hcloud', j=j, v_init=vnew, v_fit=float(hv), dbic=float(bic2 - bic1), ok_velocity=okv))
+        if bic2 < bic1 - 10 and okv:
+            m, p, r = m2, r2['p'], r2
+            if remask(m, p):
+                r = fit(m, p, free_mask(m)); p = r['p']
+        else:
+            break
+    # D/H restarts
+    best = r
+    for dh0 in (-4.4, -4.8):
+        q = p.copy(); q[m.idx['logDH']] = dh0
+        rr = fit(m, q, free_mask(m))
+        log.append(dict(stage='restart', dh0=dh0, chi2=rr['chi2']))
+        if rr['chi2'] < best['chi2'] - 1e-6:
+            best = rr
+    return m, best['p'], best
+
+
+def rho1(model, p):
+    r_all, mods = model.resid(p, return_model=True)
+    num = 0; den = 0
+    for seg, (tr, cont) in zip(model.segs, mods):
+        if seg.kind != 'metal':
+            continue
+        r = (seg.flux - tr * cont) / seg.err
+        m = seg.mask
+        a = r[:-1][m[:-1] & m[1:]]; b = r[1:][m[:-1] & m[1:]]
+        num += np.sum(a * b); den += 0.5 * (np.sum(a * a) + np.sum(b * b))
+    return float(num / den) if den > 0 else 0.0
+
+
+def summarize(model, res, label):
+    p = res['p']; i = model.idx['logDH']
+    dof = res['npix'] - res['nfree']
+    chi2r = res['chi2'] / dof
+    rho = rho1(model, p)
+    infl = np.sqrt(max(chi2r, 1.0)) * np.sqrt(max(1 + 2 * rho, 1.0))
+    out = dict(label=label, logDH=float(p[i]), sig_logDH_jac=float(res['sigma'][i]), chi2=res['chi2'],
+               npix=res['npix'], nfree=res['nfree'], chi2_red=chi2r, rho1=rho, inflation=float(infl),
+               sig_logDH=float(res['sigma'][i] * infl), s=float(p[model.idx['s']]),
+               sig_s=float(res['sigma'][model.idx['s']] * infl) if np.isfinite(res['sigma'][model.idx['s']]) else None,
+               K=model.K, nH=model.nH, at_bound=res['at_bound'],
+               NHI_tot=float(np.log10(sum(10 ** p[model.idx[f'NHI{k}']] for k in range(model.K)))),
+               logT=float(p[model.idx['logT']]), dv=float(p[model.idx['dv']]),
+               v=[float(p[model.idx[f'v{k}']]) for k in range(model.K)],
+               b=[float(p[model.idx[f'b{k}']]) for k in range(model.K)])
+    return out
+
+
+def run_arms(m, p_nom, r_nom, s_meas=None):
+    """Arms on a fixed structure: nominal (given), free s (two starts), fixed s_meas."""
+    out = {'nominal': summarize(m, r_nom, 'nominal')}
+    best = None
+    for s0 in (1.0, 0.65):
+        q = p_nom.copy(); q[m.idx['s']] = s0
+        rr = fit(m, q, free_mask(m, fix=()))
+        if best is None or rr['chi2'] < best['chi2']:
+            best = rr
+    out['free'] = summarize(m, best, 'free')
+    out['free']['dchi2_nom_minus_free'] = r_nom['chi2'] - best['chi2']
+    if s_meas is not None:
+        q = p_nom.copy(); q[m.idx['s']] = s_meas
+        rr = fit(m, q, free_mask(m))
+        out['measured'] = summarize(m, rr, 'measured')
+        out['measured']['s_fixed'] = s_meas
+    return out, best
+
+
+# ---------------- synthetic -----------------
+SYN_FID = dict(v=[0.0, 12.0], b=[5.0, 8.0], NHI=[20.15, 19.90], logT=4.0, logDH=-4.60, dv=0.0,
+               metals={'OI': [14.6, 14.2], 'SiII': [13.9, 13.5], 'CII': [14.7, 14.3], 'FeII': [13.6, 13.2],
+                       'AlII': [12.7, 12.3]})
+
+
+def synth_segments(segs_real, absn, s_true, seed):
+    rng = np.random.default_rng(seed)
+    segs = copy.deepcopy(segs_real)
+    m = Model(segs, ABSORBERS[absn]['zref'], 2, ions_of(absn))
+    p = np.zeros(len(m.names))
+    for k in range(2):
+        p[m.idx[f'v{k}']] = SYN_FID['v'][k]; p[m.idx[f'b{k}']] = SYN_FID['b'][k]; p[m.idx[f'NHI{k}']] = SYN_FID['NHI'][k]
+        for ion in m.ions:
+            p[m.idx[f'N_{ion}_{k}']] = SYN_FID['metals'][ion][k]
+    p[m.idx['logT']] = SYN_FID['logT']; p[m.idx['logDH']] = SYN_FID['logDH']; p[m.idx['dv']] = 0; p[m.idx['s']] = s_true
+    for seg in segs:
+        forest = []
+        if seg.kind == 'lyman':
+            L = (seg.lnw[-1] - seg.lnw[0]) * C
+            nf = rng.poisson(L / 400.0)
+            for _ in range(nf):
+                x = rng.uniform(seg.lnw[0], seg.lnw[-1])
+                # dN/dN_HI ~ N^-1.5 between 10^12.5 and 10^15
+                u = rng.uniform(); a, b = 10 ** -6.25, 10 ** -7.5  # N^-0.5 at bounds
+                logN = -2 * np.log10(a - u * (a - b))
+                forest.append((np.exp(x), logN, rng.uniform(18, 35)))
+        tr = m.transmission(p, seg, forest=forest)
+        cont = np.percentile(seg_real_flux(segs_real, seg), 80)
+        err = seg.err.copy()
+        noise = rng.standard_normal(len(err))
+        seg.flux = np.where(seg.valid, cont * tr + noise * np.where(seg.valid, err, 0), 0.0)
+        seg.mask = seg.valid.copy()
+        if hasattr(seg, 'blend'):
+            del seg.blend
+    return segs
+
+
+def seg_real_flux(segs_real, seg):
+    for s in segs_real:
+        if s.lnw[0] == seg.lnw[0] and len(s.lnw) == len(seg.lnw):
+            return s.flux[s.valid]
+    raise ValueError
+
+
+# ---------------- exposure-level (no co-add) model for test (c) -----------------
+def exposure_segments(workdir, absn, segs_co):
+    """Cut every co-add segment's ln-lambda range out of each aligned exposure (native Phase-3 grid)."""
+    out = []
+    for arm in ('blue', 'red'):
+        z = np.load(os.path.join(workdir, f'exps_{absn}_{arm}.npz'))
+        for i in range(int(z['n'])):
+            w = z[f'w{i}']; f = z[f'f{i}']; e = z[f'e{i}']; g = z[f'g{i}']
+            lnw_all = np.log(w)
+            for sc in segs_co:
+                if sc.arm != arm:
+                    continue
+                m = (lnw_all >= sc.lnw[0]) & (lnw_all <= sc.lnw[-1])
+                idx = np.where(m & g)[0]
+                if len(idx) < 20 or (lnw_all[idx[-1]] - lnw_all[idx[0]]) < 0.9 * (sc.lnw[-1] - sc.lnw[0]):
+                    continue
+                idx = np.where(m)[0]
+                lnw = lnw_all[idx]
+                # uniformize ln-lambda grid (native grid is linear in lambda; deviation < 0.3 percent)
+                lnw_u = np.linspace(lnw[0], lnw[-1], len(lnw))
+                ff = f[idx].copy(); ee = e[idx].copy(); valid = g[idx] & np.isfinite(ee) & (ee > 0)
+                ee[~valid] = 1e30; ff[~valid] = 0
+                seg = Segment(arm, sc.R, lnw_u, ff, ee, sc.kind, sc.lines, sc.order, [])
+                # co-add mask mapped by nearest pixel (forest masks and blend-dropped D zones)
+                j = np.clip(np.searchsorted(sc.lnw, lnw_u), 0, len(sc.lnw) - 1)
+                comask = sc.mask[j] | ~sc.valid[j]
+                seg.valid = valid & (sc.mask[j])
+                seg.mask = seg.valid.copy()
+                seg.parent = sc.parent
+                seg.exp = i
+                out.append(seg)
+    return out
+
+
+def exposure_fit(workdir, absn, m_co, p_start, log):
+    segs = exposure_segments(workdir, absn, m_co.segs)
+    m = Model(segs, m_co.zref, m_co.K, m_co.ions, nH=m_co.nH, inter=m_co.inter)
+    p = p_start.copy()
+    # exposure-level outlier clip at the starting model, once: |r| > 5
+    r_all, mods = m.resid(p, return_model=True, use_all=True)
+    for seg, (tr, cont) in zip(segs, mods):
+        r = (seg.flux - tr * cont) / seg.err
+        seg.mask = seg.valid & (np.abs(r) < 5)
+    res = fit(m, p, free_mask(m, fix=()), max_nfev=200)
+    log.append(dict(stage='exposure_fit', nseg=len(segs), chi2=res['chi2'], npix=res['npix']))
+    return m, res

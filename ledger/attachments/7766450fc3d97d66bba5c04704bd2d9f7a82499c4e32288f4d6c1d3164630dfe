@@ -1,0 +1,219 @@
+"""Own co-add of ESO Phase-3 UVES 1D spectra (h0-early LSF test, dusky-comet).
+
+Usage: python3 -I prep.py <eso_dir> <selected.tsv> <out_dir> [--dv 2.5] [--noshift] [--tag NAME]
+
+Per exposure: WAVE (air, topocentric) -> vacuum (Morton 2000 / Ciddor-form IAU
+formula) -> barycentric (x (1 + QC VRAD BARYCOR / c)); FLUX, ERR in 1e-16 cgs.
+Per-exposure velocity shift: cross-correlation against a first-pass co-add
+(parabolic peak, lags +-10 km/s), applied unless --noshift.
+Co-add: uniform ln(lambda) grid with step dv km/s; flux-conserving rebin
+(overlap-weighted mean of input pixels), per-exposure relative scaling by a
+Legendre-3 fit of exposure/reference, 5-sigma clipped inverse-variance mean.
+Also writes the per-exposure aligned native spectra (for the single-exposure test).
+"""
+import sys, os, json, argparse
+import numpy as np
+from astropy.io import fits
+
+C = 299792.458
+ABS = {  # absorber -> object names in ObsCore
+    'J1419': ['J1419+0829'],
+    'Q0913': ['Q0913+072', 'qso-0913+0715'],
+}
+
+
+def air_to_vac(wair):
+    # IAU standard (Morton 2000): n-1 for air, sigma in um^-1, applied iteratively
+    w = np.asarray(wair, float)
+    s2 = (1e4 / w) ** 2
+    n = 1 + 8.34254e-5 + 2.406147e-2 / (130 - s2) + 1.5998e-4 / (38.9 - s2)
+    return w * n
+
+
+def read_exposure(path):
+    f = fits.open(path, memmap=False)
+    h = f[0].header
+    d = f[1].data
+    w = np.array(d['WAVE'][0], float)
+    fl = np.array(d['FLUX'][0], float)
+    er = np.array(d['ERR'][0], float)
+    good = np.isfinite(fl) & np.isfinite(er) & (er > 0)
+    bary = float(h['HIERARCH ESO QC VRAD BARYCOR'])
+    wv = air_to_vac(w) * (1 + bary / C)
+    arm = h['HIERARCH ESO INS PATH'].strip().lower()
+    info = dict(file=os.path.basename(path), arm=arm, R=float(h['SPEC_RES']),
+                bary=bary, mjd=float(h['MJD-OBS']), exptime=float(h['EXPTIME']),
+                snr=float(h.get('SNR', 0) or 0), object=h['OBJECT'])
+    f.close()
+    return dict(wave=wv, flux=np.where(good, fl, 0.0), err=np.where(good, er, np.inf),
+                good=good, info=info)
+
+
+def pix_edges(w):
+    m = 0.5 * (w[1:] + w[:-1])
+    return np.concatenate([[w[0] - (m[0] - w[0])], m, [w[-1] + (w[-1] - m[-1])]])
+
+
+def rebin(win, fin, ein, gin, edges_out):
+    """Flux-conserving rebin: overlap-weighted mean of input pixel values."""
+    ein_edges = pix_edges(win)
+    nout = len(edges_out) - 1
+    num = np.zeros(nout); den = np.zeros(nout); var = np.zeros(nout)
+    # cumulative-overlap approach
+    lo = np.searchsorted(ein_edges, edges_out[:-1], side='right') - 1
+    hi = np.searchsorted(ein_edges, edges_out[1:], side='left')
+    lo = np.clip(lo, 0, len(win) - 1); hi = np.clip(hi, 1, len(win))
+    maxspan = int(np.max(hi - lo)) if nout else 0
+    for k in range(maxspan):
+        j = lo + k
+        ok = j < hi
+        jj = np.clip(j, 0, len(win) - 1)
+        a = np.maximum(edges_out[:-1], ein_edges[jj]); b = np.minimum(edges_out[1:], ein_edges[jj + 1])
+        ov = np.where(ok & (b > a) & gin[jj], b - a, 0.0)
+        num += ov * fin[jj]; den += ov
+        var += ov ** 2 * np.where(np.isfinite(ein[jj]), ein[jj], 0) ** 2
+    width = edges_out[1:] - edges_out[:-1]
+    good = den > 0.6 * width
+    f = np.where(good, num / np.maximum(den, 1e-30), 0.0)
+    e = np.where(good, np.sqrt(var) / np.maximum(den, 1e-30), np.inf)
+    return f, e, good
+
+
+def legfit_ratio(x, ratio, w, order=3, niter=5):
+    xs = (x - x.min()) / (x.max() - x.min()) * 2 - 1
+    m = np.isfinite(ratio) & (w > 0)
+    for _ in range(niter):
+        c = np.polynomial.legendre.legfit(xs[m], ratio[m], order, w=np.sqrt(w[m]))
+        r = ratio - np.polynomial.legendre.legval(xs, c)
+        s = 1.4826 * np.median(np.abs(r[m])) + 1e-12
+        m = m & (np.abs(r) < 3 * s)
+    return np.polynomial.legendre.legval(xs, c)
+
+
+def coadd(exps, lnw, shifts=None):
+    edges = np.exp(np.concatenate([[lnw[0] - 0.5 * (lnw[1] - lnw[0])], 0.5 * (lnw[1:] + lnw[:-1]), [lnw[-1] + 0.5 * (lnw[-1] - lnw[-2])]]))
+    F = []; E = []; G = []
+    for i, ex in enumerate(exps):
+        sh = 0.0 if shifts is None else shifts[i]
+        w = ex['wave'] * (1 + sh / C)
+        f, e, g = rebin(w, ex['flux'], ex['err'], ex['good'], edges)
+        F.append(f); E.append(e); G.append(g)
+    F = np.array(F); E = np.array(E); G = np.array(G)
+    # reference: median of exposures where covered
+    Fm = np.where(G, F, np.nan)
+    ref = np.nanmedian(Fm, axis=0)
+    # smooth reference for scaling (running median ~ 200 px)
+    x = np.exp(lnw)
+    scale = np.ones_like(F)
+    for i in range(len(exps)):
+        m = G[i] & np.isfinite(ref) & (ref > 0) & (F[i] > 0)
+        if m.sum() < 500:
+            scale[i] = np.nan; continue
+        ratio = np.full_like(x, np.nan)
+        ratio[m] = ref[m] / F[i][m]
+        # bin ratios in 200-pixel chunks (median) for robustness
+        idx = np.where(m)[0]
+        nb = max(8, len(idx) // 200)
+        chunks = np.array_split(idx, nb)
+        xc = np.array([np.median(x[c]) for c in chunks]); rc = np.array([np.median(ratio[c]) for c in chunks])
+        wc = np.array([len(c) for c in chunks], float)
+        xr = (x[G[i]].min(), x[G[i]].max())
+        xs = (xc - xr[0]) / (xr[1] - xr[0]) * 2 - 1
+        mm = np.isfinite(rc)
+        for _ in range(5):
+            c = np.polynomial.legendre.legfit(xs[mm], rc[mm], 3, w=np.sqrt(wc[mm]))
+            r = rc - np.polynomial.legendre.legval(xs, c)
+            sd = 1.4826 * np.median(np.abs(r[mm])) + 1e-9
+            mm = mm & (np.abs(r) < 3 * sd)
+        xa = (x - xr[0]) / (xr[1] - xr[0]) * 2 - 1
+        scale[i] = np.polynomial.legendre.legval(np.clip(xa, -1, 1), c)
+    ok = np.isfinite(scale).all(axis=1)
+    F = F[ok] * scale[ok]; E = E[ok] * np.abs(scale[ok]); G = G[ok]
+    W = np.where(G & np.isfinite(E), 1.0 / E ** 2, 0.0)
+    # 5-sigma clip about the weighted mean, twice
+    for _ in range(2):
+        mean = np.sum(W * F, 0) / np.maximum(np.sum(W, 0), 1e-30)
+        err = 1 / np.sqrt(np.maximum(np.sum(W, 0), 1e-30))
+        dev = np.abs(F - mean) / np.sqrt(np.where(np.isfinite(E), E, 1e30) ** 2)
+        W = np.where(dev > 5, 0.0, W)
+    mean = np.sum(W * F, 0) / np.maximum(np.sum(W, 0), 1e-30)
+    err = np.where(np.sum(W, 0) > 0, 1 / np.sqrt(np.maximum(np.sum(W, 0), 1e-30)), np.inf)
+    return mean, err, (np.sum(W, 0) > 0), ok
+
+
+def ccshift(ex, lnw, ref, refgood, region, maxlag=10.0, step=0.25):
+    lags = np.arange(-maxlag, maxlag + 1e-9, step)
+    x = np.exp(lnw)
+    m = refgood & (x > region[0]) & (x < region[1])
+    cov = (ex['wave'][ex['good']].min() < region[0] + 0.7 * (region[1] - region[0])) and (ex['wave'][ex['good']].max() > region[0] + 0.3 * (region[1] - region[0]))
+    if not cov:
+        return float('nan'), float('nan')
+    xr = x[m]; r = ref[m]
+    r = r - np.median(r)
+    cc = []
+    for L in lags:
+        f = np.interp(xr, ex['wave'] * (1 + L / C), np.where(ex['good'], ex['flux'], np.nan))
+        g = np.isfinite(f)
+        a = f[g] - np.median(f[g]); b = r[g]
+        cc.append(np.sum(a * b) / np.sqrt(np.sum(a * a) * np.sum(b * b)))
+    cc = np.array(cc); k = int(np.argmax(cc))
+    if 0 < k < len(cc) - 1:
+        y0, y1, y2 = cc[k - 1], cc[k], cc[k + 1]
+        d = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2)
+    else:
+        d = 0.0
+    return float(lags[k] + d * step), float(cc[k])
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('eso_dir'); ap.add_argument('selected'); ap.add_argument('out_dir')
+    ap.add_argument('--dv', type=float, default=2.5)
+    ap.add_argument('--noshift', action='store_true')
+    ap.add_argument('--tag', default='main')
+    a = ap.parse_args()
+    os.makedirs(a.out_dir, exist_ok=True)
+    rows = [l.rstrip('\n').split('\t') for l in open(a.selected) if l.strip()]
+    log = {}
+    for absn, names in ABS.items():
+        files = [r[0] for r in rows if r[1] in names]
+        exps = [read_exposure(os.path.join(a.eso_dir, f + '.fits')) for f in files]
+        for ex, f in zip(exps, files):
+            ex['info']['dp_id'] = f
+        log[absn] = {}
+        for arm in ('blue', 'red'):
+            ee = [e for e in exps if e['info']['arm'] == arm]
+            R = sorted(set(e['info']['R'] for e in ee))
+            wmin = min(e['wave'][e['good']].min() for e in ee); wmax = max(e['wave'][e['good']].max() for e in ee)
+            dl = a.dv / C
+            lnw = np.arange(np.log(wmin) + dl, np.log(wmax) - dl, dl)
+            f0, e0, g0, _ = coadd(ee, lnw)
+            # CC region: blue -> forest 3700-4500 (J1419) / 3450-4500 (Q0913); red -> 4800-6600
+            region = (3700.0 if absn == 'J1419' else 3450.0, 4500.0) if arm == 'blue' else (4800.0, 6600.0)
+            shifts = []; ccs = []
+            for ex in ee:
+                s, c = ccshift(ex, lnw, f0, g0, region)
+                shifts.append(s); ccs.append(c)
+            shifts = np.array(shifts)
+            shifts = shifts - np.nanmedian(shifts)  # keep the frame of the median exposure
+            shifts = np.where(np.isfinite(shifts), shifts, 0.0)  # exposures not covering the CC region: no shift
+            use = np.zeros_like(shifts) if a.noshift else shifts
+            f1, e1, g1, ok = coadd(ee, lnw, shifts=use)
+            np.savez(os.path.join(a.out_dir, f'coadd_{a.tag}_{absn}_{arm}.npz'), lnw=lnw, flux=f1, err=e1, good=g1,
+                     R=np.array(R))
+            if a.tag == 'main':
+                np.savez(os.path.join(a.out_dir, f'exps_{absn}_{arm}.npz'),
+                         **{f'w{i}': ex["wave"] * (1 + shifts[i] / C) for i, ex in enumerate(ee)},
+                         **{f'f{i}': ex['flux'] for i, ex in enumerate(ee)},
+                         **{f'e{i}': ex['err'] for i, ex in enumerate(ee)},
+                         **{f'g{i}': ex['good'] for i, ex in enumerate(ee)}, n=len(ee))
+            log[absn][arm] = dict(R=R, n=len(ee), files=[e['info']['dp_id'] for e in ee],
+                                  bary=[e['info']['bary'] for e in ee], ccshift_kms=list(np.round(shifts, 3)),
+                                  ccpeak=list(np.round(ccs, 3)), applied=list(np.round(use, 3)), used=[bool(x) for x in ok],
+                                  dv=a.dv)
+            print(absn, arm, 'R', R, 'n', len(ee), 'shifts', np.round(shifts, 2))
+    json.dump(log, open(os.path.join(a.out_dir, f'prep_log_{a.tag}.json'), 'w'), indent=1)
+
+
+if __name__ == '__main__':
+    main()

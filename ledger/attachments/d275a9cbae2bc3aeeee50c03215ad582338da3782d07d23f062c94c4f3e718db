@@ -1,0 +1,194 @@
+"""Voigt-profile model and fitter for the h0-early LSF test (own code, dusky-comet).
+
+Model: K metal-anchored clouds (v_k, b_turb_k, metal logN per ion); H I + D I in each
+cloud at v_k + dv_HD with free logN(H I)_k, common T, common log10 D/H; optional
+H I-only clouds; Gaussian LSF with FWHM = s * c / R_arm; model evaluated on a 5x
+oversampled ln-lambda grid, convolved, averaged over each data pixel; continuum is a
+Legendre polynomial per contiguous segment, profiled exactly (linear LSQ).
+"""
+import numpy as np
+from scipy.special import wofz
+from scipy.optimize import least_squares
+
+C = 299792.458
+KB_AMU = 0.0166289  # 2k/m_u in (km/s)^2 per K : b^2 = 0.0166289 * T / A
+OVS = 5
+PAD = 120  # fine pixels of padding per side
+
+# H I Lyman series: n, lambda_vac (A), f, Gamma (s^-1)
+_HI = [(2, 1215.6701, 0.4164, 6.265e8), (3, 1025.7223, 0.07912, 1.897e8), (4, 972.5368, 0.02901, 8.127e7),
+       (5, 949.7431, 0.01394, 4.204e7), (6, 937.8035, 0.007799, 2.450e7), (7, 930.7483, 0.004814, 1.236e7),
+       (8, 926.2257, 0.003183, 8.255e6), (9, 923.1504, 0.002216, 5.785e6), (10, 920.9631, 0.001605, 4.210e6),
+       (11, 919.3514, 0.001201, 3.160e6), (12, 918.1294, 0.000921, 2.432e6), (13, 917.1806, 0.0007226, 1.911e6),
+       (14, 916.4290, 0.000577, 1.529e6), (15, 915.8240, 0.000469, 1.243e6), (16, 915.3290, 0.000386, 1.024e6),
+       (17, 914.9190, 0.000321, 8.53e5), (18, 914.5760, 0.000270, 7.18e5), (19, 914.2860, 0.000230, 6.10e5),
+       (20, 914.0390, 0.000197, 5.23e5)]
+HI = [dict(n=n, lam=l, f=f, g=g) for n, l, f, g in _HI]
+DH_RATIO = (1 + 5.48579909e-4 / 2.01355321) / (1 + 5.48579909e-4 / 1.00727647)  # lambda_D / lambda_H
+METALS = {
+    'OI': dict(A=15.999, lines=[(1302.1685, 0.0480, 5.65e8)]),
+    'SiII': dict(A=28.0855, lines=[(1260.4221, 1.18, 2.95e9), (1304.3702, 0.0863, 1.01e9), (1526.7070, 0.133, 1.13e9)]),
+    'CII': dict(A=12.011, lines=[(1334.5323, 0.128, 2.88e8)]),
+    'FeII': dict(A=55.845, lines=[(1608.4508, 0.0577, 2.74e8)]),
+    'AlII': dict(A=26.982, lines=[(1670.7886, 1.74, 1.39e9)]),
+}
+A_H, A_D = 1.00794, 2.01410
+
+
+def add_tau(tau, lnwf, lam0, f, gam, logN, v, b, zref):
+    """Add a Voigt optical depth to tau (fine grid lnwf) for one line component."""
+    lnc = np.log(lam0 * (1 + zref)) + np.log1p(v / C)
+    N = 10.0 ** logN
+    tau0 = 1.4974e-15 * N * f * lam0 / b
+    a = gam * lam0 * 1e-8 / (4 * np.pi * b * 1e5)
+    umax = max(8.0, np.sqrt(tau0 * a / (np.sqrt(np.pi) * 1e-5)))
+    dln = umax * b / C
+    i0 = np.searchsorted(lnwf, lnc - dln); i1 = np.searchsorted(lnwf, lnc + dln)
+    if i1 <= i0:
+        return
+    u = (lnwf[i0:i1] - lnc) * C / b
+    tau[i0:i1] += tau0 * wofz(u + 1j * a).real
+
+
+class Segment:
+    def __init__(self, arm, R, lnw, flux, err, kind, lines, order, prot):
+        self.arm = arm; self.R = R
+        self.lnw = lnw; self.flux = flux; self.err = err
+        self.kind = kind; self.lines = lines; self.order = order
+        self.prot = prot  # protected interval(s) in ln-lambda (list of (lo, hi))
+        dl = lnw[1] - lnw[0]
+        self.dl = dl
+        fine = lnw[:, None] + (np.arange(OVS) - (OVS - 1) / 2.0)[None, :] * dl / OVS
+        fine = fine.ravel()
+        step = dl / OVS
+        self.lnwf = np.concatenate([fine[0] - step * np.arange(PAD, 0, -1), fine, fine[-1] + step * np.arange(1, PAD + 1)])
+        self.step = step
+        self.mask = np.ones(len(lnw), bool)  # True = used in fit
+        xs = np.linspace(-1, 1, len(lnw))
+        self.P = np.array([np.polynomial.legendre.legval(xs, np.eye(order + 1)[k]) for k in range(order + 1)])
+
+
+def lsf_kernel(sig_ln, step):
+    hw = int(np.ceil(5 * sig_ln / step))
+    x = np.arange(-hw, hw + 1) * step
+    k = np.exp(-0.5 * (x / sig_ln) ** 2)
+    return k / k.sum()
+
+
+class Model:
+    """Parameter vector layout handled by names."""
+
+    def __init__(self, segs, zref, K, ions, nH=0, inter=None):
+        self.segs = segs; self.zref = zref; self.K = K; self.ions = ions; self.nH = nH
+        self.inter = list(inter or [])  # list of (seg_index, lnlo, lnhi) for in-zone interlopers
+        names = []
+        for k in range(K):
+            names += [f'v{k}', f'b{k}'] + [f'N_{ion}_{k}' for ion in ions] + [f'NHI{k}']
+        names += ['logT', 'logDH', 'dv', 's']
+        for j in range(nH):
+            names += [f'hv{j}', f'hb{j}', f'hN{j}']
+        for j in range(len(self.inter)):
+            names += [f'ix{j}', f'ib{j}', f'iN{j}']
+        self.names = names
+        self.idx = {n: i for i, n in enumerate(names)}
+
+    def bounds(self):
+        lo = []; hi = []
+        for n in self.names:
+            if n.startswith('v'): lo.append(-350); hi.append(350)
+            elif n.startswith('b'): lo.append(0.8); hi.append(40)
+            elif n.startswith('N_'): lo.append(8.0); hi.append(17.5)
+            elif n.startswith('NHI'): lo.append(12.0); hi.append(21.5)
+            elif n == 'logT': lo.append(3.3); hi.append(5.0)
+            elif n == 'logDH': lo.append(-6.0); hi.append(-3.5)
+            elif n == 'dv': lo.append(-10.0); hi.append(10.0)
+            elif n == 's': lo.append(0.3); hi.append(2.5)
+            elif n.startswith('hv'): lo.append(-450); hi.append(400)
+            elif n.startswith('hb'): lo.append(5.0); hi.append(45)
+            elif n.startswith('hN'): lo.append(11.5); hi.append(18.5)
+            elif n.startswith('ix'):
+                j = int(n[2:]); lo.append(self.inter[j][1]); hi.append(self.inter[j][2])
+            elif n.startswith('ib'): lo.append(15.0); hi.append(60.0)
+            elif n.startswith('iN'): lo.append(11.0); hi.append(16.0)
+        return np.array(lo), np.array(hi)
+
+    def transmission(self, p, seg, s=None, forest=None):
+        P = lambda n: p[self.idx[n]]
+        tau = np.zeros_like(seg.lnwf)
+        T = 10 ** P('logT'); dh = P('logDH'); dv = P('dv')
+        for k in range(self.K):
+            v = P(f'v{k}'); bt = P(f'b{k}')
+            if seg.kind == 'metal':
+                for ion in self.ions:
+                    for (lam, f, g) in METALS[ion]['lines']:
+                        add_tau(tau, seg.lnwf, lam, f, g, P(f'N_{ion}_{k}'), v, bt, self.zref)
+            else:
+                bH = np.sqrt(bt ** 2 + KB_AMU * T / A_H); bD = np.sqrt(bt ** 2 + KB_AMU * T / A_D)
+                NH = P(f'NHI{k}')
+                for L in HI:
+                    add_tau(tau, seg.lnwf, L['lam'], L['f'], L['g'], NH, v + dv, bH, self.zref)
+                    add_tau(tau, seg.lnwf, L['lam'] * DH_RATIO, L['f'], L['g'], NH + dh, v + dv, bD, self.zref)
+        if seg.kind != 'metal':
+            for j in range(self.nH):
+                for L in HI:
+                    add_tau(tau, seg.lnwf, L['lam'], L['f'], L['g'], P(f'hN{j}'), P(f'hv{j}'), P(f'hb{j}'), self.zref)
+        if seg.kind != 'metal' and self.inter:
+            si = seg.parent
+            for j, (sj, _, _) in enumerate(self.inter):
+                if sj == si:
+                    lam = np.exp(P(f'ix{j}'))
+                    add_tau(tau, seg.lnwf, 1215.6701, 0.4164, 6.265e8, P(f'iN{j}'), (lam / (1215.6701 * (1 + self.zref)) - 1) * C, P(f'ib{j}'), self.zref)
+        if forest is not None:
+            for (lam, logN, b) in forest:
+                add_tau(tau, seg.lnwf, 1215.6701, 0.4164, 6.265e8, logN, (lam / (1215.6701 * (1 + self.zref)) - 1) * C, b, self.zref)
+        tr = np.exp(-tau)
+        sv = P('s') if s is None else s
+        fwhm_ln = sv / seg.R  # FWHM in ln lambda = (c/R)/c * s
+        k = lsf_kernel(fwhm_ln / 2.35482, seg.step)
+        conv = np.convolve(tr, k, mode='same')[PAD:-PAD]
+        return conv.reshape(-1, OVS).mean(axis=1)
+
+    def resid(self, p, return_model=False, use_all=False):
+        out = []; models = []
+        for seg in self.segs:
+            tr = self.transmission(p, seg)
+            m = seg.mask if not use_all else np.ones_like(seg.mask)
+            A = (tr[None, :] * seg.P)[:, m] / seg.err[m][None, :]
+            y = seg.flux[m] / seg.err[m]
+            c, *_ = np.linalg.lstsq(A.T, y, rcond=None)
+            cont = c @ seg.P
+            if return_model:
+                models.append((tr, cont))
+            out.append((seg.flux[m] - tr[m] * cont[m]) / seg.err[m])
+        r = np.concatenate(out)
+        return (r, models) if return_model else r
+
+
+def fit(model, p0, free, max_nfev=400):
+    """free: boolean array. Returns dict with p, chi2, npix, sigma (Jacobian, uninflated) for free params."""
+    lo, hi = model.bounds()
+    p0 = np.clip(p0.copy(), lo + 1e-9, hi - 1e-9)
+    fi = np.where(free)[0]
+
+    def f(x):
+        p = p0.copy(); p[fi] = x
+        return model.resid(p)
+
+    res = least_squares(f, p0[fi], bounds=(lo[fi], hi[fi]), x_scale='jac', method='trf', max_nfev=max_nfev,
+                        diff_step=1e-4)
+    p = p0.copy(); p[fi] = res.x
+    r = res.fun
+    J = res.jac
+    try:
+        cov = np.linalg.inv(J.T @ J)
+        sig = np.sqrt(np.clip(np.diag(cov), 0, None))
+    except np.linalg.LinAlgError:
+        sig = np.full(len(fi), np.nan)
+    sigma = np.full(len(p), np.nan); sigma[fi] = sig
+    atb = {}
+    for j, i in enumerate(fi):
+        span = hi[i] - lo[i]
+        if (p[i] - lo[i]) < 1e-3 * span or (hi[i] - p[i]) < 1e-3 * span:
+            atb[model.names[i]] = float(p[i])
+    return dict(p=p, chi2=float(r @ r), npix=len(r), nfree=len(fi), sigma=sigma, at_bound=atb, nfev=res.nfev,
+                success=bool(res.success))

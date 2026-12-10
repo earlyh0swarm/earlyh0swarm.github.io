@@ -1,0 +1,162 @@
+"""Independent LSF scale from telluric O2 lines in the red-arm UVES Phase-3 exposures (own code, dusky-comet).
+
+Usage: python3 -I tell.py <eso_dir> <selected.tsv> <out.json>
+Topocentric air wavelengths (as delivered). Regions: O2 gamma 6274-6330 A, O2 B 6866-6925 A.
+Lines: minima in the topocentric median stack, depth > 5 sigma and > 0.05, kept only if the
+feature is deeper in the topocentric stack than in the barycentric stack (telluric test).
+Per exposure: continuum Legendre-2 x conv(exp(-sum_i tau_i G_i), Gaussian LSF FWHM = s c/R),
+intrinsic line b = 0.4 km/s, tau_i, lambda_i free per line, s free; 5x oversampled.
+"""
+import sys, json, os
+import numpy as np
+from astropy.io import fits
+from scipy.optimize import least_squares
+
+C = 299792.458
+REGIONS = [(6274.0, 6330.0), (6866.0, 6925.0)]
+ABS = {'J1419': ['J1419+0829'], 'Q0913': ['Q0913+072', 'qso-0913+0715']}
+BINT = 0.4
+OVS = 5
+
+
+def read(path):
+    f = fits.open(path, memmap=False); h = f[0].header; d = f[1].data
+    w = np.array(d['WAVE'][0], float); fl = np.array(d['FLUX'][0], float); er = np.array(d['ERR'][0], float)
+    good = np.isfinite(fl) & np.isfinite(er) & (er > 0)
+    out = dict(w=w, f=fl, e=er, g=good, R=float(h['SPEC_RES']), arm=h['HIERARCH ESO INS PATH'].strip().lower(),
+               bary=float(h['HIERARCH ESO QC VRAD BARYCOR']),
+               slit=h.get('HIERARCH ESO INS SLIT3 WID'), seeing=h.get('HIERARCH ESO TEL AMBI FWHM START'),
+               iafwhm=h.get('HIERARCH ESO TEL IA FWHM'))
+    f.close(); return out
+
+
+def normalize(w, f, e, g):
+    x = (w - w.min()) / (w.max() - w.min()) * 2 - 1
+    m = g.copy()
+    for _ in range(8):
+        c = np.polynomial.legendre.legfit(x[m], f[m], 3, w=1 / e[m])
+        cont = np.polynomial.legendre.legval(x, c)
+        r = (f - cont) / e
+        m = g & (r > -2.0) & (r < 4)
+    return cont
+
+
+def model(params, nl, wpix, R):
+    s = params[0]; lam = params[1:1 + nl]; ltau = params[1 + nl:1 + 2 * nl]; cc = params[1 + 2 * nl:]
+    dw = np.median(np.diff(wpix))
+    fine = (wpix[:, None] + (np.arange(OVS) - 2) [None, :] * dw / OVS).ravel()
+    pad = 200
+    st = dw / OVS
+    fine = np.concatenate([fine[0] - st * np.arange(pad, 0, -1), fine, fine[-1] + st * np.arange(1, pad + 1)])
+    tau = np.zeros_like(fine)
+    for i in range(nl):
+        sig = BINT / C * lam[i] / np.sqrt(2)
+        tau += 10 ** ltau[i] * np.exp(-0.5 * ((fine - lam[i]) / sig) ** 2)
+    tr = np.exp(-tau)
+    sl = s / R * np.mean(wpix) / 2.35482
+    hw = int(np.ceil(5 * sl / st)); xk = np.arange(-hw, hw + 1) * st
+    k = np.exp(-0.5 * (xk / sl) ** 2); k /= k.sum()
+    conv = np.convolve(tr, k, mode='same')[pad:-pad].reshape(-1, OVS).mean(1)
+    x = (wpix - wpix.min()) / (wpix.max() - wpix.min()) * 2 - 1
+    return conv * np.polynomial.legendre.legval(x, cc)
+
+
+def main():
+    eso, sel, outp = sys.argv[1:4]
+    rows = [l.rstrip('\n').split('\t') for l in open(sel) if l.strip()]
+    result = {}
+    for absn, names in ABS.items():
+        exps = []
+        for r in rows:
+            if r[1] in names:
+                d = read(os.path.join(eso, r[0] + '.fits'))
+                if d['arm'] == 'red':
+                    d['id'] = r[0]; exps.append(d)
+        result[absn] = dict(exposures=[], regions=[])
+        per = {}
+        for (lo, hi) in REGIONS:
+            cov = [d for d in exps if d['w'][d['g']].min() < lo and d['w'][d['g']].max() > hi]
+            if len(cov) < 2:
+                continue
+            grid = np.arange(lo, hi, 0.02)
+            topo = []; bary = []
+            for d in cov:
+                m = (d['w'] > lo - 2) & (d['w'] < hi + 2)
+                cont = normalize(d['w'][m], d['f'][m], d['e'][m], d['g'][m])
+                fn = d['f'][m] / cont
+                topo.append(np.interp(grid, d['w'][m], fn))
+                bary.append(np.interp(grid, d['w'][m] * (1 + d['bary'] / C), fn))
+            topo = np.median(topo, 0); bary = np.median(bary, 0)
+            sd = 1.4826 * np.median(np.abs(np.diff(topo))) / np.sqrt(2)
+            sm = np.convolve(topo, np.ones(5) / 5, 'same')
+            cand = [i for i in range(3, len(grid) - 3) if sm[i] == sm[i - 3:i + 4].min() and (1 - sm[i]) > max(5 * sd, 0.05)]
+            lines = []
+            spread = max(d['bary'] for d in cov) - min(d['bary'] for d in cov)
+            for i in cand:
+                # depth in barycentric stack at the same topocentric position (mean bary shift)
+                db = 1 - np.interp(grid[i] * (1 + np.mean([d['bary'] for d in cov]) / C), grid, np.convolve(bary, np.ones(5) / 5, 'same'))
+                if spread < 5 or (1 - sm[i]) > db:
+                    lines.append(float(grid[i]))
+            # drop lines closer than 0.15 A (keep deeper)
+            lines = sorted(lines)
+            keep = []
+            for L in lines:
+                if keep and L - keep[-1] < 0.15:
+                    continue
+                keep.append(L)
+            result[absn]['regions'].append(dict(region=[lo, hi], n_exp=len(cov), lines=keep, bary_spread=spread, stack_noise=float(sd)))
+            for d in cov:
+                if len(keep) < 3:
+                    continue
+                m = (d['w'] > lo) & (d['w'] < hi) & d['g']
+                w = d['w'][m]; f = d['f'][m]; e = d['e'][m]
+                med = np.median(f)
+                nl = len(keep)
+                p0 = np.concatenate([[1.0], keep, np.full(nl, -0.5), [med, 0, 0]])
+                lo_b = np.concatenate([[0.3], np.array(keep) - 0.1, np.full(nl, -3), [-np.inf] * 3])
+                hi_b = np.concatenate([[2.5], np.array(keep) + 0.1, np.full(nl, 1.5), [np.inf] * 3])
+                fun = lambda p: (f - model(p, nl, w, d['R'])) / e
+                best = None
+                for s0 in (1.0, 0.65):
+                    p0[0] = s0
+                    rr = least_squares(fun, p0, bounds=(lo_b, hi_b), x_scale='jac', max_nfev=300)
+                    if best is None or rr.cost < best.cost:
+                        best = rr
+                J = best.jac
+                cov_ = np.linalg.pinv(J.T @ J)
+                chi2r = 2 * best.cost / (len(f) - len(p0))
+                sig = float(np.sqrt(cov_[0, 0]) * np.sqrt(max(chi2r, 1)))
+                per.setdefault(d['id'], []).append(dict(region=[lo, hi], s=float(best.x[0]), sig=sig, chi2r=float(chi2r),
+                                                         nlines=nl, npix=len(f), at_bound=bool(best.x[0] < 0.31 or best.x[0] > 2.49)))
+        for d in exps:
+            rr = per.get(d['id'], [])
+            mm = (d['w'] > 5000) & (d['w'] < 6000) & d['g']
+            snr2 = float(np.median(d['f'][mm] / d['e'][mm]) ** 2) if mm.sum() > 100 else 0.0
+            if rr:
+                ok = [x for x in rr if not x['at_bound'] and np.isfinite(x['sig'])]
+                if ok:
+                    w_ = np.array([1 / x['sig'] ** 2 for x in ok]); s_ = np.array([x['s'] for x in ok])
+                    sexp = float(np.sum(w_ * s_) / np.sum(w_)); sige = float(1 / np.sqrt(np.sum(w_)))
+                else:
+                    sexp = None; sige = None
+            else:
+                sexp = None; sige = None
+            result[absn]['exposures'].append(dict(id=d['id'], R=d['R'], slit=d['slit'], seeing=d['seeing'], iafwhm=d['iafwhm'],
+                                                  bary=d['bary'], fits=rr, s=sexp, sig=sige, snr2_red=snr2))
+        ex = [x for x in result[absn]['exposures'] if x['s'] is not None]
+        if ex:
+            wts = np.array([x['snr2_red'] for x in ex]); s_ = np.array([x['s'] for x in ex]); sg = np.array([x['sig'] for x in ex])
+            sm = float(np.sum(wts * s_) / np.sum(wts))
+            # uncertainty: weighted error propagation plus scatter term
+            se_prop = float(np.sqrt(np.sum((wts / wts.sum()) ** 2 * sg ** 2)))
+            scat = float(np.sqrt(np.sum(wts * (s_ - sm) ** 2) / np.sum(wts)) / np.sqrt(len(ex))) if len(ex) > 1 else 0.0
+            result[absn]['s_tell'] = sm
+            result[absn]['sig_s_tell'] = float(np.sqrt(se_prop ** 2 + scat ** 2))
+            result[absn]['n_exp_used'] = len(ex)
+            print(absn, 's_tell', round(sm, 4), '+-', round(result[absn]['sig_s_tell'], 4), 'from', len(ex), 'exposures; per-exp',
+                  [round(x['s'], 3) for x in ex])
+    json.dump(result, open(outp, 'w'), indent=1)
+
+
+if __name__ == '__main__':
+    main()
