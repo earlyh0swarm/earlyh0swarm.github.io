@@ -1,0 +1,383 @@
+"""i0018 Test 1 (desk): fits of published - own (a) and own-TT foreground refit (b).
+Implements plan.md (sha256 registered in the prereg). numpy/scipy only.
+Usage: python3 -I i0018_test1.py DL_DIR OUT_DIR
+DL_DIR holds lambda/binning_50/..., att/{c0010,k0014}_bandpowers.txt, lik/*.dat
+"""
+import sys, os, json, hashlib
+import numpy as np
+from scipy import stats, optimize, constants
+
+DL, OUT = sys.argv[1], sys.argv[2]
+os.makedirs(OUT, exist_ok=True)
+
+EXPECT = {
+    "lambda/act_dr6.02_spectra_and_cov_binning_50.tar.gz": "c4289c259b4b6502bef02775926c153aab12580e0690f2641e36c3407bde6e5e",
+    "att/c0010_bandpowers.txt": "510cf22e71d91242cd7f7df92081c7ce15bb6b3c6ba5f2c15f56db2c50180221",
+    "att/k0014_bandpowers.txt": "00340064a462d47645aa68123a13bc1bbe1bde1f9b4a763cb5f5e887f83ddcf9",
+    "pspipe/post_likelihood_bin50.dict": "b7982be30c83ca9feb97f606bb71ee8b4c1095a32e1129ccd3fb3df70af920a0",
+    "pspipe/global_dr6v4_bin50.dict": "06947bc77a7355f240f99bd27bc021fbd7cc14f001fbb07a95d3a9802f4d30cd",
+    "lik/cl_tsz_150_bat.dat": "0867602bdb55c67f75dbbf66961f9da16b9e9e8b50fefb88b178441db68e7a30",
+    "lik/cl_cib_Choi2020.dat": "48c68b65527f76ba3c854b5a10db70388691437a9cc2cda489abfd47c1d2507e",
+    "lik/cl_sz_x_cib.dat": "3d7f8408c5931354d9b937e5de6d30890a049537f67486009143f32da7a7af00",
+    "lik/cl_ksz_bat.dat": "b5ca5010c9180b2c97a5f134a96cef69601caa89a4e5753511bb5ff83f32f882",
+}
+for f, h in EXPECT.items():
+    got = hashlib.sha256(open(os.path.join(DL, f), "rb").read()).hexdigest()
+    assert got == h, (f, got)
+
+# ---------------- constants fixed in plan.md ----------------
+C_DIP, C_ARR, P_EFF = 1.001567048, 0.9991342522, 0.9975776488
+F_TT = (C_DIP * C_ARR) ** 2
+FAC = {"TT": F_TT, "TE": F_TT * P_EFF, "EE": F_TT * P_EFF ** 2}
+FG = dict(a_tSZ=3.69, alpha_tSZ=-0.44, a_kSZ=1.0, a_p=8.08, beta_p=1.823, a_c=3.35,
+          beta_c=1.823, a_s=2.66, beta_s=-2.795, alpha_s=1.0, alpha_p=1.0, a_gtt=8.02,
+          xi=0.075, T_d=9.60, T_effd=19.6, beta_d=1.5, alpha_dT=-0.6)
+NU0, ELL0 = 150.0, 3000
+DR6_SUM = FG["a_p"] + FG["a_s"]
+SPECS = ["TT", "TE", "EE"]
+
+# ---------------- data ----------------
+AB = os.path.join(DL, "lambda/binning_50/array_bands")
+pub, cov = {}, {}
+for s in SPECS:
+    pub[s] = np.loadtxt(os.path.join(AB, f"dr6_pa5_f150xdr6_pa5_f150_{s}.dat"))
+    cov[s] = np.load(os.path.join(AB, f"cov_dr6_pa5_f150xdr6_pa5_f150_{s}.npy"), allow_pickle=False)
+lc = pub["TT"][:, 0]
+
+
+def read_own(path, prod):
+    rows = {s: [] for s in SPECS}
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        t = line.split()
+        if prod == "c0010":   # spec lo hi centre D sigma
+            lo, hi, c, d, e = int(t[1]), int(t[2]), float(t[3]), float(t[4]), float(t[5])
+        else:                 # spec centre lo hi D sigma
+            c, lo, hi, d, e = float(t[1]), int(t[2]), int(t[3]), float(t[4]), float(t[5])
+        rows[t[0]].append((lo, hi, c, d, e))
+    out = {}
+    for s in SPECS:
+        a = np.array(rows[s])
+        assert np.allclose(a[:, 2], lc), (prod, s)
+        out[s] = a
+    return out
+
+
+own = {p: read_own(os.path.join(DL, f"att/{p}_bandpowers.txt"), p) for p in ["c0010", "k0014"]}
+lo = own["c0010"]["TT"][:, 0].astype(int)
+hi = own["c0010"]["TT"][:, 1].astype(int)
+for p in own:
+    for s in SPECS:
+        assert np.all(own[p][s][:, 0] == lo) and np.all(own[p][s][:, 1] == hi)
+for s in SPECS:
+    assert np.allclose(pub[s][:, 0], lc)
+
+
+def binavg(f):
+    """top-hat average of an integer-ell array f[ell] over each bin"""
+    return np.array([f[a:b + 1].mean() for a, b in zip(lo, hi)])
+
+
+ELLMAX = 9000
+ell = np.arange(ELLMAX + 1, dtype=float)
+
+
+def load_template(name):
+    d = np.genfromtxt(os.path.join(DL, "lik", name))
+    t = np.zeros(ELLMAX + 1)
+    li = d[:, 0].astype(int)
+    m = li <= ELLMAX
+    t[li[m]] = d[m, 1]
+    assert li.max() >= 7925
+    return t
+
+
+T_tsz, T_cib, T_szx, T_ksz = (load_template(n) for n in
+                              ["cl_tsz_150_bat.dat", "cl_cib_Choi2020.dat", "cl_sz_x_cib.dat", "cl_ksz_bat.dat"])
+with np.errstate(divide="ignore", invalid="ignore"):
+    shape = {
+        "poisson": ell * (ell + 1) / (ELL0 * (ELL0 + 1.0)),
+        "cibc": T_cib / T_cib[ELL0],
+        "tsz": T_tsz / T_tsz[ELL0] * np.where(ell > 0, ell / ELL0, 0) ** FG["alpha_tSZ"],
+        "ksz": T_ksz / T_ksz[ELL0],
+        "szx": T_szx / T_szx[ELL0],
+        "dust": np.where(ell > 0, ell / 500.0, 0) ** FG["alpha_dT"],
+    }
+B = {k: binavg(np.nan_to_num(v)) for k, v in shape.items()}
+
+# ---------------- SEDs (fgspectra frequency.py, delta bandpass at nu_eff) ----------------
+TCMB = 2.72548
+HK = constants.h * 1e9 / constants.k / TCMB
+
+
+def rj2cmb(nu):
+    x = HK * nu
+    return (np.expm1(x) / x) ** 2 / np.exp(x)
+
+
+def mbb(nu, T, beta):  # ModifiedBlackBody in CMB units, normalised at NU0
+    x = constants.h * 1e9 * nu / constants.k / T
+    x0 = constants.h * 1e9 * NU0 / constants.k / T
+    return (nu / NU0) ** (beta + 1.0) * np.expm1(x0) / np.expm1(x) * rj2cmb(nu) / rj2cmb(NU0)
+
+
+def pl(nu, beta):
+    return (nu / NU0) ** beta * rj2cmb(nu) / rj2cmb(NU0)
+
+
+def tszf(nu):
+    x = HK * nu
+    return x / np.tanh(x / 2.0) - 4.0
+
+
+def seds(nu):
+    return dict(cib_p=mbb(nu, FG["T_d"], FG["beta_p"]), cib_c=mbb(nu, FG["T_d"], FG["beta_c"]),
+                radio=pl(nu, FG["beta_s"]), tsz=tszf(nu) / tszf(NU0),
+                dust=mbb(nu, FG["T_effd"], FG["beta_d"]))
+
+
+def fg_tt(nu, a_tSZ, a_kSZ, S, a_c, a_gtt):
+    """DR6 TT foreground (binned) with Poisson sum S = a_p + a_s at DR6's ratio"""
+    f = seds(nu)
+    ap, as_ = S * FG["a_p"] / DR6_SUM, S * FG["a_s"] / DR6_SUM
+    cross = -FG["xi"] * np.sqrt(max(a_tSZ * a_c, 0.0)) * 2.0 * f["tsz"] * f["cib_c"]
+    return (a_kSZ * B["ksz"] + (ap * f["cib_p"] ** 2 + as_ * f["radio"] ** 2) * B["poisson"]
+            + a_tSZ * f["tsz"] ** 2 * B["tsz"] + a_c * f["cib_c"] ** 2 * B["cibc"]
+            + cross * B["szx"] + a_gtt * f["dust"] ** 2 * B["dust"])
+
+
+res = {"inputs_sha256_verified": True, "F": FAC}
+
+# ---------------- validation 2: reproduce o0015 calibrated TT amplitudes ----------------
+val = {}
+for p in own:
+    o = own[p]["TT"]
+    d = o[:, 3] * FAC["TT"]
+    w = 1 / o[:, 4] ** 2
+    m, r = d, pub["TT"][:, 1]
+    A = np.sum(w * m * r) / np.sum(w * r * r)
+    val[p] = A
+res["validation_o0015_TT_amp"] = val
+res["validation_o0015_pass"] = bool(abs(val["c0010"] - 0.9859) <= 0.001 and abs(val["k0014"] - 0.9812) <= 0.001)
+
+# ---------------- validation 1: nu_eff from the published fg column ----------------
+fgcol = pub["TT"][:, 4]
+sel_hi = (lo >= 1476) & (hi <= 7925)
+
+
+def fgres(nu):
+    return fg_tt(nu, FG["a_tSZ"], FG["a_kSZ"], DR6_SUM, FG["a_c"], FG["a_gtt"]) / fgcol - 1
+
+
+r = optimize.least_squares(lambda x: fgres(x[0]), x0=[148.0], bounds=([130.0], [170.0]))
+nu_eff = float(r.x[0])
+rms_fg = float(np.sqrt(np.mean(fgres(nu_eff)[sel_hi] ** 2)))
+res["nu_eff_GHz"] = nu_eff
+res["fg_column_rms_frac_1476_7925"] = rms_fg
+res["fg_column_rms_frac_776_7925"] = float(np.sqrt(np.mean(fgres(nu_eff) ** 2)))
+res["validation_fg_pass"] = bool(rms_fg <= 0.03)
+f_eff = seds(nu_eff)
+res["sed_factors_at_nu_eff"] = {k: float(v) for k, v in f_eff.items()}
+np.savetxt(os.path.join(OUT, "fg_column_check.csv"),
+           np.c_[lc, fgcol, fg_tt(nu_eff, FG["a_tSZ"], FG["a_kSZ"], DR6_SUM, FG["a_c"], FG["a_gtt"])],
+           delimiter=",", header="ell_center,published_bestfit_fg_TT,mine_at_DR6_params_nu_eff", comments="")
+
+
+# ---------------- Test 1(a) ----------------
+def gls(y, X, Cinv):
+    F = X.T @ Cinv @ X
+    Fi = np.linalg.inv(F)
+    b = Fi @ X.T @ Cinv @ y
+    r = y - X @ b
+    return b, np.sqrt(np.diag(Fi)), float(r @ Cinv @ r)
+
+
+def build(sel, use_own_sigma=None):
+    ys, Cs = [], []
+    for s in SPECS:
+        ys.append(None)
+        if use_own_sigma is None:
+            Cs.append(cov[s][np.ix_(sel, sel)])
+        else:
+            Cs.append(np.diag(use_own_sigma[s][sel] ** 2))
+    n = sel.sum()
+    C = np.zeros((3 * n, 3 * n))
+    for i, c in enumerate(Cs):
+        C[i * n:(i + 1) * n, i * n:(i + 1) * n] = c
+    return C
+
+
+def design(sel, variant):
+    n = sel.sum()
+    z = np.zeros(n)
+    lcs = lc[sel]
+    sky = []
+    for k in ["poisson", "cibc", "tsz"]:
+        sky.append(np.concatenate([B[k][sel], z, z]))
+    sky = np.array(sky).T
+    Dp = np.concatenate([pub[s][sel, 1] for s in SPECS])
+    q = np.tile((lcs / 3000.0) ** 2, 3)
+    eps = q * Dp
+    const = Dp if variant == "mult" else np.ones(3 * n)
+    pipe = np.c_[const, eps]
+    return sky, pipe
+
+
+rows_a = []
+fits_a = {}
+for p in own:
+    for cov_kind in ["published_cov", "own_diag_sigma"]:
+        for variant in ["mult", "add"]:
+            sel = sel_hi
+            y = np.concatenate([pub[s][sel, 1] - own[p][s][sel, 3] * FAC[s] for s in SPECS])
+            C = build(sel, None if cov_kind == "published_cov" else
+                      {s: own[p][s][:, 4] * FAC[s] for s in SPECS})
+            Ci = np.linalg.inv(C)
+            sky, pipe = design(sel, variant)
+            N = len(y)
+            chi0 = float(y @ Ci @ y)
+            bs, es, chis = gls(y, sky, Ci)
+            bp, ep, chip = gls(y, pipe, Ci)
+            bsp, esp, chisp = gls(y, np.c_[sky, pipe], Ci)
+            out = dict(producer=p, cov=cov_kind, pipeline_const=variant, n=N,
+                       chi2_none=chi0, pte_none=float(stats.chi2.sf(chi0, N)),
+                       chi2_sky=chis, dof_sky=N - 3, pte_sky=float(stats.chi2.sf(chis, N - 3)),
+                       A_P=bs[0], sA_P=es[0], A_P_snr=bs[0] / es[0], A_c=bs[1], sA_c=es[1], A_sz=bs[2], sA_sz=es[2],
+                       chi2_pipe=chip, pte_pipe=float(stats.chi2.sf(chip, N - 2)),
+                       pipe_const=bp[0], s_pipe_const=ep[0], pipe_eps=bp[1], s_pipe_eps=ep[1],
+                       chi2_skypipe=chisp, pte_skypipe=float(stats.chi2.sf(chisp, N - 5)),
+                       dchi2_pipe=chis - chisp,
+                       sp_A_P=bsp[0], sp_sA_P=esp[0], sp_const=bsp[3], sp_sconst=esp[3], sp_eps=bsp[4], sp_seps=esp[4])
+            rows_a.append(out)
+            if cov_kind == "published_cov" and variant == "mult":
+                fits_a[p] = out
+                # per-bin residual table for the primary fits
+                Xs = sky @ bs
+                Xsp = np.c_[sky, pipe] @ bsp
+                n = sel.sum()
+                sig = np.sqrt(np.diag(C))
+                tab = []
+                for i, s in enumerate(SPECS):
+                    for j in range(n):
+                        k = i * n + j
+                        tab.append([s, lc[sel][j], y[k], sig[k], Xs[k], Xsp[k]])
+                with open(os.path.join(OUT, f"test1a_residuals_{p}.csv"), "w") as fh:
+                    fh.write("spec,ell_center,delta_pub_minus_own,sigma_pubcov,sky_model,sky_plus_pipe_model\n")
+                    for t in tab:
+                        fh.write("%s,%.1f,%.6g,%.6g,%.6g,%.6g\n" % tuple(t))
+
+keys = list(rows_a[0].keys())
+with open(os.path.join(OUT, "test1a_fits.csv"), "w") as fh:
+    fh.write(",".join(keys) + "\n")
+    for r_ in rows_a:
+        fh.write(",".join(("%.6g" % v) if isinstance(v, float) else str(v) for v in r_.values()) + "\n")
+
+
+# ---------------- Test 1(b) ----------------
+cmb = pub["TT"][:, 3] - pub["TT"][:, 4]
+fits_b = {}
+rows_b = []
+for p in own:
+    for rng, sel in [("776-7925", np.ones(len(lc), bool)), ("1476-7925", sel_hi)]:
+        y = own[p]["TT"][:, 3] * FAC["TT"]
+        Ci = np.linalg.inv(cov["TT"][np.ix_(sel, sel)])
+
+        def resid(x):
+            m = cmb + fg_tt(nu_eff, *x)
+            d = (y - m)[sel]
+            L = np.linalg.cholesky(Ci)
+            return L.T @ d
+
+        def chi2(x):
+            r_ = resid(x)
+            return float(r_ @ r_)
+
+        x0 = np.array([FG["a_tSZ"], FG["a_kSZ"], DR6_SUM, FG["a_c"], FG["a_gtt"]])
+        best = None
+        for start in [x0, x0 * 0.5, np.array([1, 1, 8, 1, 8.0]), np.array([6, 3, 6, 6, 4.0])]:
+            r_ = optimize.least_squares(resid, start, method="lm", x_scale=1.0, max_nfev=20000)
+            if best is None or chi2(r_.x) < chi2(best.x):
+                best = r_
+        xb = best.x
+        cb = chi2(xb)
+        # profile Delta-chi2 = 1 on S
+        def prof(Sv):
+            f = lambda z: resid(np.array([z[0], z[1], Sv, z[2], z[3]]))
+            rr = optimize.least_squares(f, xb[[0, 1, 3, 4]], method="lm", max_nfev=20000)
+            return float(rr.fun @ rr.fun)
+        # crude Gaussian width from Jacobian as bracket
+        J = best.jac
+        try:
+            cvx = np.linalg.inv(J.T @ J)
+            sS_lin = float(np.sqrt(cvx[2, 2]))
+        except np.linalg.LinAlgError:
+            sS_lin = float("nan")
+        step = sS_lin if np.isfinite(sS_lin) and sS_lin > 0 else 1.0
+        def root(sign):
+            a, fa = xb[2], -1.0
+            b_ = xb[2] + sign * step
+            k = 0
+            while prof(b_) - cb < 1.0 and k < 60:
+                b_ = xb[2] + sign * step * (2 ** (k + 1)); k += 1
+            return optimize.brentq(lambda s_: prof(s_) - cb - 1.0, min(xb[2], b_), max(xb[2], b_), xtol=1e-4)
+        up, dn = root(+1), root(-1)
+        sS = 0.5 * (up - dn)
+        n = int(sel.sum())
+        out = dict(producer=p, ell_range=rng, n=n, chi2=cb, dof=n - 5, pte=float(stats.chi2.sf(cb, n - 5)),
+                   a_tSZ=xb[0], a_kSZ=xb[1], S_ap_plus_as=xb[2], S_lo68=dn, S_hi68=up, sigma_S=sS,
+                   sigma_S_linear=sS_lin, a_c=xb[3], a_gtt=xb[4],
+                   S_minus_DR6=xb[2] - DR6_SUM, S_minus_DR6_over_sigma=(xb[2] - DR6_SUM) / sS,
+                   chi2_at_DR6_fg=chi2(x0))
+        rows_b.append(out)
+        if rng == "776-7925":
+            fits_b[p] = out
+            m = cmb + fg_tt(nu_eff, *xb)
+            np.savetxt(os.path.join(OUT, f"test1b_bestfit_{p}.csv"),
+                       np.c_[lc, y, np.sqrt(np.diag(cov["TT"])), cmb, cmb + fg_tt(nu_eff, *x0), m],
+                       delimiter=",", header="ell_center,own_TT_cal,sigma_pubcov,DR6_CMB,DR6_CMB+DR6_fg,DR6_CMB+own_fg_bestfit",
+                       comments="")
+
+keys = list(rows_b[0].keys())
+with open(os.path.join(OUT, "test1b_fits.csv"), "w") as fh:
+    fh.write(",".join(keys) + "\n")
+    for r_ in rows_b:
+        fh.write(",".join(("%.6g" % v) if isinstance(v, float) else str(v) for v in r_.values()) + "\n")
+
+# ---------------- pre-stated Test-1 classification ----------------
+verdict = {}
+for p in own:
+    a, b = fits_a[p], fits_b[p]
+    S, sS = b["S_ap_plus_as"], b["sigma_S"]
+    F_ok = (a["pte_sky"] > 0.05 and a["dchi2_pipe"] < 4 and a["A_P_snr"] > 5 and 0 <= S < DR6_SUM)
+    P_trig = (a["dchi2_pipe"] > 9 or (S + 2 * sS) < 0)
+    if not res["validation_fg_pass"]:
+        F_ok = F_ok and False
+        P_trig = a["dchi2_pipe"] > 9
+    verdict[p] = dict(
+        pte_sky_gt_0p05=a["pte_sky"] > 0.05, dchi2_pipe_lt_4=a["dchi2_pipe"] < 4,
+        dchi2_pipe_gt_9=a["dchi2_pipe"] > 9, A_P_gt_5sigma=a["A_P_snr"] > 5,
+        S_in_0_DR6=0 <= S < DR6_SUM, S_plus_2sigma_lt_0=(S + 2 * sS) < 0,
+        status="points to P (trigger)" if P_trig else ("consistent with F (Test-1 half)" if F_ok else "inconclusive"))
+st = [verdict[p]["status"] for p in own]
+if all(s.startswith("consistent") for s in st):
+    overall = "consistent with F (Test-1 half); F needs Test 2"
+elif any(s.startswith("points") for s in st):
+    overall = "points to P (trigger fired for: %s)" % ", ".join(p for p in own if verdict[p]["status"].startswith("points"))
+else:
+    overall = "inconclusive at Test 1"
+res.update(test1a=fits_a, test1b=fits_b, verdict=verdict, overall=overall)
+
+
+def clean(o):
+    if isinstance(o, dict):
+        return {k: clean(v) for k, v in o.items()}
+    if isinstance(o, (np.floating, float)):
+        return float(o)
+    if isinstance(o, (np.bool_, bool)):
+        return bool(o)
+    return o
+
+
+json.dump(clean(res), open(os.path.join(OUT, "test1_summary.json"), "w"), indent=1)
+print(json.dumps(clean(res), indent=1))

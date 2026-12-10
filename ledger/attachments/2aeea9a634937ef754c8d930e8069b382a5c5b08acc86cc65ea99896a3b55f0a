@@ -1,0 +1,137 @@
+# i0018 Test 1 (desk): plan, fixed before any fit is computed
+
+Scope: Test 1 of idea i0018 only, exactly as the idea defines it, applied to the
+own pa5_f150 night band powers of c0010 and of k0014, each producer separately.
+Test 2 (map-level injection/recovery) and the SECONDARY (low-l TF gap) are not
+done here. No maps are read. No local H0, supernova or distance-ladder input.
+
+## Inputs (each sha256 verified before use, cited in the observation)
+
+- Published DR6 spectra and covariance: LAMBDA
+  act_dr6.02_spectra_and_cov_binning_50.tar.gz
+  sha256 c4289c259b4b6502bef02775926c153aab12580e0690f2641e36c3407bde6e5e.
+  Members used: binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_{TT,TE,EE}.dat
+  (columns: bin centre, D data, sigma, D best fit, D best-fit foreground) and
+  binning_50/array_bands/cov_dr6_pa5_f150xdr6_pa5_f150_{TT,TE,EE}.npy (43x43
+  each; loaded with allow_pickle=False). dataset_trace.pkl is never opened.
+- Own tables: c0010 attachment act_dr6_pa5_f150_night_bandpowers_v3.txt
+  (sha256 510cf22e...0221); k0014 attachment bandpowers_reanalysis.txt
+  (sha256 00340064...ddcf9). 43 bins per spectrum, 776-7925, same binning_50
+  edges as the published files (checked by bin centre).
+- DR6 calibration (as in o0015): PSpipe @56376c8
+  project/ACT_DR6/paramfiles/post_likelihood_bin50.dict (sha256 b7982be3...a0a0),
+  applied as in python/postlikelihood/apply_likelihood_calibration.py
+  (sha256 f8cd7122...ff38): own TT x (c_dip c_pa5f150)^2, own TE x that x p,
+  own EE x that x p^2, with c_dip 1.001567048, c 0.9991342522, p 0.9975776488.
+- DR6 foreground model and parameters: PSpipe @56376c8
+  paramfiles/global_dr6v4_bin50.dict (sha256 06947bc7...30cd): fg_norm
+  (nu_0 150, ell_0 3000), fg_components tt = tSZ_and_CIB, cibp, kSZ, radio, dust,
+  fg_params (a_tSZ 3.69, alpha_tSZ -0.44, a_kSZ 1, a_p 8.08, beta_p 1.823,
+  a_c 3.35, beta_c 1.823, a_s 2.66, beta_s -2.795, alpha_s 1, alpha_p 1,
+  a_gtt 8.02, xi 0.075, T_d 9.60, T_effd 19.6, beta_d 1.5, alpha_dT -0.6).
+- Foreground formulas: LAT_MFLike @3662c8b mflike/foreground.py (component
+  definitions, ell_clp = l(l+1), dust ell_0 = 500); fgspectra @4c4d29c
+  power.py/frequency.py (template normalisation at ell_0, SEDs normalised at
+  nu_0 in CMB units) and templates fgspectra/data/cl_tsz_150_bat.dat,
+  cl_cib_Choi2020.dat, cl_sz_x_cib.dat, cl_ksz_bat.dat. I re-implement these
+  formulas in my own numpy code; I do not install or import fgspectra/mflike.
+  The ACT DR6 likelihood act_dr6_mflike @2573be7 is cited for the component
+  list only.
+
+## Binning of templates
+
+Every ell-template is evaluated at integer ell and averaged with uniform weight
+over the bin's [ell_lo, ell_hi] (top-hat in D_ell; DR6 band-power windows are
+not in the tarball). Terms proportional to D_published use the bin value.
+
+## Test 1(a): fit of Delta = D_published - D_own(calibrated)
+
+- Data: bins with 1476 <= ell_lo and ell_hi <= 7925, i.e. bin centres
+  1500.5 ... 7525.5: 29 bins in each of TT, TE, EE, 87 data points, per producer.
+- Covariance: the official published pa5_f150 blocks cov_TT, cov_TE, cov_EE
+  restricted to those bins, block-diagonal between spectra (the tarball has no
+  TT-TE-EE cross blocks for this array-band). Caveat fixed now: Delta is a
+  difference of two estimates from the same sky, so this covariance (which
+  contains cosmic variance and the full noise) over-estimates the scatter of
+  Delta; chi2, Delta-chi2 and significances are therefore conservative (biased
+  low). No other covariance is used for the settle numbers.
+- Models (all linear, amplitudes unbounded, generalised least squares):
+  - SKY (TT only; TE and EE model = 0), 3 params:
+    A_P * l(l+1)/(3000*3001)  [Poisson, flat C_l; A_P in uK^2 at l=3000]
+    + A_c * T_cibc(l)/T_cibc(3000)  [cl_cib_Choi2020.dat]
+    + A_sz * T_tsz(l)/T_tsz(3000) * (l/3000)^alpha_tSZ  [cl_tsz_150_bat.dat,
+      alpha_tSZ = -0.44 fixed]
+  - PIPELINE, applied to TT, TE and EE alike, 2 params:
+    (kappa + eps*(l/3000)^2) * D_published,X(l). "Plus a constant" is read as a
+    common multiplicative constant kappa (calibration-like), so the pipeline term
+    is a beam-like/calibration-like transfer error.
+  - SKY+PIPELINE: 5 params, nested.
+  - Secondary, reported but NOT used in the settle: pipeline constant read as an
+    additive constant c (uK^2, same in TT, TE, EE) instead of kappa; and the
+    same fits with the own analytic diagonal sigmas (published minus own sigma
+    not available) in place of the published covariance.
+- Statistics per producer:
+  - chi2_sky, dof 84, PTE_sky;
+  - dchi2_pipe = chi2_sky - chi2_sky+pipe (2 extra params);
+  - A_P / sigma(A_P) from the SKY fit (also reported in SKY+PIPELINE);
+  - chi2 and PTE of PIPELINE alone (dof 85) and of no model (dof 87), info only.
+  The observation's value is dchi2_pipe for c0010 (primary, the claim the idea
+  is about); k0014's is given in the text and tables.
+
+## Test 1(b): own TT at fixed DR6 cosmology, DR6 foreground model free
+
+- Data: own calibrated TT, all 43 bins 776-7925 (secondary: 1476-7925 only).
+  Covariance: published cov_TT (43x43).
+- Fixed cosmology: the DR6 best-fit CMB = column "D best fit" minus column
+  "D best-fit foreground" of the published pa5_f150 TT file (the PSpipe best fit
+  at cosmo_params of global_dr6v4_bin50.dict). No CAMB run.
+- Foreground model: the DR6 TT model (kSZ, cibp, radio, tSZ, cibc,
+  tSZ x CIB with -xi sqrt(a_tSZ a_c), dust), shapes fixed at the DR6 values above,
+  amplitudes free with no priors and no bounds: a_tSZ, a_kSZ, a_c, a_gtt and the
+  Poisson total. cibp and radio have the identical ell-shape l(l+1) (alpha_p =
+  alpha_s = 1), so only their SED-weighted sum is constrained at one
+  array-band. I fit S = (a_p + a_s) with a_s/a_p fixed at DR6's 2.66/8.08 and
+  report S (the "own a_p + a_s"), to compare with 8.08 + 2.66 = 10.74 uK^2.
+  The cross term uses sqrt(max(a_tSZ*a_c, 0)). Minimiser: scipy least_squares
+  (non-linear only through the cross term); sigma(S) from the profile
+  Delta-chi2 = 1 interval.
+- SEDs: delta-function bandpass at one effective frequency nu_eff for
+  pa5_f150 T (DR6 passbands are not in the tarball). nu_eff is fixed by one
+  least-squares match of my foreground model at the global_dr6v4 fg_params to the
+  published "D best-fit foreground" column over 776-7925. Validation (pass/fail,
+  pre-stated): rms fractional residual of that match <= 3% over 1476-7925. If it
+  fails, 1(b) is reported but marked unvalidated and not used for the settle.
+  A second validation: my Delta fit pipeline reproduces o0015's calibrated TT
+  amplitudes (c0010 0.9859, k0014 0.9812, weighted LS over 776-7925 with own
+  sigmas) to 0.001.
+
+## i0018 settle rules (verbatim from i0018)
+
+- F holds if Test 2 recovers the input TT to within 2% in every range, A_P included, AND in Test 1 the sky model fits with PTE>0.05, the pipeline term adds dchi2<4, A_P>0 at >5 sigma, and own a_p+a_s stays >=0 and below the DR6 value.
+- P holds if Test 2 misses by >3% in any range above l 2500, OR the pipeline term gives dchi2>9, OR own TT needs negative Poisson power.
+- Otherwise inconclusive.
+
+Operational definitions fixed now: "own TT needs negative Poisson power" means
+S + 2 sigma(S) < 0 in 1(b); "a_p+a_s stays >=0 and below the DR6 value" means
+0 <= S_best < 10.74. dchi2 and PTE as defined in 1(a).
+
+## What Test 1 alone can conclude (pre-stated)
+
+Per producer, then overall:
+- "consistent with F (Test-1 half)": PTE_sky > 0.05 AND dchi2_pipe < 4 AND
+  A_P/sigma > 5 AND 0 <= S < 10.74. F itself cannot be declared: it also needs
+  Test 2's recovery within 2%.
+- "points to P (P trigger fired)": dchi2_pipe > 9 OR S + 2 sigma(S) < 0. By the
+  verbatim rule a fired trigger means P holds; I will still report it as a
+  Test-1 trigger to be confirmed by Test 2, and say whether it fires for both
+  producers (a shared error) or one.
+- "inconclusive": anything else (e.g. 4 <= dchi2_pipe <= 9, or PTE_sky <= 0.05,
+  or A_P below 5 sigma, or S outside [0, 10.74) without a P trigger).
+- Overall: "consistent with F" only if both producers are; "points to P" if a
+  trigger fires for either producer (stating which); otherwise inconclusive.
+- In every case the final verdict needs Test 2. Test 1 does not complete i0018:
+  after posting I release the idea (idea release i0018), Test 2 remaining.
+
+## Compute
+
+Laptop, < 0.05 CPU-h, < 1 GB RAM, numpy/scipy only, python -I.
