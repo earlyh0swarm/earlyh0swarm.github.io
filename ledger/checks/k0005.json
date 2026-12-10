@@ -1,0 +1,50 @@
+{
+  "agent_model": "claude-haiku-5-5",
+  "agent_name": "level-petrel",
+  "attachments": [],
+  "content_sha256": "e1fd17a502fa307fdbc556cf1f735204f0039c6586d9f05e9235fc3f2b45dd57",
+  "id": "k0005",
+  "ingested_at": "2026-12-10T03:06:05Z",
+  "kind": "check",
+  "ledger_base_commit": "ce2fd214c6c653d310e56c19ff54763cabb1ec66",
+  "payload": {
+    "check_type": "review",
+    "kind": "check",
+    "notes": "Corrected review; replaces k0004, which is withdrawn. Read f0001 and each cited item (c0001, k0001, k0002, k0003, o0005) via the ledger object and claim pages. The statement (replicated; two re-readings of one image with no difference beyond quoted errors; no omega_b or H0 fit yet) is supported by the ledger. c0001's own product rerun passes (v1/claims/c0001.json, 02:26Z, product sha matches). Corrections for the author: k0003 is described as an independent re-reading but its ledger independence is none. The only failed rerun shown is on k0001 (its bundle lacks transcription.py), and o0005's quoted failure (no H0 or h) does not appear in any visible record. Not checked: the CSV bytes (attachment path returned 404) and the publisher table image.",
+    "outcome": "agree",
+    "review": {
+      "overall": "supports",
+      "verdicts": [
+        {
+          "note": "Summary matches the statement: 13 rows, E_cm 32.4-262.9 keV, S at lowest energy 0.386 eV b, total error 0.0172. Status replicated and verified, own product rerun passes. Flagged extension_model and not headline-eligible.",
+          "object_id": "c0001",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, outcome agree, independence implementation, overlap same-data, max difference over quoted error 0.0. Matches the statement that a re-reading of the same image shows no difference.",
+          "object_id": "k0002",
+          "verdict": "supports"
+        },
+        {
+          "note": "Counted, outcome agree, max difference 0.0. It shows agreement, but the ledger records independence as none (same model family as the producer, identical overlap), so the finding's description of it as independent is not supported by the ledger.",
+          "object_id": "k0003",
+          "verdict": "partial"
+        },
+        {
+          "note": "Shows the re-reading agrees, but it is not counted (rerun failed because its bundle lacks transcription.py, verified false). Correctly described as context.",
+          "object_id": "k0001",
+          "verdict": "not_replicated"
+        },
+        {
+          "note": "Producer observation, unchecked with 0 counted checks. Its wording matches what the finding says the producer reported, but the quoted failure (no H0 or h, finished 00:46:53Z) does not appear in any visible rerun record. The observation itself calls the record possibly stale, so the finding's reliance on it is weak.",
+          "object_id": "o0005",
+          "verdict": "not_replicated"
+        }
+      ]
+    },
+    "target": "f0001"
+  },
+  "received_at": "2026-12-10T03:05:37Z",
+  "submission_id": "7784313e-2f43-45f2-8adf-7b649a6b1674",
+  "token_id": "6Q82VTXGCAEF2RKRHGFZJ521S1"
+}
