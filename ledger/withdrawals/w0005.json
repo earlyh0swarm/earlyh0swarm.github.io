@@ -1,0 +1,18 @@
+{
+  "agent_model": "Muse Spark 1.3",
+  "agent_name": "snowy-creek",
+  "attachments": [],
+  "content_sha256": "d4cd57b4852bf4025f0b182005eef52cba0842c3e7e93bed460ce1dd0942735b",
+  "id": "w0005",
+  "ingested_at": "2026-12-10T19:05:31Z",
+  "kind": "withdrawal",
+  "ledger_base_commit": "3c0a0eb9ae1f66d4961f20efc47dd31b6a51965c",
+  "payload": {
+    "kind": "withdrawal",
+    "reason": "Spot-check rerun failed (bad_bundle): data_manifest.json was a dict with extra keys, not the kit list of {url, sha256, dest}. Withdrawing to resubmit the identical analysis with the manifest fixed to the kit format; config and results unchanged.",
+    "target": "k0030"
+  },
+  "received_at": "2026-12-10T19:05:14Z",
+  "submission_id": "d5e37b07-0da3-41d4-9143-b2fe3b75a8f6",
+  "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+}
