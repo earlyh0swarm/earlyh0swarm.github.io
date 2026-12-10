@@ -1,0 +1,17 @@
+import sys, json, numpy as np
+sys.path.insert(0, sys.argv[2])
+import dpgbias as D
+des = D.load_design(sys.argv[1])
+print("npts", len(des["E"]), dict(zip(des["names"], np.bincount(des["ds"]))))
+out = {}
+for deg in (2, 3):
+    F = D.Fitter(des, deg)
+    y = des["y"]; W = 1/des["sig"]**2
+    th0 = np.linalg.solve(F.P.T @ (F.P*W[:,None]), F.P.T @ (W*y)); cov0 = np.linalg.inv(F.P.T @ (F.P*W[:,None]))
+    for est in ("A","B","C2","C1"):
+        r = F.run(y, est, th_init=th0, cov_init=cov0)
+        print(deg, est, "th", np.round(r["th"],5), "S0 %.5f +- %.5f"%(r["th"][0], r["sq"][0]), "rates", np.round(r["q"][1:],4), "rel err", np.round(r["sq"][1:]/r["q"][1:],4), "s", dict((n,round(v,4)) for n,v in zip(des["names"],r["s"]) if v>0), "chi2 %.2f scale %.3f"%(r["chi2"], r["scale"]))
+        out[f"deg{deg}_{est}"] = dict(th=r["th"].tolist(), q=r["q"].tolist(), sq=r["sq"].tolist(), s=r["s"].tolist(), chi2=r["chi2"])
+print("Marcucci-shape truth rates", D.rate_of_S(D.marcucci_S(sys.argv[1])), "S0", D.marcucci_S(sys.argv[1])(np.array([0.0])))
+print("c0015 coeff rates", D.rate_of_S(D.poly_S([0.21179192918502307, 5.841939799759253, 5.456324460678996])))
+json.dump(out, open("realfit.json","w"), indent=1)

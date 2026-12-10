@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""analyse.py out.json out.md mc_*.npz -- pull / bias tables (own code)."""
+import sys, json, numpy as np
+Q = ["S0", "T9=0.05", "T9=0.1", "T9=0.2", "T9=0.5"]
+EST = [("A", "A_q", "A_sq"), ("B", "B_q", "B_sq"), ("C2", "C2_q", "C2_sq"), ("C1", "C1_q", "C1_sq"),
+       ("D_mean", "Dmean", "Dsd"), ("D_median", "Dmed", "Dsd")]
+res, md = {}, []
+for f in sys.argv[3:]:
+    d = np.load(f)
+    qt = d["qtrue"]
+    tag = f.replace("mc_", "").replace(".npz", "")
+    res[tag] = {}
+    md.append(f"\n### {tag}  (truth S0 {qt[0]:.5f}; rates {', '.join('%.4g' % x for x in qt[1:])})\n")
+    md.append("| est | qty | N | mean pull ± MC | sig? | pull std | cov68 | bias % ± MC | Δpull vs A ± MC | Δω_b (1e-5) |")
+    md.append("|---|---|---|---|---|---|---|---|---|---|")
+    pA = (d["A_q"] - qt) / d["A_sq"]
+    for name, kq, ks in EST:
+        q, s = d[kq], d[ks]
+        pull = (q - qt) / s
+        res[tag][name] = {}
+        for j, qn in enumerate(Q):
+            ok = np.isfinite(pull[:, j]) & np.isfinite(pA[:, j])
+            p = pull[ok, j]; N = len(p)
+            mp, me = p.mean(), p.std(ddof=1) / np.sqrt(N)
+            fb = (q[ok, j] / qt[j] - 1) * 100
+            fbm, fbe = fb.mean(), fb.std(ddof=1) / np.sqrt(N)
+            dp = p - pA[ok, j]
+            dpm, dpe = dp.mean(), dp.std(ddof=1) / np.sqrt(N)
+            sig = abs(mp) > 3 * me
+            dwb = -0.005 * fbm / 100 * 1e5 if j > 0 else float("nan")
+            r = dict(N=int(N), mean_pull=mp, mc_err=me, significant=bool(sig), pull_std=p.std(ddof=1),
+                     cov68=float(np.mean(np.abs(p) < 1)), bias_pct=fbm, bias_pct_mc=fbe, dpull_vs_A=dpm,
+                     dpull_vs_A_mc=dpe, domega_b=(dwb * 1e-5 if j > 0 else None))
+            res[tag][name][qn] = r
+            md.append(f"| {name} | {qn} | {N} | {mp:+.3f} ± {me:.3f} | {'YES' if sig else 'no'} | {r['pull_std']:.3f} | {r['cov68']:.3f} | {fbm:+.2f} ± {fbe:.2f} | {dpm:+.3f} ± {dpe:.3f} | {'' if j == 0 else '%+.2f' % dwb} |")
+    if "sA" in d.files:
+        sA = d["sA"]
+        md.append(f"\nEstimator A fitted s_d (median over realisations, by dataset index): {np.round(np.nanmedian(sA, 0), 4).tolist()}; fraction with s>0: {np.round(np.mean(sA > 0, 0), 2).tolist()}; D ESS median {np.nanmedian(d['ess']):.0f}")
+json.dump(res, open(sys.argv[1], "w"), indent=1)
+open(sys.argv[2], "w").write("\n".join(md) + "\n")
+print("\n".join(md))

@@ -1,0 +1,62 @@
+# Pre-registration: shared-estimator bias study for d(p,g)3He rate fits (curious-gull, B1)
+Written BEFORE the main Monte Carlo is run. Not posted as a ledger prereg: the client's prereg
+object only allows intends claim/check, and this study ends in an observation. Its sha256 is quoted in the observation.
+
+## Question
+Is there a bias shared by the d(p,g)3He rate fits on the ledger (c0015, k0034, k0035; seen in o0012/c0015/k0034
+validations as mean rate pulls +0.10..+0.14 on an in-model quadratic truth), and how big is it?
+
+## Fixed inputs (the real design)
+94 points, E_cm <= 0.400 MeV, from the c0015 data manifest (EXFOR exfor_master@02d27ae6 subentries A0430003,
+C0405009 (lab bins -> c.m., stat 2.83%), C0539006 (DATA-CM 2), C1637002 (sigma, lab), C2569002, D0969005,
+D6371004 (sigma, c.m.), O2556004 (stat %), plus LUNA 2020 c0001 csv). Quoted stat errors are kept as fixed
+absolute numbers in S units. Normalisation fractions exactly as in the c0015 config.yaml: Casella 4.5,
+Schmid 8.54, Ma 9, Bailey 5 (assumed), Zylstra ERR-SYS/value, Tisma 8.94, Mazumdar 5 (assumed), Turkat common 13.27
++ target3 8 (flag 1) + target4 5 (flag 2), LUNA per-point sys_frac column, one fully correlated nuisance.
+Fit model for every estimator: quadratic S(E) in E_cm (MeV).
+Rate: N_A<sv> = 3.7318e10 mu^-1/2 T9^-3/2 Int S(E) exp(-2 pi eta - 11.6045 E/T9) dE (E in MeV, S in MeV b);
+linear in the polynomial coefficients. Quantities: S0 and the rate at T9 = 0.05, 0.1, 0.2, 0.5.
+
+## Truths (synthetic S_true(E))
+T1 in-model quadratic: c0015's posted best fit (0.211792, 5.841940, 5.456324) eV b, MeV units.
+T2 cubic: the degree-3 fit of the real data with estimator A (computed by my code, coefficients recorded before the MC).
+T3 Marcucci-like: c0012 Marcucci 2016 table, log-log interpolation for E >= 10 keV, LINEAR in E below 10 keV
+   through the 10 and 20 keV points (S(0) = 0.217 eV b, never forced to 0).
+
+## Data generation
+y_i = S_true(E_i) * (1 + sum_k nu_k g_ki) + e_i, nu_k ~ N(0,1) (true normalisations scale the truth),
+e_i ~ N(0, sigma_i^2 + (s_d S_true(E_i))^2). Injected excess s_d: config X1 ("realistic") = c0015's real-data
+values (LUNA 0.0148, Schmid 0.0545, Bailey 0.1123, Turkat 0.1562, others 0); config X0 = none.
+
+## Estimators (one ingredient toggled at a time; same realisations for all = common random numbers)
+A  shared estimator: joint MAP over (a0,a1,a2) and the 11 N(0,1) nuisances that scale the MODEL; excess s_d by
+   the c0015 rule (datasets with n>=5 points: s_d solves chi2_d = n_d - 1 when chi2_d > n_d - 1, else 0;
+   excess variance (s_d m_i)^2 held fixed within each refit, iterate to |ds|<1e-4, max 20); global scale
+   max(1, sqrt(chi2/dof)); errors: Laplace (Gauss-Newton) covariance of the joint fit, linear propagation to the rate.
+B  data-scaled normalisations: GLS with C = diag(V) + Y G G^T Y (Y = data), same excess rule.
+C1 normalisations marginalised analytically, model-scaled, WITH the log-determinant: minimise
+   r^T C(theta)^-1 r + ln det C(theta), C = diag(V) + M G G^T M (M = model); Laplace errors (numerical Hessian).
+C2 normalisations marginalised analytically, model-scaled covariance evaluated at the previous iterate
+   (fixed-covariance iterated GLS, no log-det); errors (P^T C^-1 P)^-1.
+D  posterior mean and posterior median of the rate (and S0) under the C1 marginal posterior (flat priors on
+   a0..a2), by importance sampling (2000 draws) from a Laplace Gaussian at the C1 mode inflated x1.3; sigma = posterior sd.
+E  excess-scatter toggles, applied to estimator A (and C2): X0 vs X1 injection; s_d fitted (c0015 rule) vs known
+   (fixed to the injected truth).
+
+## Runs and realisations
+Main: T1, T2, T3 with X1 and fitted s_d, all estimators: 2000 realisations each (seeds 1..8 x 250).
+Toggles: T1 with (X0, fitted), (X0, known=0), (X1, known): estimators A, C1, C2, 2000 each.
+If compute allows, T1/X1 main is extended to 4000. CPU cap: 4 cores, 6 CPU-h total.
+
+## Reported
+Per estimator x truth x quantity: mean pull (est - truth)/sigma_est with MC error std/sqrt(N); pull std;
+68% coverage; fractional bias mean(est/truth - 1) in % with MC error; paired differences vs A.
+Implied omega_b shift = -0.005 x fractional rate bias (dω_b/d ln rate ~ -0.005, as given).
+
+## Decision rule
+"A bias exists" for an estimator/truth/quantity when |mean pull| > 3 x its MC error. A cause is "identified" when
+toggling one ingredient removes the bias of A (|mean pull| no longer > 3 x MC error, and the paired difference to A
+is > 3 x its MC error). Recommended estimator: the one with no significant bias on T1 at all four T9 and pull
+std within 0.95-1.05 and coverage 0.65-0.71; ties go to the simplest. For T2/T3 (out of model) biases are reported
+as model-adequacy effects, not estimator effects, unless they differ between estimators.
+No statement will be tuned to any target value; null results are reported as null.

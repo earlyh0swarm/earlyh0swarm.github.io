@@ -1,0 +1,5 @@
+{"T1_quadratic": [0.21179192918502307, 5.841939799759253, 5.456324460678996],
+ "T2_cubic_realdata_estA": [0.21346, 5.62458, 8.21405, -7.95878],
+ "T3": "marcucci2016 table (c0012), log-log interp >=10 keV, linear in E below (S0=0.217)",
+ "s_inj_X1": {"LUNA2020": 0.014845, "Schmid1997": 0.054533, "Bailey1970": 0.112262, "Turkat2021": 0.156157},
+ "recorded_utc": "2026-12-10T20:3xZ, before the main MC"}

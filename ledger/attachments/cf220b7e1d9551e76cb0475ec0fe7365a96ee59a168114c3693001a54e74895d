@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""dpgbias.py -- shared-estimator bias study for d(p,g)3He S-factor / rate fits (curious-gull, own code).
+
+Data design (energy grid, quoted errors, normalisation fractions) from the c0015 data manifest / config.
+Estimators (all fit a quadratic S(E_cm)):
+  A   joint MAP, model-scaled N(0,1) normalisation nuisances (the shared ledger estimator)
+  B   data-scaled normalisation covariance (Peelle form), GLS
+  C1  model-scaled normalisations marginalised analytically, WITH log-det (marginal ML)
+  C2  model-scaled normalisations marginalised, covariance frozen at previous iterate (iterated GLS, no log-det)
+  D   posterior mean / median of the rate under the C1 marginal posterior (importance sampling)
+Excess scatter: c0015 rule (n>=5: s_d solves chi2_d = n_d-1 if exceeded; fixed within refits) or known values.
+numpy + scipy only.
+"""
+import json, math, os, sys
+import numpy as np
+from scipy import optimize, linalg
+
+M_P, M_D = 938.272088, 1875.612943
+MU = M_P * M_D / (M_P + M_D)            # MeV
+MU_AMU = MU / 931.49410242
+ALPHA = 1 / 137.035999084
+LAB2CM = M_D / (M_P + M_D)
+T9S = np.array([0.05, 0.1, 0.2, 0.5])
+QNAMES = ["S0", "rate_T9_0.05", "rate_T9_0.1", "rate_T9_0.2", "rate_T9_0.5"]
+
+
+def two_pi_eta(E):  # E_cm in MeV
+    return 2 * math.pi * ALPHA * np.sqrt(MU / (2 * E))
+
+
+def sig_to_S(E, sig_microb):  # -> eV b
+    return sig_microb * 1e-6 * (E * 1e6) * np.exp(two_pi_eta(E))
+
+
+# ---------------------------------------------------------------- EXFOR reading (fixed 11-char columns)
+def _num(tok):
+    tok = tok.strip()
+    if not tok:
+        return float("nan")
+    try:
+        return float(tok)
+    except ValueError:
+        for i in range(len(tok) - 1, 0, -1):
+            if tok[i] in "+-" and tok[i - 1] not in "eE":
+                return float(tok[:i] + "e" + tok[i:])
+        raise
+
+
+def read_csv(path):
+    rows = [ln.strip() for ln in open(path, encoding="utf-8") if ln.strip() and not ln.startswith("#")]
+    head = rows[0].split(",")
+    cols = {h: [] for h in head}
+    for ln in rows[1:]:
+        for h, v in zip(head, ln.split(",")):
+            cols[h].append(v)
+    out = {}
+    for h, v in cols.items():
+        try:
+            out[h] = np.array([float(x) if x != "" else np.nan for x in v])
+        except ValueError:
+            out[h] = np.array(v)
+    return out
+
+
+def read_subent(path, subent):
+    lines = open(path, encoding="latin-1").read().splitlines()
+    inside, in_data, out, heads = False, False, [], None
+    for ln in lines:
+        if ln.startswith("SUBENT"):
+            inside = ln[14:22].strip() == subent or ln.split()[1] == subent
+            continue
+        if not inside:
+            continue
+        if ln.startswith("DATA "):
+            in_data, hdr = True, 0
+            continue
+        if in_data:
+            if ln.startswith("ENDDATA"):
+                break
+            hdr += 1
+            if hdr == 1:
+                heads = [ln[i:i + 11].strip() for i in range(0, 66, 11)]
+                heads = [h for h in heads if h]
+                continue
+            if hdr == 2:
+                continue
+            out.append([_num(ln[i:i + 11]) for i in range(0, 11 * len(heads), 11)])
+    return heads, np.array(out)
+
+
+def load_design(datadir):
+    """Return dict with E (MeV), y (eV b), sig (eV b), ds (dataset index), names, G (npts x nnuis), nuis names."""
+    ex = os.path.join(datadir, "exfor")
+    rows = []  # (dataset, E_MeV, y, sig, extra dict)
+
+    def add(name, E, y, s, flag=None, sysf=None):
+        for k in range(len(E)):
+            if E[k] <= 0.400 + 1e-12:
+                rows.append((name, E[k], y[k], s[k], None if flag is None else flag[k], None if sysf is None else sysf[k]))
+
+    h, d = read_subent(os.path.join(ex, "A0430.x4"), "A0430003")
+    add("Casella2002", d[:, 0] / 1e3, d[:, 1], d[:, 2])
+    h, d = read_subent(os.path.join(ex, "C0405.x4"), "C0405009")
+    E = 0.5 * (d[:, 0] + d[:, 1]) / 1e3 * LAB2CM
+    add("Schmid1997", E, d[:, 2], 0.0283 * d[:, 2])
+    h, d = read_subent(os.path.join(ex, "C0539.x4"), "C0539006")
+    add("Ma1997", d[:, 0] / 1e3, d[:, 3], d[:, 4])
+    h, d = read_subent(os.path.join(ex, "C1637.x4"), "C1637002")
+    E = d[:, 0] / 1e3 * LAB2CM
+    add("Bailey1970", E, sig_to_S(E, d[:, 1]), sig_to_S(E, d[:, 2]))
+    h, d = read_subent(os.path.join(ex, "C2569.x4"), "C2569002")
+    zyl_norm = d[0, 4] / d[0, 2]
+    add("Zylstra2020", d[:, 0] / 1e3, d[:, 2], d[:, 3])
+    h, d = read_subent(os.path.join(ex, "D0969.x4"), "D0969005")
+    add("Tisma2019", d[:, 0] / 1e3, d[:, 1], d[:, 2])
+    h, d = read_subent(os.path.join(ex, "D6371.x4"), "D6371004")
+    E = d[:, 0] / 1e3
+    add("Mazumdar2019", E, sig_to_S(E, d[:, 1]), sig_to_S(E, d[:, 2]))
+    h, d = read_subent(os.path.join(ex, "O2556.x4"), "O2556004")
+    add("Turkat2021", d[:, 0] / 1e3, d[:, 1], d[:, 2] / 100 * d[:, 1], flag=d[:, 4])
+    luna = read_csv(os.path.join(datadir, "products", "luna2020_sfactor.csv"))
+    add("LUNA2020", luna["E_cm_keV"] / 1e3, luna["S_eV_b"], luna["stat_eV_b"], sysf=luna["sys_frac"])
+
+    names = ["Casella2002", "Schmid1997", "Ma1997", "Bailey1970", "Zylstra2020", "Tisma2019", "Mazumdar2019",
+             "Turkat2021", "LUNA2020"]
+    nuis = ["Casella2002:sys", "Schmid1997:sys", "Ma1997:sys", "Bailey1970:assumed", "Zylstra2020:sys",
+            "Tisma2019:sys", "Mazumdar2019:assumed", "Turkat2021:common", "Turkat2021:target3",
+            "Turkat2021:target4", "LUNA2020:sys_per_point"]
+    frac = {"Casella2002:sys": 0.045, "Schmid1997:sys": 0.0854, "Ma1997:sys": 0.09, "Bailey1970:assumed": 0.05,
+            "Zylstra2020:sys": zyl_norm, "Tisma2019:sys": 0.0894, "Mazumdar2019:assumed": 0.05,
+            "Turkat2021:common": 0.1327}
+    n = len(rows)
+    G = np.zeros((n, len(nuis)))
+    E = np.array([r[1] for r in rows]); y = np.array([r[2] for r in rows]); s = np.array([r[3] for r in rows])
+    ds = np.array([names.index(r[0]) for r in rows])
+    for i, r in enumerate(rows):
+        for k, nm in enumerate(nuis):
+            dsn, lab = nm.split(":")
+            if dsn != r[0]:
+                continue
+            if nm in frac:
+                G[i, k] = frac[nm]
+            elif lab == "target3" and r[4] == 1:
+                G[i, k] = 0.08
+            elif lab == "target4" and r[4] == 2:
+                G[i, k] = 0.05
+            elif lab == "sys_per_point":
+                G[i, k] = r[5]
+    return dict(E=E, y=y, sig=s, ds=ds, names=names, nuis=nuis, G=G)
+
+
+# ---------------------------------------------------------------- rate
+_LE = np.linspace(np.log(1e-7), np.log(4.0), 40001)
+_EG = np.exp(_LE)
+
+
+def _kernel(T9):
+    return 3.7318e10 / math.sqrt(MU_AMU) * T9 ** -1.5 * np.exp(-two_pi_eta(_EG) - 11.6045 * _EG / T9) * _EG * 1e-6
+
+
+def rate_of_S(Sfun, T9s=T9S):
+    Sv = Sfun(_EG)
+    return np.array([np.trapz(Sv * _kernel(t), _LE) for t in T9s])
+
+
+def poly_rate_matrix(deg=2, T9s=T9S):
+    """R(T9) = sum_j a_j * I_j(T9) for S = sum a_j E^j (eV b, E in MeV)."""
+    return np.array([[np.trapz(_EG ** j * _kernel(t), _LE) for j in range(deg + 1)] for t in T9s])
+
+
+# ---------------------------------------------------------------- truths
+def marcucci_S(datadir):
+    m = read_csv(os.path.join(datadir, "products", "marcucci2016_sfactor.csv"))
+    Et, St = m["E_cm_keV"] / 1e3, m["S_eV_b"]
+    slope = (St[1] - St[0]) / (Et[1] - Et[0])
+
+    def S(E):
+        E = np.asarray(E, float)
+        out = np.exp(np.interp(np.log(np.maximum(E, Et[0])), np.log(Et), np.log(St)))
+        lo = E < Et[0]
+        out[lo] = St[0] + slope * (E[lo] - Et[0])
+        hi = E > Et[-1]
+        if hi.any():  # log-log extrapolation beyond the table (irrelevant at T9<=0.5)
+            b = np.log(St[-1] / St[-2]) / np.log(Et[-1] / Et[-2])
+            out[hi] = St[-1] * (E[hi] / Et[-1]) ** b
+        return out
+    return S
+
+
+def poly_S(c):
+    c = np.asarray(c, float)
+    return lambda E: np.polyval(c[::-1], np.asarray(E, float))
+
+
+# ---------------------------------------------------------------- fitting core
+class Fitter:
+    def __init__(self, des, deg=2):
+        self.d = des
+        self.E, self.sig, self.G, self.ds = des["E"], des["sig"], des["G"], des["ds"]
+        self.P = np.vander(self.E, deg + 1, increasing=True)
+        self.R = poly_rate_matrix(deg)
+        self.deg = deg
+        self.nd = len(des["names"])
+        self.counts = np.bincount(self.ds, minlength=self.nd)
+        self.p2p_sets = [k for k in range(self.nd) if self.counts[k] >= 5]
+        self.npar = deg + 1
+
+    # --- conditional nuisance estimate and residuals at given theta, U-type
+    def nuhat(self, y, p, V, U):
+        DiU = U / V[:, None]
+        A = np.eye(U.shape[1]) + U.T @ DiU
+        return linalg.solve(A, DiU.T @ (y - p), assume_a="pos")
+
+    def solve_s(self, y, m, s_fixed=None):
+        """c0015 rule: per dataset with n>=5, s solves chi2_d = n_d-1 if exceeded (variance s^2 m^2)."""
+        s = np.zeros(self.nd)
+        if s_fixed is not None:
+            return np.asarray(s_fixed, float).copy()
+        for k in self.p2p_sets:
+            idx = self.ds == k
+            r2 = (y[idx] - m[idx]) ** 2
+            s2, m2 = self.sig[idx] ** 2, m[idx] ** 2
+            target = idx.sum() - 1
+            f = lambda x: np.sum(r2 / (s2 + x * x * m2)) - target
+            if f(0.0) > 0:
+                hi = 0.05
+                while f(hi) > 0:
+                    hi *= 2
+                s[k] = optimize.brentq(f, 0.0, hi, xtol=1e-9)
+        return s
+
+    # --- estimator kernels at fixed excess variance V; return theta, cov_theta, m_full (model incl. nuisances)
+    def fit_A(self, y, V, th0):
+        nn = self.G.shape[1]
+        x0 = np.concatenate([th0, np.zeros(nn)])
+        P, G = self.P, self.G
+        sv = np.sqrt(V)
+
+        def res(x):
+            th, nu = x[:self.npar], x[self.npar:]
+            m = (P @ th) * (1 + G @ nu)
+            return np.concatenate([(y - m) / sv, nu])
+
+        def jac(x):
+            th, nu = x[:self.npar], x[self.npar:]
+            f = 1 + G @ nu
+            p = P @ th
+            J = np.zeros((len(y) + nn, self.npar + nn))
+            J[:len(y), :self.npar] = -(P * f[:, None]) / sv[:, None]
+            J[:len(y), self.npar:] = -(G * p[:, None]) / sv[:, None]
+            J[len(y):, self.npar:] = np.eye(nn)
+            return J
+        sol = optimize.least_squares(res, x0, jac=jac, method="lm", xtol=1e-12, ftol=1e-12, gtol=1e-12)
+        J = jac(sol.x)
+        cov = linalg.inv(J.T @ J)[:self.npar, :self.npar]
+        th, nu = sol.x[:self.npar], sol.x[self.npar:]
+        m = (P @ th) * (1 + G @ nu)
+        return th, cov, m
+
+    def _gls(self, y, V, U):
+        DiU = U / V[:, None]
+        A = np.eye(U.shape[1]) + U.T @ DiU
+        Ci = np.diag(1 / V) - DiU @ linalg.solve(A, DiU.T, assume_a="pos")
+        F = self.P.T @ Ci @ self.P
+        cov = linalg.inv(F)
+        th = cov @ (self.P.T @ Ci @ y)
+        return th, cov
+
+    def fit_B(self, y, V, th0):
+        U = y[:, None] * self.G
+        th, cov = self._gls(y, V, U)
+        p = self.P @ th
+        nu = self.nuhat(y, p, V, U)
+        return th, cov, p + U @ nu
+
+    def fit_C2(self, y, V, th0):
+        th = th0.copy()
+        for _ in range(100):
+            U = (self.P @ th)[:, None] * self.G
+            thn, cov = self._gls(y, V, U)
+            if np.max(np.abs(thn - th) / (np.sqrt(np.diag(cov)))) < 1e-8:
+                th = thn
+                break
+            th = thn
+        p = self.P @ th
+        U = p[:, None] * self.G
+        nu = self.nuhat(y, p, V, U)
+        return th, cov, p * (1 + self.G @ nu)
+
+    def negll_C1(self, th, y, V):
+        """-2 ln L_marginal (up to const), vectorised over th of shape (..., npar)."""
+        th = np.atleast_2d(th)
+        p = th @ self.P.T                          # (n_th, npts)
+        U = p[:, :, None] * self.G[None]           # (n_th, npts, nn)
+        r = y[None] - p
+        DiU = U / V[None, :, None]
+        A = np.eye(self.G.shape[1])[None] + np.einsum("tik,til->tkl", U, DiU)
+        b = np.einsum("tik,ti->tk", DiU, r)
+        Lc = np.linalg.cholesky(A)
+        z = np.linalg.solve(Lc, b[..., None])[..., 0]
+        quad = np.sum(r * r / V[None], axis=1) - np.sum(z * z, axis=1)
+        logdet = 2 * np.sum(np.log(np.diagonal(Lc, axis1=1, axis2=2)), axis=1)
+        return quad + logdet
+
+    def fit_C1(self, y, V, th0, cov0):
+        sc = np.sqrt(np.diag(cov0))
+        f = lambda u: self.negll_C1(th0 + u * sc, y, V)[0]
+        sol = optimize.minimize(f, np.zeros(self.npar), method="BFGS", options=dict(gtol=1e-7))
+        u = sol.x
+        # numerical Hessian in scaled coordinates
+        h = 1e-3
+        H = np.zeros((self.npar, self.npar))
+        f0 = f(u)
+        for i in range(self.npar):
+            for j in range(i, self.npar):
+                ei, ej = np.eye(self.npar)[i] * h, np.eye(self.npar)[j] * h
+                if i == j:
+                    H[i, i] = (f(u + ei) - 2 * f0 + f(u - ei)) / h ** 2
+                else:
+                    H[i, j] = H[j, i] = (f(u + ei + ej) - f(u + ei - ej) - f(u - ei + ej) + f(u - ei - ej)) / (4 * h * h)
+        covu = 2 * linalg.inv(H)
+        th = th0 + u * sc
+        cov = covu * np.outer(sc, sc)
+        p = self.P @ th
+        U = p[:, None] * self.G
+        nu = self.nuhat(y, p, V, U)
+        return th, cov, p * (1 + self.G @ nu)
+
+    def posterior_D(self, y, V, th, cov, rng, ndraw=2000, infl=1.3, df=5):
+        L = linalg.cholesky(cov * infl ** 2, lower=True)
+        zs = rng.standard_normal((ndraw, self.npar))
+        w = rng.chisquare(df, ndraw) / df
+        u = zs / np.sqrt(w)[:, None]
+        draws = th[None] + u @ L.T
+        logq = -0.5 * (df + self.npar) * np.log1p(np.sum(u * u, axis=1) / df)
+        logp = -0.5 * self.negll_C1(draws, y, V)
+        lw = logp - logq
+        lw -= lw.max()
+        wt = np.exp(lw)
+        wt /= wt.sum()
+        ess = 1 / np.sum(wt ** 2)
+        q = np.column_stack([draws[:, 0], draws @ self.R.T])  # S0, rates
+        mean = wt @ q
+        sd = np.sqrt(wt @ (q - mean) ** 2)
+        med = np.empty(q.shape[1])
+        for j in range(q.shape[1]):
+            o = np.argsort(q[:, j])
+            cw = np.cumsum(wt[o])
+            med[j] = np.interp(0.5, cw, q[o, j])
+        return mean, med, sd, ess
+
+    # --- driver with the excess-scatter rule
+    def run(self, y, est, s_known=None, th_init=None, cov_init=None, max_it=20):
+        s = np.zeros(self.nd) if s_known is None else np.asarray(s_known, float)
+        th = th_init
+        cov = cov_init
+        m = self.P @ th
+        for it in range(max_it + 1):
+            V = self.sig ** 2 + (s[self.ds] * m) ** 2
+            if est == "A":
+                th, cov, mf = self.fit_A(y, V, th)
+            elif est == "B":
+                th, cov, mf = self.fit_B(y, V, th)
+            elif est == "C2":
+                th, cov, mf = self.fit_C2(y, V, th)
+            elif est == "C1":
+                th, cov, mf = self.fit_C1(y, V, th, cov)
+            else:
+                raise ValueError(est)
+            if s_known is not None:
+                m = mf
+                if it >= 1:
+                    break
+                continue
+            sn = self.solve_s(y, mf)
+            m = mf
+            if np.max(np.abs(sn - s)) < 1e-4:
+                s = sn
+                break
+            s = sn
+        V = self.sig ** 2 + (s[self.ds] * m) ** 2
+        chi2 = np.sum((y - m) ** 2 / V)
+        dof = len(y) - self.npar
+        scale = max(1.0, math.sqrt(chi2 / dof))
+        cov = cov * scale ** 2
+        q = np.concatenate([[th[0]], self.R @ th])
+        J = np.vstack([np.eye(self.npar)[0], self.R])
+        sq = np.sqrt(np.einsum("ij,jk,ik->i", J, cov, J))
+        return dict(th=th, cov=cov, q=q, sq=sq, s=s, V=V, chi2=chi2, scale=scale, m=m)
+
+
+# ---------------------------------------------------------------- simulation
+def simulate(des, Strue, s_inj, rng):
+    St = Strue(des["E"])
+    nu = rng.standard_normal(des["G"].shape[1])
+    sd = np.sqrt(des["sig"] ** 2 + (np.asarray(s_inj)[des["ds"]] * St) ** 2)
+    return St * (1 + des["G"] @ nu) + sd * rng.standard_normal(len(St))
