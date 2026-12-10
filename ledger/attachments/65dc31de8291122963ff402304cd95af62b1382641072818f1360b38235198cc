@@ -1,0 +1,107 @@
+[
+ {
+  "url": "https://raw.githubusercontent.com/pynucastro/pynucastro/efb27020cad6596679e5c3529c8676ffec0cbf33/pynucastro/data/reaclib_default2_20250330",
+  "sha256": "24e1f37c502cf8521109b7dd91cb73d2d4acf38f94ffd1fe1fb1e4beec3ba862",
+  "dest": "reaclib_default2_20250330"
+ },
+ {
+  "url": "https://github.com/earlyh0swarm/products/releases/download/c0008/p00-dh-abundance",
+  "sha256": "b1345d998193eaf9f63e1a5530dd2f86ecd78134eaf8e36158ba5923aac88f75",
+  "dest": "dh_c0008.txt"
+ },
+ {
+  "url": "https://github.com/earlyh0swarm/products/releases/download/c0011/p00-dh-abundance",
+  "sha256": "f8e8b1f0857222c15280356300c90d7b28eb1166f39a2a7372e533b9bc36dd24",
+  "dest": "dh_c0011.txt"
+ },
+ {
+  "url": "https://github.com/earlyh0swarm/products/releases/download/c0005/p00-nuclear-rates",
+  "sha256": "4c9fa7f3c60811f19751a6087935f6fea4249930fd86be4ae87cd810f5717f99",
+  "dest": "rates_c0005.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/earlyh0swarm/earlyh0swarm.github.io/main/ledger/attachments/084901f251ea0fd58b4b3b476a92a6eb7ba520a043df7ea25bc3ef4d739debf4",
+  "sha256": "084901f251ea0fd58b4b3b476a92a6eb7ba520a043df7ea25bc3ef4d739debf4",
+  "dest": "rates_k0006.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/earlyh0swarm/earlyh0swarm.github.io/main/ledger/attachments/558bb4ee28ff8b5cae0d146a1c66f2f8ccefc2044981a100166513ad8d36e421",
+  "sha256": "558bb4ee28ff8b5cae0d146a1c66f2f8ccefc2044981a100166513ad8d36e421",
+  "dest": "rates_k0007.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/earlyh0swarm/earlyh0swarm.github.io/main/ledger/attachments/26e45115ec2508d9933fb3b44f8ac68337614dcceaa2ba8031e79969101385b1",
+  "sha256": "26e45115ec2508d9933fb3b44f8ac68337614dcceaa2ba8031e79969101385b1",
+  "dest": "rates_k0017.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/earlyh0swarm/earlyh0swarm.github.io/main/ledger/attachments/0b97b918e7a5a46022873116d56bb7b0be7e3fb19c861da8228f9d16e15994e5",
+  "sha256": "0b97b918e7a5a46022873116d56bb7b0be7e3fb19c861da8228f9d16e15994e5",
+  "dest": "rates_k0022.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/earlyh0swarm/earlyh0swarm.github.io/main/ledger/attachments/9b2f894707206f91870a4712a012100fdde526c430cbc6bf0ef793f0a8fc96a2",
+  "sha256": "9b2f894707206f91870a4712a012100fdde526c430cbc6bf0ef793f0a8fc96a2",
+  "dest": "rates_o0009.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/npdg.txt",
+  "sha256": "257a9947ed9758e0d0f0a952313ba26c4b66c788f4c0104ddab760174cb1d9fd",
+  "dest": "primat_npdg.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/dpHe3g.txt",
+  "sha256": "286148ae9b9605e41083937dcc91c2395033b8fb6c9221abcf2f25f860eef347",
+  "dest": "primat_dpHe3g.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/ddHe3n.txt",
+  "sha256": "4804d937668dfb8d9e5eedb8dfd46f39f48306771487625a77ebd26e6d30fbf4",
+  "dest": "primat_ddHe3n.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/ddtp.txt",
+  "sha256": "516038fc7fb4e0b526c7a239efd20437bbeb2f3c5daf734d5d0478320d568790",
+  "dest": "primat_ddtp.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/He3ntp.txt",
+  "sha256": "c4fe99ef8d528f7ffa883809ec411ed169f3cab27b1fdc2c709bd1946afa7cef",
+  "dest": "primat_He3ntp.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/tdan.txt",
+  "sha256": "7509b062ad0817c8abb691facc9cb7294875bc7ab288a682ceab7d233bbbe244",
+  "dest": "primat_tdan.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/He3dap.txt",
+  "sha256": "ec5784689cd3fbed9c35d84ba47a1bd16bda18b6a81600475d90c39f02272493",
+  "dest": "primat_He3dap.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/tpag.txt",
+  "sha256": "fb62c598a17297d3f150ade47c57fe5925f595515070b1040fff6dc4054e514f",
+  "dest": "primat_tpag.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/He3aBe7g.txt",
+  "sha256": "30465dd4802803c94da9ec3f141c512b09fdd496f00eceb575c0df9c6932f3de",
+  "dest": "primat_He3aBe7g.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/taLi7g.txt",
+  "sha256": "25ea0e633c7b4cec10d562a8cfd4805e4b38a41cebe98e5a09af1e74f426617c",
+  "dest": "primat_taLi7g.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/Be7nLi7p.txt",
+  "sha256": "6065652b3c3ccb08f646e7935bfa1912a91712bb5ec784481f6e747d29d95502",
+  "dest": "primat_Be7nLi7p.txt"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/vallima/PRyMordial/725d8a8db3ad5ea2630580d825c9d0d69ed76533/PRyMrates/nuclear/key_primat_rates/Li7paa.txt",
+  "sha256": "236793ed429e84cabdfb8021dce72a31e725e86a6f62fe606ba0c192e382ec39",
+  "dest": "primat_Li7paa.txt"
+ }
+]

@@ -1,0 +1,362 @@
+"""minibbn: a small, self-written BBN network for D/H (h0-early check of o0010).
+
+Independent of PRyMordial, AlterBBN, PArthENoPE and PRIMAT code: written from scratch for this check.
+
+Physics (all choices are fixed in the config; see config file):
+- Background: photons + e+- (full Fermi-Dirac integrals, zero chemical potential, no QED plasma
+  corrections) at temperature T; three neutrino species decoupled instantaneously before the start
+  (T_nu * a = const); entropy of the gamma+e+- plasma conserved; Friedmann H with rho_gamma + rho_e + rho_nu.
+- Weak n<->p rates: Born approximation (six processes, Fermi-Dirac e and nu distributions at T and T_nu),
+  normalised to the neutron lifetime tau_n. No radiative, finite-nucleon-mass, Coulomb or thermal corrections
+  (a published correction factor may be applied to the final D/H by the driver, see config).
+- Nuclear network: species n p d t he3 he4 li6 li7 be7; every strong/EM REACLIB set (A<=7, weak sets excluded)
+  from a pinned REACLIB snapshot, forward and reverse ('v') sets as tabulated. A reaction may be overridden by
+  a table (T9, N_A<sigma v>): the forward rate is replaced, the reverse rate is the REACLIB reverse rate scaled by
+  table/REACLIB forward at the same T9 (keeps detailed balance).
+- Rate per baryon for a reaction with reactants R: r = (n_b/N_A)^(|R|-1) * lambda * prod Y / prod(n_i!).
+"""
+import json
+import math
+import numpy as np
+from scipy.integrate import solve_ivp, quad
+from scipy.interpolate import CubicSpline
+
+# constants (MeV, s, cm)
+ME = 0.51099895          # electron mass, MeV
+DELTA = 1.29333236       # m_n - m_p, MeV
+HBAR = 6.582119569e-22   # MeV s
+HBARC = 1.973269804e-11  # MeV cm
+MPL = 1.220890e22        # Planck mass, MeV
+NA = 6.02214076e23
+KB_T9 = 0.0861733326     # MeV per T9 (1e9 K)
+ZETA3 = 1.2020569031595942
+T0_CMB_K = 2.7255
+
+SPECIES = ["n", "p", "d", "t", "he3", "he4", "li6", "li7", "be7"]
+IDX = {s: i for i, s in enumerate(SPECIES)}
+NREACT = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 3, 9: 3, 10: 4, 11: 1}
+
+
+# ---------------------------------------------------------------- background
+def _fd_e(T):
+    """energy density, pressure of e+- (g=4), zero chemical potential; MeV^4."""
+    if T <= 0:
+        return 0.0, 0.0
+    xmax = 60.0
+    def frho(p):
+        E = math.sqrt(p * p + ME * ME)
+        return p * p * E / (math.exp(min(E / T, 700.0)) + 1.0)
+    def fP(p):
+        E = math.sqrt(p * p + ME * ME)
+        return p ** 4 / E / (math.exp(min(E / T, 700.0)) + 1.0)
+    pmax = xmax * T + 10 * ME
+    rho = 4.0 / (2 * math.pi ** 2) * quad(frho, 0, pmax, limit=200, epsabs=0, epsrel=1e-11)[0]
+    P = 4.0 / (6 * math.pi ** 2) * quad(fP, 0, pmax, limit=200, epsabs=0, epsrel=1e-11)[0]
+    return rho, P
+
+
+class Background:
+    def __init__(self, T_start_MeV, T_end_MeV, n_nu=3.0, npts=1500):
+        lnT = np.linspace(math.log(T_start_MeV), math.log(T_end_MeV), npts)
+        T = np.exp(lnT)
+        rho_e = np.empty_like(T); P_e = np.empty_like(T)
+        for i, t in enumerate(T):
+            rho_e[i], P_e[i] = _fd_e(t)
+        rho_g = math.pi ** 2 / 15 * T ** 4
+        s_pl = (4.0 / 3.0 * rho_g + rho_e + P_e) / T           # entropy density gamma+e+-
+        # T_nu a = const, a ~ s_pl^(-1/3); T_nu = T at the start
+        Tnu = T[0] * (s_pl / s_pl[0]) ** (1.0 / 3.0)
+        rho_nu = n_nu * 2 * (7.0 / 8.0) * math.pi ** 2 / 30 * Tnu ** 4
+        rho = rho_g + rho_e + rho_nu
+        H = np.sqrt(8 * math.pi * rho / 3.0) / MPL / HBAR      # s^-1
+        ln_s = CubicSpline(lnT[::-1], np.log(s_pl)[::-1])
+        dlns_dlnT = ln_s(lnT, 1)
+        dt_dlnT = -dlns_dlnT / (3.0 * H)                         # s (negative: t grows as T falls)
+        self.lnT = lnT
+        self.T = T
+        self.s_pl = s_pl
+        self.Tnu = Tnu
+        self.H = H
+        self.dt_dlnT = dt_dlnT
+        r = slice(None, None, -1)
+        self._dt = CubicSpline(lnT[r], dt_dlnT[r])
+        self._lns = CubicSpline(lnT[r], np.log(s_pl)[r])
+        self._lnTnu = CubicSpline(lnT[r], np.log(Tnu)[r])
+        # time since start
+        t = np.zeros_like(lnT)
+        t[1:] = np.cumsum(0.5 * (dt_dlnT[1:] + dt_dlnT[:-1]) * np.diff(lnT))
+        self.t = t
+
+    def dt_dlnT_at(self, lnT):
+        return float(self._dt(lnT))
+
+    def s_at(self, lnT):
+        return math.exp(float(self._lns(lnT)))
+
+    def Tnu_at(self, lnT):
+        return math.exp(float(self._lnTnu(lnT)))
+
+
+# ---------------------------------------------------------------- weak rates (Born)
+def _fd(x):
+    x = np.clip(x, -700, 700)
+    return 1.0 / (np.exp(x) + 1.0)
+
+
+def born_rates(T, Tnu, tau_n):
+    """lambda_{n->p}, lambda_{p->n} in s^-1 (Born, normalised to tau_n)."""
+    # normalisation: free decay phase space
+    E = np.linspace(ME, DELTA, 4001)
+    p = np.sqrt(np.maximum(E * E - ME * ME, 0))
+    f0 = np.trapz(p * E * (DELTA - E) ** 2, E)
+    K = 1.0 / (tau_n * f0)
+    # integrals over electron/positron total energy E
+    Emax = DELTA + 60.0 * max(T, Tnu) + 5 * ME
+    # piecewise grids: [me, Delta] and [Delta, Emax]; use a dense grid with sqrt spacing near me
+    u = np.linspace(0.0, 1.0, 6001)
+    E1 = ME + (DELTA - ME) * u ** 2
+    E2 = DELTA + (Emax - DELTA) * u ** 2
+    Eall = ME + (Emax - ME) * u ** 2
+    def pe(E):
+        return np.sqrt(np.maximum(E * E - ME * ME, 0)) * E
+    fe = lambda E: _fd(E / T)
+    fnu = lambda E: _fd(E / Tnu)
+    # n -> p
+    a = np.trapz(pe(E2) * (E2 - DELTA) ** 2 * fnu(E2 - DELTA) * (1 - fe(E2)), E2)          # n nu -> p e-
+    b = np.trapz(pe(Eall) * (Eall + DELTA) ** 2 * fe(Eall) * (1 - fnu(Eall + DELTA)), Eall)  # n e+ -> p nubar
+    c = np.trapz(pe(E1) * (DELTA - E1) ** 2 * (1 - fe(E1)) * (1 - fnu(DELTA - E1)), E1)      # n -> p e- nubar
+    # p -> n
+    d = np.trapz(pe(E2) * (E2 - DELTA) ** 2 * fe(E2) * (1 - fnu(E2 - DELTA)), E2)            # p e- -> n nu
+    e = np.trapz(pe(Eall) * (Eall + DELTA) ** 2 * (1 - fe(Eall)) * fnu(Eall + DELTA), Eall)  # p nubar -> n e+
+    f = np.trapz(pe(E1) * (DELTA - E1) ** 2 * fe(E1) * fnu(DELTA - E1), E1)                  # p e- nubar -> n
+    return K * (a + b + c), K * (d + e + f)
+
+
+# ---------------------------------------------------------------- REACLIB
+def reaclib_lambda(sets, T9):
+    T9 = np.asarray(T9, dtype=float)
+    tot = np.zeros_like(T9)
+    for a in sets:
+        x = (a[0] + a[1] / T9 + a[2] * T9 ** (-1.0 / 3.0) + a[3] * T9 ** (1.0 / 3.0)
+             + a[4] * T9 + a[5] * T9 ** (5.0 / 3.0) + a[6] * np.log(T9))
+        tot = tot + np.exp(np.clip(x, -700, 700))
+    return tot
+
+
+def split_nucs(chapter, nucs):
+    nr = NREACT[chapter]
+    return nucs[:nr], nucs[nr:]
+
+
+class RateTable:
+    def __init__(self, T9, rate):
+        o = np.argsort(T9)
+        self.lT = np.log(np.asarray(T9, float)[o])
+        self.lr = np.log(np.asarray(rate, float)[o])
+        self.T9min, self.T9max = float(np.exp(self.lT[0])), float(np.exp(self.lT[-1]))
+
+    def __call__(self, T9):
+        return np.exp(np.interp(np.log(T9), self.lT, self.lr))
+
+
+class Network:
+    def __init__(self, reaclib_json, overrides=None, scale=None):
+        """overrides: {forward_key: RateTable}; forward_key = 'r1+r2>p1+p2' (REACLIB nuclide names).
+        Outside a table's T9 range, the ratio table/REACLIB at the nearest covered T9 is held fixed.
+        scale: {forward_key: factor} multiplies forward and reverse rate (derivative runs)."""
+        sets = json.load(open(reaclib_json))
+        groups = {}
+        for s in sets:
+            if s["flag"] == "w":
+                continue
+            if not all(x in IDX for x in s["nucs"]):
+                continue
+            R, P = split_nucs(s["chapter"], s["nucs"])
+            key = "+".join(R) + ">" + "+".join(P)
+            g = groups.setdefault(key, dict(R=R, P=P, sets=[], rev=(s["rev"] == "v")))
+            g["sets"].append(s["a"])
+        self.reactions = []
+        for key, g in groups.items():
+            self.reactions.append(dict(key=key, R=[IDX[x] for x in g["R"]], P=[IDX[x] for x in g["P"]],
+                                       sets=g["sets"], rev=g["rev"], table=None, fwdkey=None, scale=1.0))
+        bykey = {r["key"]: r for r in self.reactions}
+        overrides = overrides or {}
+        scale = scale or {}
+        for fk, tab in overrides.items():
+            if fk not in bykey:
+                raise KeyError("no REACLIB forward reaction " + fk)
+            R, P = fk.split(">")
+            rk = P + ">" + R
+            # reverse key: REACLIB lists reverse with product order possibly different; search
+            rev = None
+            for r in self.reactions:
+                if r["rev"] and sorted(r["key"].split(">")[0].split("+")) == sorted(P.split("+")) \
+                        and sorted(r["key"].split(">")[1].split("+")) == sorted(R.split("+")):
+                    rev = r
+            bykey[fk]["table"] = tab
+            bykey[fk]["fwdsets"] = bykey[fk]["sets"]
+            if rev is not None:
+                rev["table"] = tab
+                rev["fwdsets"] = bykey[fk]["sets"]
+        for fk, fac in scale.items():
+            R, P = fk.split(">")
+            bykey[fk]["scale"] = fac
+            for r in self.reactions:
+                if r["rev"] and sorted(r["key"].split(">")[0].split("+")) == sorted(P.split("+")) \
+                        and sorted(r["key"].split(">")[1].split("+")) == sorted(R.split("+")):
+                    r["scale"] = fac
+        nmax = len(SPECIES)
+        for r in self.reactions:
+            r["fact"] = 1.0
+            for i in set(r["R"]):
+                r["fact"] *= math.factorial(r["R"].count(i))
+            net = np.zeros(nmax)
+            for i in r["R"]:
+                net[i] -= 1
+            for i in r["P"]:
+                net[i] += 1
+            r["net"] = net
+
+    def lambdas(self, T9):
+        out = []
+        for r in self.reactions:
+            lam = float(reaclib_lambda(r["sets"], T9))
+            tab = r["table"]
+            if tab is not None:
+                Tc = min(max(T9, tab.T9min), tab.T9max)
+                ratio = float(tab(Tc)) / float(reaclib_lambda(r["fwdsets"], Tc))
+                lam *= ratio
+            out.append(lam * r["scale"])
+        return out
+
+
+# ---------------------------------------------------------------- solver
+class BBN:
+    def __init__(self, reaclib_json, tau_n=878.4, n_nu=3.0, overrides=None, scale=None,
+                 T9_start=116.0, T9_net=10.0, T9_end=0.008, bg=None, ngrid=3000):
+        self.tau_n = tau_n
+        self.T9_start, self.T9_net, self.T9_end = T9_start, T9_net, T9_end
+        self.bg = bg or Background(T9_start * KB_T9, T9_end * KB_T9, n_nu=n_nu)
+        self.net = Network(reaclib_json, overrides, scale)
+        # weak-rate table on the background grid
+        lnT = np.linspace(math.log(T9_start * KB_T9), math.log(T9_end * KB_T9), 300)
+        lnp, lpn = [], []
+        for x in lnT:
+            l1, l2 = born_rates(math.exp(x), self.bg.Tnu_at(x), tau_n)
+            lnp.append(math.log(l1)); lpn.append(math.log(max(l2, 1e-300)))
+        r = slice(None, None, -1)
+        self._lnp = CubicSpline(lnT[r], np.array(lnp)[r])
+        self._lpn = CubicSpline(lnT[r], np.array(lpn)[r])
+        # nuclear rates tabulated on a uniform ln T9 grid (log-linear interpolation in the RHS)
+        self.g0 = math.log(T9_end * 0.999); self.g1 = math.log(T9_net * 1.001)
+        self.ng = ngrid
+        lg = np.linspace(self.g0, self.g1, ngrid)
+        self.dg = lg[1] - lg[0]
+        L = np.empty((len(self.net.reactions), ngrid))
+        for j, x in enumerate(lg):
+            lam = self.net.lambdas(math.exp(x))
+            L[:, j] = np.log(np.maximum(lam, 1e-300))
+        self.L = L
+        nr = len(self.net.reactions); ns = len(SPECIES)
+        self.slots = np.full((nr, 4), ns, dtype=int)   # index ns -> constant 1
+        self.nreac = np.zeros(nr)
+        self.fact = np.zeros(nr)
+        self.NET = np.zeros((ns, nr))
+        for k, rr in enumerate(self.net.reactions):
+            for s, i in enumerate(rr["R"]):
+                self.slots[k, s] = i
+            self.nreac[k] = len(rr["R"])
+            self.fact[k] = rr["fact"]
+            self.NET[:, k] = rr["net"]
+
+    def nb_over_NA(self, lnT, eta):
+        # n_b = eta * n_gamma0 / s_gamma0 * s_pl(T)  [entropy conservation], MeV^3 -> cm^-3
+        ratio = (2 * ZETA3 / math.pi ** 2) / (4 * math.pi ** 2 / 45)
+        nb = eta * ratio * self.bg.s_at(lnT) / HBARC ** 3
+        return nb / NA
+
+    def _coef(self, lnT, eta):
+        T9 = math.exp(lnT) / KB_T9
+        u = (math.log(T9) - self.g0) / self.dg
+        i = min(max(int(u), 0), self.ng - 2); w = u - i
+        lam = np.exp(self.L[:, i] * (1 - w) + self.L[:, i + 1] * w)
+        rho = self.nb_over_NA(lnT, eta)
+        return rho ** (self.nreac - 1) * lam / self.fact
+
+    def rhs(self, lnT, Y, eta, net_on):
+        dt = self.bg.dt_dlnT_at(lnT)
+        lnp = math.exp(float(self._lnp(lnT)))
+        lpn = math.exp(float(self._lpn(lnT)))
+        dY = np.zeros_like(Y)
+        w = lnp * Y[0] - lpn * Y[1]
+        dY[0] -= w; dY[1] += w
+        if net_on:
+            c = self._coef(lnT, eta)
+            Ye = np.append(Y, 1.0)
+            rate = c * Ye[self.slots[:, 0]] * Ye[self.slots[:, 1]] * Ye[self.slots[:, 2]] * Ye[self.slots[:, 3]]
+            dY += self.NET @ rate
+        return dY * dt
+
+    def jac(self, lnT, Y, eta, net_on):
+        dt = self.bg.dt_dlnT_at(lnT)
+        lnp = math.exp(float(self._lnp(lnT)))
+        lpn = math.exp(float(self._lpn(lnT)))
+        ns = len(SPECIES)
+        J = np.zeros((ns, ns + 1))
+        J[0, 0] -= lnp; J[0, 1] += lpn; J[1, 0] += lnp; J[1, 1] -= lpn
+        if net_on:
+            c = self._coef(lnT, eta)
+            Ye = np.append(Y, 1.0)
+            S = self.slots
+            V = Ye[S]  # (nr,4)
+            for s in range(4):
+                others = np.ones(len(c))
+                for q in range(4):
+                    if q != s:
+                        others = others * V[:, q]
+                part = c * others  # d rate / d Y[S[:,s]]
+                M = self.NET * part[None, :]
+                np.add.at(J.T, S[:, s], M.T)
+        return J[:, :ns] * dt
+
+    def _lam_of(self, lnT, key):
+        k = [r["key"] for r in self.net.reactions].index(key)
+        T9 = math.exp(lnT) / KB_T9
+        u = (math.log(T9) - self.g0) / self.dg
+        i = min(max(int(u), 0), self.ng - 2); w = u - i
+        return math.exp(self.L[k, i] * (1 - w) + self.L[k, i + 1] * w)
+
+    def quasi_eq(self, lnT, Y, eta):
+        """light nuclei at the start of the network: two-body forward/reverse balance (NSE-like)."""
+        rho = self.nb_over_NA(lnT, eta)
+        L = lambda k: self._lam_of(lnT, k)
+        Y = Y.copy(); n, p = Y[IDX["n"]], Y[IDX["p"]]
+        d = rho * L("n+p>d") * n * p / L("d>n+p")
+        t = rho * L("n+d>t") * n * d / L("t>n+d")
+        h3 = rho * L("p+d>he3") * p * d / L("he3>p+d")
+        a = rho * L("n+he3>he4") * n * h3 / L("he4>n+he3")
+        Y[IDX["d"]], Y[IDX["t"]], Y[IDX["he3"]], Y[IDX["he4"]] = d, t, h3, a
+        return Y
+
+    def run(self, omega_b, rtol=1e-8):
+        eta = 6.0913e-10 * omega_b / 0.02225  # PRIMAT 2018 eq. (38), T0 = 2.7255 K, Yp-factor set to 1
+        T = self.T9_start * KB_T9
+        Yn = 1.0 / (1.0 + math.exp(DELTA / T))
+        Y0 = np.zeros(len(SPECIES)); Y0[0] = Yn; Y0[1] = 1 - Yn
+        l0 = math.log(self.T9_start * KB_T9); l1 = math.log(self.T9_net * KB_T9); l2 = math.log(self.T9_end * KB_T9)
+        s1 = solve_ivp(lambda x, y: self.rhs(x, y, eta, False), (l0, l1), Y0, method="LSODA", rtol=rtol, atol=1e-30)
+        Y1 = np.maximum(s1.y[:, -1].copy(), 0)
+        Y1 = self.quasi_eq(l1, Y1, eta)
+        s2 = solve_ivp(lambda x, y: self.rhs(x, y, eta, True), (l1, l2), Y1, method="Radau", rtol=rtol,
+                       atol=1e-20, jac=lambda x, y: self.jac(x, y, eta, True))
+        Y = s2.y[:, -1]
+        out = {s: float(Y[IDX[s]]) for s in SPECIES}
+        H = out["p"] + out["n"]
+        out["DH"] = out["d"] / H
+        out["He3H"] = (out["he3"] + out["t"]) / H
+        out["Yp"] = 4 * out["he4"]
+        out["Li7H"] = (out["li7"] + out["be7"]) / H
+        out["ok"] = bool(s1.success and s2.success)
+        out["nfev"] = int(s2.nfev)
+        out["eta"] = eta
+        return out

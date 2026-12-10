@@ -1,0 +1,221 @@
+"""Driver for the h0-early check of o0010 with minibbn (own BBN network).
+
+usage: python -I run_check.py CONFIG DATA_DIR OUT_DIR [validate|main|spotcheck]
+All inputs are read from DATA_DIR (files named in the config, sha256-checked); nothing is downloaded.
+"""
+import hashlib
+import json
+import math
+import os
+import sys
+import time
+from multiprocessing import Pool
+
+import numpy as np
+from scipy.interpolate import CubicSpline
+from scipy.optimize import brentq
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import minibbn as mb  # noqa: E402
+from reaclib_extract import parse, LIGHT  # noqa: E402
+
+CFG = None
+DATA = None
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_inputs(cfg, data):
+    for name, spec in cfg["files"].items():
+        p = os.path.join(data, spec["file"])
+        got = sha256(p)
+        if got != spec["sha256"]:
+            raise SystemExit("sha256 mismatch for %s: %s" % (name, got))
+
+
+def reaclib_json(cfg, data, out):
+    path = os.path.join(out, "reaclib_light.json")
+    if not os.path.exists(path):
+        sets = parse(os.path.join(data, cfg["files"]["reaclib"]["file"]))
+        light = [s for s in sets if all(x in LIGHT for x in s["nucs"])]
+        json.dump(light, open(path, "w"))
+    return path
+
+
+def load_table(spec, data):
+    arr = np.loadtxt(os.path.join(data, spec["file"]), comments="#")
+    col = spec.get("col", 1)
+    T9 = arr[:, 0]; rate = arr[:, col]
+    ok = rate > 0
+    return mb.RateTable(T9[ok], rate[ok])
+
+
+def make_overrides(names, cfg, data):
+    ov = {}
+    for key, tname in names.items():
+        ov[key] = load_table(cfg["tables"][tname], data)
+    return ov
+
+
+_BG = {}
+
+
+def _bg(n_nu):
+    if n_nu not in _BG:
+        T9s, T9e = CFG["solver"]["T9_start"], CFG["solver"]["T9_end"]
+        _BG[n_nu] = mb.Background(T9s * mb.KB_T9, T9e * mb.KB_T9, n_nu=n_nu)
+    return _BG[n_nu]
+
+
+def one_run(job):
+    """job: dict(omega_b, tau_n, overrides: {fwdkey: tablename}, scale: {fwdkey: f}, tag)"""
+    rl = job["reaclib"]
+    ov = make_overrides(job.get("overrides", {}), CFG, DATA)
+    s = CFG["solver"]
+    b = mb.BBN(rl, tau_n=job["tau_n"], n_nu=s["n_nu"], overrides=ov, scale=job.get("scale"),
+               T9_start=s["T9_start"], T9_net=s["T9_net"], T9_end=s["T9_end"], bg=_bg(s["n_nu"]))
+    t = time.time()
+    r = b.run(job["omega_b"], rtol=s["rtol"])
+    r["wall"] = time.time() - t
+    r.update({k: job[k] for k in ("tag", "omega_b", "tau_n")})
+    return r
+
+
+def _init(cfg, data):
+    global CFG, DATA
+    CFG, DATA = cfg, data
+
+
+def run_jobs(jobs, nproc):
+    with Pool(nproc, initializer=_init, initargs=(CFG, DATA)) as pool:
+        return pool.map(one_run, jobs, chunksize=1)
+
+
+def invert(grid, log10dh, target):
+    x = np.log(np.asarray(grid)); y = np.asarray(log10dh)
+    cs = CubicSpline(x, y)
+    f = lambda lx: float(cs(lx)) - target
+    lx = brentq(f, x[0], x[-1])
+    slope = float(cs(lx, 1))  # d log10 DH / d ln omega_b
+    return math.exp(lx), slope
+
+
+def combine_dh(cfg):
+    v = np.array([cfg["dh_inputs"][k]["log10_DH"] for k in cfg["dh_order"]])
+    s = np.array([cfg["dh_inputs"][k]["sigma"] for k in cfg["dh_order"]])
+    w = 1 / s ** 2
+    m = float(np.sum(w * v) / np.sum(w)); sm = float(1 / math.sqrt(np.sum(w)))
+    chi2 = float(np.sum((v - m) ** 2 * w))
+    return m, sm, chi2
+
+
+def omegab_from_curve(grid, dh, corr, target, sig):
+    ly = np.log10(np.asarray(dh) * corr)
+    ob, slope = invert(grid, ly, target)
+    sob = ob * sig / abs(slope)
+    return ob, sob, slope
+
+
+def main():
+    global CFG, DATA
+    cfgp, data, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    mode = sys.argv[4] if len(sys.argv) > 4 else "main"
+    CFG = json.load(open(cfgp)); DATA = data
+    os.makedirs(out, exist_ok=True)
+    check_inputs(CFG, data)
+    rl = reaclib_json(CFG, data, out)
+    nproc = CFG["solver"]["workers"]
+    res = {"config_sha256": sha256(cfgp), "mode": mode}
+    t0 = time.time()
+
+    # ---------------- validation: PRIMAT 2018 key rates, Born weak rates, published Born row
+    if mode in ("validate", "main"):
+        v = CFG["validation"]
+        job = dict(reaclib=rl, omega_b=v["omega_b"], tau_n=v["tau_n"], overrides=v["overrides"], tag="validation")
+        r = run_jobs([job], 1)[0]
+        dh_rel = r["DH"] / v["published"]["DH"] - 1
+        yp_rel = r["Yp"] / v["published"]["Yp"] - 1
+        passed = abs(dh_rel) <= v["pass_DH_rel"] and abs(yp_rel) <= v["pass_Yp_rel"]
+        res["validation"] = dict(DH=r["DH"], Yp=r["Yp"], He3H=r["He3H"], Li7H=r["Li7H"],
+                                 published=v["published"], DH_rel_diff=dh_rel, Yp_rel_diff=yp_rel,
+                                 passed=bool(passed), test=v["test"])
+        print(json.dumps(res["validation"], indent=1), flush=True)
+        if mode == "validate":
+            json.dump(res, open(os.path.join(out, "validation.json"), "w"), indent=1)
+            return
+
+    if mode == "spotcheck":
+        # one D/H run at the posted best fit with the median table; chi2 of the two D/H systems
+        sp = CFG["spotcheck"]
+        ob_spot = float(sys.argv[5])
+        job = dict(reaclib=rl, omega_b=ob_spot, tau_n=CFG["tau_n"], overrides=sp["overrides"], tag="spot")
+        r = run_jobs([job], 1)[0]
+        l = math.log10(r["DH"] * CFG["dh_correction"]["factor"])
+        chi2 = {("dh_" + k): (l - CFG["dh_inputs"][k]["log10_DH"]) ** 2 / CFG["dh_inputs"][k]["sigma"] ** 2
+                for k in CFG["dh_order"]}
+        sc = {"chi2_at_bestfit": sum(chi2.values()), "chi2_by_component": chi2, "omega_b": ob_spot,
+              "log10_DH_model": l}
+        json.dump(sc, open(os.path.join(out, "spotcheck.json"), "w"), indent=1)
+        print(json.dumps(sc, indent=1))
+        return
+
+    # ---------------- main grid
+    g = CFG["omegab_grid"]
+    grid = list(np.round(np.arange(g["min"], g["max"] + 0.5 * g["step"], g["step"]), 6))
+    jobs = []
+    for tname, ov in CFG["rate_sets"].items():
+        for ob in grid:
+            jobs.append(dict(reaclib=rl, omega_b=ob, tau_n=CFG["tau_n"], overrides=ov, tag=tname))
+    for fac in CFG["derivative"]["scales"]:
+        for ob in grid:
+            jobs.append(dict(reaclib=rl, omega_b=ob, tau_n=CFG["tau_n"], overrides={},
+                             scale={CFG["derivative"]["reaction"]: fac}, tag="deriv_%g" % fac))
+    runs = run_jobs(jobs, nproc)
+    if not all(r["ok"] for r in runs):
+        print("WARNING: some solver runs failed", flush=True)
+    res["runs"] = runs
+    corr = CFG["dh_correction"]["factor"]
+    m, sm, chi2 = combine_dh(CFG)
+    res["dh_combination"] = dict(mean=m, sigma=sm, chi2=chi2)
+    tabs = {}
+    for tag in list(CFG["rate_sets"].keys()) + ["deriv_%g" % f for f in CFG["derivative"]["scales"]]:
+        rr = sorted([r for r in runs if r["tag"] == tag], key=lambda r: r["omega_b"])
+        dh = [r["DH"] for r in rr]
+        e = {"DH_grid": dh, "Yp_grid": [r["Yp"] for r in rr]}
+        for c, cname in ((corr, "corrected"), (1.0, "born")):
+            ob, sob, slope = omegab_from_curve(grid, dh, c, m, sm)
+            e[cname] = dict(combined=ob, sigma_dh=sob, dlog10DH_dlnob=slope)
+            for k in CFG["dh_order"]:
+                o1, s1, _ = omegab_from_curve(grid, dh, c, CFG["dh_inputs"][k]["log10_DH"], CFG["dh_inputs"][k]["sigma"])
+                e[cname][k] = [o1, s1]
+        tabs[tag] = e
+    res["tables"] = tabs
+    # derivative
+    sc = CFG["derivative"]["scales"]
+    lo, hi = tabs["deriv_%g" % sc[0]]["corrected"]["combined"], tabs["deriv_%g" % sc[-1]]["corrected"]["combined"]
+    d = (hi - lo) / (math.log(sc[-1]) - math.log(sc[0]))
+    res["derivative"] = dict(domegab_dlnrate=d, dlnomegab_dlnrate=d / tabs["REACLIB"]["corrected"]["combined"])
+    # headline
+    for cname in ("corrected", "born"):
+        med = float(np.median([tabs[t][cname]["combined"] for t in CFG["headline"]["median_over"]]))
+        sd = float(np.std([tabs[t][cname]["combined"] for t in CFG["headline"]["sd_over"]], ddof=1))
+        sdh = float(np.median([tabs[t][cname]["sigma_dh"] for t in CFG["headline"]["median_over"]]))
+        res.setdefault("headline", {})[cname] = dict(value=med, sigma=math.sqrt(sdh ** 2 + sd ** 2),
+                                                     sigma_dh=sdh, sd_tables=sd)
+    res["wall_seconds"] = time.time() - t0
+    json.dump(res, open(os.path.join(out, "result.json"), "w"), indent=1)
+    print(json.dumps(res["headline"], indent=1))
+    for t, e in tabs.items():
+        print(t, "%.6f +- %.6f (born %.6f)" % (e["corrected"]["combined"], e["corrected"]["sigma_dh"], e["born"]["combined"]))
+    print("derivative", res["derivative"])
+
+
+if __name__ == "__main__":
+    main()

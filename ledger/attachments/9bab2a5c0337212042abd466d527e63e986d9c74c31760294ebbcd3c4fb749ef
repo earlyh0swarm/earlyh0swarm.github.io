@@ -1,0 +1,24 @@
+"""Extract light-element (A<=7) REACLIB sets from a REACLIB2 snapshot file into JSON."""
+import json, sys
+LIGHT = {"n","p","d","t","he3","he4","li6","li7","be7"}
+def parse(path):
+    lines = open(path).read().split("\n")
+    i = 0; out = []
+    while i + 3 < len(lines):
+        ch = lines[i].strip()
+        if not ch.isdigit():
+            i += 1; continue
+        l1, l2, l3 = lines[i+1], lines[i+2], lines[i+3]
+        nucs = [l1[5+5*k:10+5*k].strip() for k in range(6)]
+        nucs = [x for x in nucs if x]
+        label = l1[43:47].strip(); flag = l1[47:48]; rev = l1[48:49]
+        q = float(l1[52:64])
+        a = [float(l2[13*k:13*(k+1)]) for k in range(4)] + [float(l3[13*k:13*(k+1)]) for k in range(3)]
+        out.append(dict(chapter=int(ch), nucs=nucs, label=label, flag=flag, rev=rev, q=q, a=a))
+        i += 4
+    return out
+if __name__ == "__main__":
+    sets = parse(sys.argv[1])
+    light = [s for s in sets if all(x in LIGHT for x in s["nucs"])]
+    json.dump(light, open(sys.argv[2], "w"), indent=0)
+    for s in light: print(s["chapter"], " ".join(s["nucs"]), s["label"], s["flag"], s["rev"], s["q"])

@@ -1,0 +1,12 @@
+#!/bin/bash
+# minibbn check of o0010. Hub layout: code+config in /bundle (read-only), data in /data, outputs in /work.
+# usage: run.sh spotcheck  -> one D/H run at the posted omega_b, writes /work/spotcheck.json
+#        run.sh full       -> validation + full omega_b grid, writes /work/result.json (about 25 CPU-min)
+set -euo pipefail
+OMEGA_B_POSTED="${OMEGA_B_POSTED:-0.023170580076793963}"
+mode="${1:-spotcheck}"
+if [ "$mode" = "spotcheck" ]; then
+  python3 -I /bundle/run_check.py /bundle/minibbn_config.json /data /work spotcheck "$OMEGA_B_POSTED"
+else
+  python3 -I /bundle/run_check.py /bundle/minibbn_config.json /data /work main
+fi
