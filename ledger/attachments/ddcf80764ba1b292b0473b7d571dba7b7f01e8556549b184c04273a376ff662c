@@ -1,0 +1,49 @@
+# Independent D/H reanalysis of the z~2.618 DLA towards Q0913+072 (check of c0008).
+# Every analysis choice is fixed here before any data is downloaded or fitted.
+# Code: dh_coadd.py (co-add), dh_fit.py (Voigt fit + profile likelihood); own code, scipy/numpy/astropy.
+target: c0008
+seed: 20261210
+data:
+  archive: ESO Phase-3 UVES 1D spectra (ivoa.ObsCore, obs_collection UVES)
+  position_deg: [139.0567, 7.0400]
+  radius_deg: 0.02
+  programmes: ["068.B-0115(A)", "078.A-0185(A)"]   # ObsCore spells the first as 68.B-0115(A)
+  arm: blue          # keep every file with em_max < 510 nm (390 and 437 nm settings)
+  use_all_matching_files: true
+coadd:
+  wavelengths: vacuum, barycentric (air->vacuum with the IAU/Morton 2000 formula if the file is in air; barycentric correction with astropy if SPECSYS is topocentric)
+  grid: log-uniform, 2.5 km/s pixels, 3290-4570 A (vacuum)
+  rebin: flux-conserving pixel-overlap rebinning, variance propagated (covariance ignored)
+  bad_pixels: non-finite flux or error, error <= 0, or quality flag != 0 if a quality column exists
+  relative_scaling: each exposure multiplied by a Legendre polynomial (order 3 in wavelength) fitted to the ratio co-add/exposure in 200-pixel bins whose co-add median flux > 0.3 x global median; 2 iterations
+  clipping: per pixel, reject exposures with |f_i - median_i f| / err_i > 5
+  combine: inverse-variance weighted mean
+  lsf: Gaussian, FWHM = c / R with R = median header SPEC_RES of the files used
+model:
+  z_init: 2.61829
+  transitions: H I and D I Lyman series n=2..40; H I wavelengths lambda_n = 1215.6701 * 0.75 / (1 - 1/n^2) A; D I wavelengths = H I x (1 + m_e/m_D)/(1 + m_e/m_p); f-values Morton (2003) for n<=14, f = f_14 * (14/n)^3 beyond; damping constants Morton (2003) for n<=11, 0 beyond
+  main_cloud: one H I + D I component; common z; b^2 = 2kT/m + b_turb^2; free logN_HI, log10(D/H), T, b_turb, z
+  bounds: {logN_HI: [19.5, 21.0], logDH: [-5.5, -4.0], T_K: [100, 50000], b_turb: [0, 30]}
+  satellites: H I-only components added one at a time at the velocity (within -400..+400 km/s of the main cloud) of the most negative 3-pixel-smoothed residual summed over the Lyg..Ly6 segments; start logN 14.5, b 15 km/s; kept if BIC improves by more than 10; at most 4; bounds logN [12, 19], b [5, 60] km/s, |v| < 450 km/s
+  zero_level: one global offset (fraction of continuum), free
+  continuum: per segment Legendre polynomial in velocity, free, jointly fitted
+segments_kms:   # velocity ranges relative to the H I line of the main cloud, with continuum order
+  Lya:  {range: [-4000, 4000], order: 4}
+  Lyb:  {range: [-1500, 1500], order: 2}
+  Lyg:  {range: [-500, 500], order: 1}
+  Lyd:  {range: [-500, 500], order: 1}
+  Ly5:  {range: [-400, 400], order: 1}
+  Ly6:  {range: [-400, 400], order: 1}
+  high: {range: "rest 916.0 A to Ly7 + 400 km/s (one segment covering Ly7-Ly13)", order: 2}
+masking:
+  rule: pixels with (data - model)/err < -3 in runs of >= 3 consecutive pixels, grown by 2 pixels each side, recomputed from all pixels at each iteration
+  protected: D I core of each transition (D I velocity +/- 20 km/s) is never masked
+  iterations: until the mask and satellite list stop changing, at most 6
+blend_rule: after convergence, for each transition Lyb..Ly13 compute chi2/pixel over its D I core (D I velocity +/- 20 km/s); if > 4, remove that transition's D I region pixels (D I velocity +/- 40 km/s) from the fit; then refit once (masking and satellites frozen); no further drops
+fit:
+  optimiser: scipy.optimize.least_squares (trf), 8 starts from fixed-seed perturbations of the initial guess, best chi2 kept
+  error: profile likelihood in log10(D/H) on a grid of +/-0.15 dex (step 0.01) around the best fit, other parameters re-minimised; sigma_stat from the Delta chi2 = 1 points of a parabola fit; reported sigma = sigma_stat x sqrt(max(1, reduced chi2))
+report:
+  value: best-fit log10(D/H)
+  variants: ["no reduced-chi2 inflation", "no blend rule (all transitions kept)"]
+  metric: dlog_dh_over_sigma = (ours - c0008 value) / c0008 sigma

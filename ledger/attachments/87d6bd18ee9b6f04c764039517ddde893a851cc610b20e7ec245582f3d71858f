@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Co-add ESO Phase-3 UVES 1D spectra (own code, check of c0008).
+
+Follows dh_check.yaml `coadd`: air->vacuum, barycentric, log-uniform 2.5 km/s grid,
+flux-conserving rebinning, Legendre relative scaling (2 iterations), 5-sigma clipping,
+inverse-variance mean.  Output: plain .npz (no pickles).
+"""
+import argparse
+import glob
+import json
+import os
+
+import numpy as np
+from numpy.polynomial import legendre as L
+from scipy import sparse
+
+C_KMS = 299792.458
+DV = 2.5
+WMIN, WMAX = 3290.0, 4570.0
+
+
+def air_to_vac(wair):
+    # Piskunov (VALD) inversion of the IAU/Morton (2000) formula
+    s = 1e4 / wair
+    n = 1 + 0.00008336624212083 + 0.02408926869968 / (130.1065924522 - s ** 2) \
+        + 0.0001599740894897 / (38.92568793293 - s ** 2)
+    return wair * n
+
+
+def bary_kms(h0):
+    from astropy.utils import iers
+    iers.conf.auto_download = False   # deterministic and networkless
+    iers.conf.auto_max_age = None
+    from astropy.coordinates import EarthLocation, SkyCoord
+    from astropy.time import Time
+    import astropy.units as u
+    loc = EarthLocation.from_geodetic(lon=h0["HIERARCH ESO TEL GEOLON"] * u.deg,
+                                      lat=h0["HIERARCH ESO TEL GEOLAT"] * u.deg,
+                                      height=h0["HIERARCH ESO TEL GEOELEV"] * u.m)
+    t = Time(h0["MJD-OBS"] + 0.5 * h0["EXPTIME"] / 86400.0, format="mjd", scale="utc")
+    sc = SkyCoord(ra=h0["RA"] * u.deg, dec=h0["DEC"] * u.deg, frame="icrs")
+    return float(sc.radial_velocity_correction(kind="barycentric", obstime=t, location=loc).to(u.km / u.s).value)
+
+
+def edges_from_centres(x):
+    e = np.empty(x.size + 1)
+    e[1:-1] = 0.5 * (x[1:] + x[:-1])
+    e[0] = x[0] - 0.5 * (x[1] - x[0])
+    e[-1] = x[-1] + 0.5 * (x[-1] - x[-2])
+    return e
+
+
+def overlap_matrix(ein, eout):
+    """Sparse matrix M[j, i] = overlap length of input pixel i with output pixel j / output width."""
+    nin, nout = ein.size - 1, eout.size - 1
+    i = np.arange(nin)
+    j0 = np.searchsorted(eout, ein[:-1], side="right") - 1
+    j1 = np.searchsorted(eout, ein[1:], side="left")
+    rows, cols, vals = [], [], []
+    for k in range(int(np.max(j1 - j0)) + 1):
+        j = j0 + k
+        ok = (j >= 0) & (j < nout) & (j <= j1)
+        jj, ii = j[ok], i[ok]
+        lo = np.maximum(ein[ii], eout[jj])
+        hi = np.minimum(ein[ii + 1], eout[jj + 1])
+        w = (hi - lo) / (eout[jj + 1] - eout[jj])
+        keep = w > 0
+        rows.append(jj[keep])
+        cols.append(ii[keep])
+        vals.append(w[keep])
+    return sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                             shape=(nout, nin))
+
+
+def read_one(path, grid_edges):
+    from astropy.io import fits
+    with fits.open(path) as hd:
+        h0 = hd[0].header
+        tb = hd[1].data
+        wave = np.asarray(tb["WAVE"][0], dtype=float)
+        flux = np.asarray(tb["FLUX"][0], dtype=float)
+        err = np.asarray(tb["ERR"][0], dtype=float)
+        tucd = hd[1].header.get("TUCD1", "")
+        specsys = h0.get("SPECSYS", "")
+        res = float(h0.get("SPEC_RES"))
+        meta = {"file": os.path.basename(path), "prog": h0.get("HIERARCH ESO OBS PROG ID", h0.get("PROG_ID")),
+                "mjd": float(h0["MJD-OBS"]), "spec_res": res, "specsys": specsys, "tucd1": tucd,
+                "qc_barycor": h0.get("HIERARCH ESO QC VRAD BARYCOR")}
+    if "obs.atmos" in tucd or "air" in tucd.lower():
+        wave = air_to_vac(wave)
+        meta["air_to_vac"] = True
+    if specsys.upper().startswith("TOPOCENT"):
+        v = bary_kms(h0)
+        wave = wave * (1 + v / C_KMS)
+        meta["bary_kms"] = v
+    bad = ~np.isfinite(flux) | ~np.isfinite(err) | (err <= 0)
+    flux = np.where(bad, 0.0, flux)
+    var = np.where(bad, 0.0, err ** 2)
+    good = (~bad).astype(float)
+    ein = edges_from_centres(wave)
+    M = overlap_matrix(ein, grid_edges)
+    cov = M @ good                       # fraction of output pixel covered by good input pixels
+    full = M @ np.ones_like(good)        # fraction covered at all
+    with np.errstate(invalid="ignore", divide="ignore"):
+        f = (M @ (flux * good)) / cov
+        v = (M.multiply(M) @ var) / cov ** 2
+    ok = (full > 0.999) & (cov > 0.5 * full) & np.isfinite(f) & np.isfinite(v) & (v > 0)
+    f[~ok] = np.nan
+    v[~ok] = np.nan
+    return f, v, meta
+
+
+def legendre_scale(lam, ratio_bins_x, ratio_bins_y, lo, hi, order=3):
+    x = 2 * (ratio_bins_x - lo) / (hi - lo) - 1
+    c = L.legfit(x, ratio_bins_y, order)
+    return L.legval(2 * (lam - lo) / (hi - lo) - 1, c)
+
+
+def combine(F, V, clip=5.0):
+    med = np.nanmedian(F, axis=0)
+    with np.errstate(invalid="ignore"):
+        z = np.abs(F - med) / np.sqrt(V)
+    use = np.isfinite(F) & np.isfinite(V) & (z <= clip)
+    w = np.where(use, 1.0 / np.where(use, V, 1.0), 0.0)
+    W = w.sum(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        f = (w * np.where(use, F, 0.0)).sum(axis=0) / W
+        e = 1.0 / np.sqrt(W)
+    nexp = use.sum(axis=0)
+    f[W == 0] = np.nan
+    e[W == 0] = np.nan
+    return f, e, nexp
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--raw", required=True, help="directory with the Phase-3 FITS files")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    files = sorted(glob.glob(os.path.join(a.raw, "*.fits")))
+    n = int(np.floor(np.log(WMAX / WMIN) / np.log1p(DV / C_KMS))) + 1
+    lam = WMIN * (1 + DV / C_KMS) ** np.arange(n)
+    edges = edges_from_centres(lam)
+    F, V, metas = [], [], []
+    for p in files:
+        f, v, m = read_one(p, edges)
+        F.append(f)
+        V.append(v)
+        metas.append(m)
+    F, V = np.array(F), np.array(V)
+    S = np.ones_like(F)
+    # relative scaling: 2 iterations against the current co-add
+    for it in range(2):
+        cf, ce, _ = combine(F * S, V * S ** 2)
+        gmed = np.nanmedian(cf)
+        newS = np.ones_like(F)
+        for k in range(F.shape[0]):
+            good = np.isfinite(F[k]) & np.isfinite(cf)
+            idx = np.where(good)[0]
+            if idx.size < 400:
+                continue
+            xs, ys = [], []
+            for b0 in range(0, idx.size - 199, 200):
+                sl = idx[b0:b0 + 200]
+                mc = np.median(cf[sl])
+                me = np.median(F[k][sl])
+                if mc > 0.3 * gmed and me > 0:
+                    xs.append(np.mean(lam[sl]))
+                    ys.append(mc / me)
+            if len(xs) < 5:
+                continue
+            lo, hi = lam[idx[0]], lam[idx[-1]]
+            newS[k] = legendre_scale(lam, np.array(xs), np.array(ys), lo, hi, 3)
+        S = newS
+    f, e, nexp = combine(F * S, V * S ** 2)
+    R = float(np.median([m["spec_res"] for m in metas]))
+    np.savez(a.out, lam=lam, flux=f, err=e, nexp=nexp)
+    with open(os.path.splitext(a.out)[0] + "_meta.json", "w") as fh:
+        json.dump({"files": metas, "R_median": R, "fwhm_kms": C_KMS / R, "dv_kms": DV,
+                   "n_pix": int(n), "lam_min": WMIN, "lam_max": WMAX}, fh, indent=1, sort_keys=True)
+    print("co-add: %d files, %d pixels, R=%.0f" % (len(files), n, R))
+
+
+if __name__ == "__main__":
+    main()

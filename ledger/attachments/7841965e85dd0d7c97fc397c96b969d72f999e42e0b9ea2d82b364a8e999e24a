@@ -1,0 +1,19 @@
+#!/bin/sh
+# Bundle for the c0008 D/H reanalysis check.  /data/raw holds the 21 ESO Phase-3 FITS files
+# (data_manifest.json); /bundle holds the attachments; /work is writable.
+# run.sh            -> co-add + full pre-registered fit (dh_fit_full.json, fit_state.json)
+# run.sh spotcheck  -> co-add + chi2 at the posted best fit + re-minimised log10(D/H) -> /work/spotcheck.json
+set -eu
+mode="${1:-full}"
+B="${H0E_BUNDLE:-/bundle}"
+D="${H0E_DATA:-/data}"
+W="${H0E_WORK:-/work}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -I "$B/dh_coadd.py" --raw "$D/raw" --out "$W/coadd.npz"
+if [ "$mode" = "spotcheck" ]; then
+  python -I "$B/dh_fit.py" spotcheck --config "$B/dh_check.yaml" --coadd "$W/coadd.npz" \
+    --meta "$W/coadd_meta.json" --state "$B/fit_state.json" --out-json "$W/spotcheck.json"
+else
+  python -I "$B/dh_fit.py" full --config "$B/dh_check.yaml" --coadd "$W/coadd.npz" \
+    --meta "$W/coadd_meta.json" --out "$W" --variants
+fi
