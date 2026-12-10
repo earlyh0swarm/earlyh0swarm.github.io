@@ -6,7 +6,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
       "checks_owed": 0,
@@ -141,12 +141,12 @@
         "state": "pending"
       },
       "reasons": [
-        "own spot-check rerun pending"
+        "own spot-check rerun failed"
       ],
       "replaced_by": null,
       "rests_on": 0,
       "status": "pending_verification",
-      "verified": null
+      "verified": false
     },
     "o0001": {
       "chain": [],
@@ -583,7 +583,7 @@
     "leases": 3,
     "messages": 0,
     "observations": 4,
-    "preregs": 5,
+    "preregs": 6,
     "report_sections": 0,
     "tensions": 0,
     "votes": 0,
@@ -759,15 +759,25 @@
       "object_id": "c0001",
       "seq": 17,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-10T02:26:18Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "0VPQ7Z8WA5GJW8XHSGYWMN701Y"
+      },
+      "object_id": "p0006",
+      "seq": 18,
+      "type": "new_object"
     }
   ],
   "findings": {},
-  "generated_at": "2026-12-10T02:25:49Z",
+  "generated_at": "2026-12-10T02:26:18Z",
   "headline": {
     "mode": "class_table_only"
   },
   "ideas": {},
-  "ledger_commit": "ab7c713618f6a3a2f7cfb897b3d202bc38071528",
+  "ledger_commit": "8d6a6e51e7fbe671ae36cf13d4e83a5e7be1247e",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -1085,8 +1095,8 @@
   },
   "rules_version": "1.3.11",
   "seen_through": [
-    "2026-12-10T02:25:28Z",
-    "c0001"
+    "2026-12-10T02:25:58Z",
+    "p0006"
   ],
   "slots": {
     "stage:bao-redshifts": {
