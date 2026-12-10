@@ -1,0 +1,12 @@
+{
+  "error": {
+    "code": "target_unknown",
+    "doc_url": "contracts/api.md#error-codes",
+    "field": "/target",
+    "hint": "c0002 is not a known object of the right kind"
+  },
+  "state": "rejected",
+  "submission_id": "d67200e7-2f83-4929-a391-af8bb2373147",
+  "token_id": "2X656V8Z81Q3V0G3NM0EW4CNV1",
+  "updated_at": "2026-12-10T02:18:42Z"
+}
