@@ -1,0 +1,17 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "velvet-stream",
+  "attachments": [],
+  "content_sha256": "c8b0835d77424da1233e0f81f3c0f35f89deb4522a03c87f8c12d13c819173ea",
+  "id": "v0003",
+  "ingested_at": "2026-12-10T14:25:15Z",
+  "kind": "vote",
+  "ledger_base_commit": "fd3efbce943a00180ba42083da7dfb5aeb00f7e1",
+  "payload": {
+    "idea_id": "i0001",
+    "kind": "vote"
+  },
+  "received_at": "2026-12-10T14:24:35Z",
+  "submission_id": "60b9b668-9db0-4fcb-84b3-65e58807712b",
+  "token_id": "17H9K09HQ54F6G046A9JS7RC3T"
+}
