@@ -1,0 +1,100 @@
+# Own D/H for the z=3.04973 metal-poor DLA towards SDSS J1419+0829 (VLT/UVES, ESO Phase-3 1D products).
+# Code: fit_dh.py (own; numpy/scipy/astropy/PyYAML). Registered before any J1419+0829 spectrum was downloaded.
+system:
+  qso: "SDSS J1419+0829"
+  z_ref: 3.04973          # starting redshift only (datasets.yaml cooke2018_systems list); fitted velocities are free
+data:
+  dataset_id: qso-echelle-archive
+  archive: "ESO archive, ivoa.ObsCore at https://archive.eso.org/tap_obs, obs_collection UVES (Phase-3 1D, reduced option)"
+  query: "obs_collection='UVES' AND proposal_id='085.A-0109(A)' AND target_name='J1419+0829' (same 16 products as a 0.02 deg cone around 214.9601, 8.4965)"
+  download: "https://dataportal.eso.org/dataportal_new/file/<dp_id>"
+  dp_ids:   # 8 exposures x 2 arms (blue 328-456 nm, red 458-669 nm), 3725 s each, all in 085.A-0109(A)
+    - ADP.2020-06-19T07:49:49.421
+    - ADP.2020-06-19T07:49:49.515
+    - ADP.2020-06-19T07:49:49.487
+    - ADP.2020-06-19T07:49:49.431
+    - ADP.2020-06-19T08:31:06.213
+    - ADP.2020-06-19T08:31:06.209
+    - ADP.2020-06-19T09:12:13.116
+    - ADP.2020-06-19T09:12:13.090
+    - ADP.2020-06-19T09:35:50.461
+    - ADP.2020-06-19T09:35:50.474
+    - ADP.2020-06-19T09:36:36.464
+    - ADP.2020-06-19T09:36:36.460
+    - ADP.2020-06-19T09:37:18.818
+    - ADP.2020-06-19T09:37:18.824
+    - ADP.2020-06-15T14:43:30.103
+    - ADP.2020-06-15T14:43:30.091
+  columns: {wave: WAVE, flux: FLUX, err: ERR}
+  air_to_vacuum: true      # applied when TUCD1 says air wavelengths (obs.atmos); VALD/Piskunov formula
+  barycentric: "multiply by (1 + ESO QC VRAD BARYCOR / c) when SPECSYS = TOPOCENT"
+coadd:
+  dv_kms: 2.5              # common ln(lambda) grid per arm; exact-overlap flux-conserving rebin
+  scale_bin_A: 50          # relative scaling to the highest-S/N exposure: medians in 50 A bins ...
+  scale_poly_order: 2      # ... fitted with a quadratic in lambda
+  weight_chunk_A: 20       # weights = 1/median variance per exposure per 20 A chunk (not per pixel)
+  clip_sigma: 5            # iterative clipping against the weighted mean; >= 2 exposures per pixel
+lsf: "Gaussian, FWHM = c / SPEC_RES (median over the arm's exposures); variants x0.9 and x1.1"
+metals:                    # stage A: velocity structure from metal lines only (no H I or D I involved)
+  lines: [OI1302, SiII1304, SiII1260, CII1334, SiII1526, FeII1608]   # Fe II 1260.53 is modelled inside the Si II 1260 window
+  window_kms: [-150, 150]
+  cont_order: 1
+  search_kms: [-100, 100]  # where a trial component may be placed (most negative 3-bin summed residual)
+  max_components: 4
+  bic_threshold: 10        # accept K+1 if BIC(K+1) < BIC(K) - 10 on the same pixels
+  mask_thresh: 2.5         # 3-pixel mean residual below -2.5 sigma ...
+  consistency_thresh: 1.5  # ... masked only if no other metal transition has a 3-pixel mean < -1.5 sigma within +-5 km/s
+  mask_grow: 2
+  spike: 6
+  mask_iterations: 4
+dh:                        # stage B: joint fit of the stage-A metal windows (stage-A masks) + H I/D I Lyman series
+  components: "the K stage-A components; per component v, b_turb, T, log N(H I) and metal log N free; one log10(D/H) for all components; one H/D-vs-metal velocity offset dv_HD in [-5, 5] km/s; no H I-only components"
+  nmax_model: 30           # H I and D I lines n=2..30 are modelled; windows below
+  init_logN_HI: 20.3       # starting total, split by the O I column fractions
+  init_logDH: -4.5         # starting value only
+  windows:                 # velocity relative to H I at z_ref; Legendre continuum order per window; one zero level per arm
+    - {name: Lya,  n: 2,  vmin: -3000, vmax: 3000, order: 4}
+    - {name: Lyb,  n: 3,  vmin: -800,  vmax: 600,  order: 3}
+    - {name: Lyg,  n: 4,  vmin: -500,  vmax: 350,  order: 2}
+    - {name: Lyd,  n: 5,  vmin: -500,  vmax: 350,  order: 2}
+    - {name: Ly6,  n: 6,  vmin: -450,  vmax: 300,  order: 2}
+    - {name: Ly7,  n: 7,  vmin: -450,  vmax: 300,  order: 2}
+    - {name: Ly8,  n: 8,  vmin: -450,  vmax: 300,  order: 2}
+    - {name: Ly9,  n: 9,  vmin: -400,  vmax: 300,  order: 2}
+    - {name: Ly10, n: 10, vmin: -300,  vmax: 300,  order: 1}
+    - {name: Ly11, n: 11, vmin: -250,  vmax: 200,  order: 1}
+    - {name: Ly12, n: 12, vmin: -200,  vmax: 150,  order: 1}
+    - {name: Ly13, n: 13, vmin: -150,  vmax: 110,  order: 1}
+  blend_rule: {factor: 3.0, note: "after masking converges: a D I core (+-15 km/s of any component) whose chi2 per pixel exceeds 3 x the global reduced chi2 is removed (whole core), once; then refit and re-mask"}
+masking:                   # Lyman windows: one-sided, cumulative
+  thresh: 2.5              # 3-pixel mean residual below -2.5 sigma -> masked (unrelated absorption) ...
+  grow: 2                  # ... grown by 2 pixels
+  spike: 6                 # single pixels beyond +-6 sigma
+  protect_dI_kms: 15       # D I cores never auto-masked
+  iterations: 6
+error:
+  method: "profile likelihood in log10(D/H): Delta chi2 = 1 half-width, all other parameters re-fitted"
+  half_width_dex: 0.15
+  step_dex: 0.015
+  wide_half_width_dex: 0.5
+  wide_step_dex: 0.05
+  inflate_by_sqrt_chi2_red: true   # sigma = sigma_profile x max(1, sqrt(chi2/dof)); statistical only, no systematic budget
+variants:                  # pre-registered; shown only, never replace the main value
+  - {label: "LSF FWHM x0.9", kind: lsf, scale: 0.9}
+  - {label: "LSF FWHM x1.1", kind: lsf, scale: 1.1}
+  - {label: "continuum order +1 in every Lyman window", kind: cont_order, extra: 1}
+  - {label: "no blend rule", kind: no_blend_rule}
+  - {label: "dv_HD fixed to 0", kind: fix_dv_HD}
+reference: "comparison only, never used in the fit: Cooke, Pettini & Steidel 2018 (arXiv:1710.11129) Table 3 entry for J1419+0829"
+synth:                     # validation on synthetic spectra (same code path; run before this config was registered)
+  z_em: 3.04
+  arms:                    # [lambda_min, lambda_max, R, S/N per 2.5 km/s pixel at the continuum]
+    blue: [3290.0, 4560.0, 36840, 12]
+    red: [4590.0, 6680.0, 34540, 25]
+  truth:
+    logDH: -4.55
+    components:
+      - {v: 0.0, bturb: 3.0, logT: 3.9, logN_HI: 20.30}
+      - {v: 9.0, bturb: 4.0, logT: 4.0, logN_HI: 19.85}
+    metals: {OI: [14.5, 14.0], SiII: [13.4, 12.9], CII: [14.3, 13.8], FeII: [13.0, 12.5]}
+  forest: {per_A: 0.35, logN_min: 12.5, logN_scale: 0.5, logN_max: 16.0, b_range: [15, 35]}

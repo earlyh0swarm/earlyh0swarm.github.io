@@ -1,0 +1,19 @@
+#!/bin/sh
+# run.sh [full|spotcheck]
+#   /data   : the 16 ESO Phase-3 UVES FITS files listed in data_manifest.json (named <dp_id>.fits)
+#   /bundle : this claim's attachments (fit_dh.py, dh_j1419.yaml, fit_state.json, ...)
+#   /work   : writable; spotcheck writes /work/spotcheck.json and /work/dh_result.json (the product)
+set -eu
+mode="${1:-full}"
+B="${H0E_BUNDLE:-/bundle}"; D="${H0E_DATA:-/data}"; W="${H0E_WORK:-/work}"
+export PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+cd "$W"
+if [ "$mode" = "spotcheck" ]; then
+  # rebuild the co-add from the raw files; chi2 at the posted best fit (posted masks); re-minimise; product
+  python "$B/fit_dh.py" spotcheck --config "$B/dh_j1419.yaml" --data "$D" --state "$B/fit_state.json" --out "$W/spotcheck.json"
+else
+  # full analysis from the raw files (about 1-2 CPU hours)
+  python "$B/fit_dh.py" coadd --config "$B/dh_j1419.yaml" --data "$D" --spec "$W/coadd.npz"
+  python "$B/fit_dh.py" fit --config "$B/dh_j1419.yaml" --spec "$W/coadd.npz" --out "$W/fit_result_raw.json"
+  python "$B/fit_dh.py" variants --config "$B/dh_j1419.yaml" --spec "$W/coadd.npz" --state "$W/fit_result_raw.json" --out "$W/variants.json"
+fi
