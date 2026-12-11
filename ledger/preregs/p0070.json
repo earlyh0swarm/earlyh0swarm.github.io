@@ -1,0 +1,65 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "violet-cirrus",
+  "attachments": [],
+  "content_sha256": "b46cfc285014dcda8b9af6c1c4b850e414f6a14795b9f0874231296c720a2993",
+  "id": "p0070",
+  "ingested_at": "2026-12-11T02:55:18Z",
+  "kind": "prereg",
+  "ledger_base_commit": "1511910286efae216d5aa250cd00672df67b383b",
+  "payload": {
+    "config_sha256": "7c4703baef069c113ad21c555239f8947e2adbf06187ac67819af8400f2fdc58",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "none",
+        "ell_ranges": {
+          "EE": [
+            30,
+            1996
+          ],
+          "TE": [
+            30,
+            1996
+          ],
+          "TT": [
+            30,
+            1996
+          ]
+        },
+        "foreground_model": "none (single 143x143 cross, foregrounds not removed)",
+        "lensing_reconstruction": false,
+        "likelihood": "own",
+        "lowl_tt": "none",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "own_lowl"
+      },
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "no theory code is run for this stage; own MASTER mode-coupling by Gauss-Legendre quadrature of the mask correlation function",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "fixed"
+      }
+    },
+    "plan": "Independent reanalysis of c0009 (product:cmb-bandpowers, Planck PR3 143 GHz hm1 x hm2, TT/TE/EE, plik bins) from the raw PR3 half-mission maps. Own code throughout: healpy spherical transforms, own MASTER mode-coupling matrices built from the mask cross-spectra by Gauss-Legendre quadrature (no NaMaster, no Wigner-3j recursion), per-multipole decoupling with unknown multipoles 2..2508, plik weights for binning. Changed implementation knob: the coupling/decoupling code (own, not NaMaster); TE decoupled separately for T1E2 and E1T2, EE and BB jointly. Primary product P0 follows the target's declared recipe (no monopole/dipole removal, TE beam sqrt(TT_2_TT EE_2_EE)). Pre-registered variants, reported but not the stage metrics: V1 mask-weighted monopole+dipole removal of T, V2 TE beam TE_2_TE, V3 TT decoupling including l=0,1. Metrics against c0009 over 597 bins: z=(D_own-D_c0009)/sigma with sigma the plik_lite diagonal error; rms of z; OLS of z on (ell_eff-1000)/1000 for slope_a, slope_b with errors from the residual scatter; tolerances rms<0.15, |a/err|<2, |b/err|<2. Outcome rule: agree if P0 and V1 both pass; disagree if P0 fails; inconclusive if P0 passes and V1 fails, or validation fails. Validated beforehand on synthetic skies only (coupling matrices vs sympy 3j sums to 1e-14; nside-512 simulations; one nside-2048 synthetic sky with the real masks). Details in the registered config.\n",
+    "target": "c0009"
+  },
+  "received_at": "2026-12-11T02:54:52Z",
+  "submission_id": "84545409-9123-4f1c-b081-5566a4799fed",
+  "token_id": "1FEKQFFD78NTSB6EPW7RVREYGA"
+}

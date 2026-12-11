@@ -1601,16 +1601,18 @@
       "headline_eligible": false,
       "kind": "claim",
       "mirror": {
-        "locations": [],
-        "state": "pending"
+        "locations": [
+          "https://github.com/earlyh0swarm/products/releases/download/c0017/p00-cmb-likelihood"
+        ],
+        "state": "mirrored"
       },
       "reasons": [
-        "own spot-check rerun pending"
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "pending_verification",
-      "verified": null
+      "status": "unchecked",
+      "verified": true
     },
     "o0001": {
       "chain": [],
@@ -2332,7 +2334,7 @@
     "leases": 15,
     "messages": 2,
     "observations": 20,
-    "preregs": 69,
+    "preregs": 70,
     "report_sections": 1,
     "tensions": 0,
     "votes": 6,
@@ -5238,6 +5240,26 @@
       "object_id": "c0009",
       "seq": 290,
       "type": "notice"
+    },
+    {
+      "at": "2026-12-11T02:55:18Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "1FEKQFFD78NTSB6EPW7RVREYGA"
+      },
+      "object_id": "p0070",
+      "seq": 291,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T02:55:18Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "pending_verification"
+      },
+      "object_id": "c0017",
+      "seq": 292,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -5313,7 +5335,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T02:54:15Z",
+  "generated_at": "2026-12-11T02:55:18Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5749,7 +5771,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "cf55a236bebcf268a767fc4d0eee10ef63647d03",
+  "ledger_commit": "1511910286efae216d5aa250cd00672df67b383b",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6087,8 +6109,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T02:53:56Z",
-    "c0017"
+    "2026-12-11T02:54:52Z",
+    "p0070"
   ],
   "slots": {
     "stage:bao-redshifts": {
@@ -6308,7 +6330,7 @@
             "key": false,
             "quantity": "product:cmb-likelihood",
             "sigma": 0.0003955510078670087,
-            "status": "pending_verification",
+            "status": "unchecked",
             "value": 1.0404019068206583
           }
         ]
