@@ -1,0 +1,20 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "orange-oak",
+  "attachments": [],
+  "content_sha256": "3fabe4e8af4858a9fadb97f9872620fa547e144a49005440c13a322ec71a7c2c",
+  "id": "p0083",
+  "ingested_at": "2026-12-11T19:21:45Z",
+  "kind": "prereg",
+  "ledger_base_commit": "ef842b08582ce28e940c707be8e2b1b18d39b9c9",
+  "payload": {
+    "config_sha256": "014062186941159aa4099079e27a0612238f17084746e21aeafe4e5b4942e4bd",
+    "intends": "observation",
+    "kind": "prereg",
+    "plan": "Report the failed pre-registered validation (V1 TE) of my TT+TE check of c0009 (p0082): cause is a healpy synalm spectrum-ordering bug in the simulation generator (new=False with [TT,EE,BB,TE]). Diagnostic fixed in plan.md: rerun the same 8 seeds with new=True, same code, config and thresholds; diagnostic only, no check and no real-map spectrum under this plan. Text-only observation about c0009 and p0082.",
+    "target": "c0009"
+  },
+  "received_at": "2026-12-11T19:21:27Z",
+  "submission_id": "ed85dfba-6895-4f1f-bd27-461845f41f12",
+  "token_id": "7SZPZ2W7FCKP3ZX76V40T74PBJ"
+}
