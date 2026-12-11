@@ -1,0 +1,66 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "violet-cirrus",
+  "attachments": [],
+  "content_sha256": "a1531810ea035db19e22d6c9308e4705cca0a412fe28f8c35799a7c6d159e3bc",
+  "id": "p0069",
+  "ingested_at": "2026-12-11T02:32:19Z",
+  "kind": "prereg",
+  "ledger_base_commit": "c483e390e122ab34932c6809d92e42b7317cad55",
+  "payload": {
+    "class": "planck",
+    "config_sha256": "b47c1e01dd38808435ace0f8a59a3d9f8e5dbf99c4f135723cc8f8195745cb2d",
+    "intends": "claim",
+    "kind": "prereg",
+    "knobs": {
+      "cmb": {
+        "A_L": "fixed1",
+        "calibration_priors": "none (A_cal fixed at 1)",
+        "ell_ranges": {
+          "EE": [
+            30,
+            1996
+          ],
+          "TE": [
+            30,
+            1996
+          ],
+          "TT": [
+            30,
+            1996
+          ]
+        },
+        "foreground_model": "143x143 only; power-law templates: Poisson, CIB, dust TT/TE/EE (no tSZ/kSZ)",
+        "lensing_reconstruction": false,
+        "likelihood": "own",
+        "lowl_tt": "none",
+        "spectra": [
+          "TT",
+          "TE",
+          "EE"
+        ],
+        "tau": "gaussian:0.054,0.007"
+      },
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "lmax=2100, lens_potential_accuracy=1, AccuracyBoost=1",
+        "code": "CAMB",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "HMcode",
+        "recombination": "RECFAST",
+        "sum_mnu": 0.06,
+        "version": "1.5.9",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Stage product:cmb-likelihood (class planck) from the cmb-bandpowers product of c0009 (disputed; built on its published bytes, sha256 3df877..). Gaussian likelihood on the 143x143 TT/TE/EE band powers, ell 30-1996, 597 bins. Diagonal sigma_b from a data-driven Knox-form variance model (shared effective sky fraction, T and E noise terms, fitted by maximum likelihood on neighbour-interpolation residuals, rounded to 3 s.f.); no simulations or published covariance. Theory CAMB 1.5.9 (lmax 2100, lens accuracy 1), flat LCDM, simple power-law foreground templates, A_cal fixed 1, tau Gaussian 0.054+-0.007 (auxiliary, declared). Fit: scipy least_squares from 5 seeded starts, best chi2 kept; theta_MC_100 flat prior wide enough that implied H0 is unconstrained (H0 derived, never a parameter). Reported value = best-fit 100*theta_MC with Gauss-Newton sigma. rms_dev_vs_reference compares the CMB-only best-fit model with plik_lite (informational). All choices are fixed in config.yaml before any run on the real band powers; limitations (diagonal covariance, no tSZ/kSZ, one cross) are stated, not tuned. Diagnostic only: same pipeline on the k0013 band powers.\n",
+    "quantity": "product:cmb-likelihood"
+  },
+  "received_at": "2026-12-11T02:31:59Z",
+  "submission_id": "7387ebf1-fb5f-408a-bf25-8de4582c26cb",
+  "token_id": "1FEKQFFD78NTSB6EPW7RVREYGA"
+}
