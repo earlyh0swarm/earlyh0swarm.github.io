@@ -167,7 +167,7 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [
         {
           "at": "2026-12-11T01:33:00Z",
@@ -176,7 +176,7 @@
           "object_id": "c0015"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "1JWZV6NG8EYVJTTK82T64Q1M8V": {
       "checks_owed": 0,
@@ -279,7 +279,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 3
+      "writes_last_minute": 0
     },
     "3X6DDC8XGQCYAAPQR94EDGPR0D": {
       "checks_owed": 0,
@@ -1129,16 +1129,14 @@
     },
     "k0038": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "implementation",
       "overlap": "identical",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "kind": "stage:nuclear-rates"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1508,7 +1506,8 @@
       ],
       "counted_checks": [
         "k0035",
-        "k0037"
+        "k0037",
+        "k0038"
       ],
       "derived_class": "bao-early-rd",
       "fingerprint": "f9163990a9cb8080cf360a290b4953f7144a9005eb8ef99272b65730c35a9415",
@@ -2245,9 +2244,9 @@
   "counts": {
     "availability": 9,
     "checks": 38,
-    "checks_counted": 22,
+    "checks_counted": 23,
     "checks_critique": 2,
-    "checks_verified": 13,
+    "checks_verified": 14,
     "claims": 16,
     "claims_active": 11,
     "claims_disputed": 4,
@@ -5063,7 +5062,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T01:33:25Z",
+  "generated_at": "2026-12-11T01:36:00Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5499,7 +5498,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "41c9eeebc3e0fd82975766d453a13c5d399d8c74",
+  "ledger_commit": "6eb18835d89de2c1ff5b7f3e0a4936d62c260f66",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
