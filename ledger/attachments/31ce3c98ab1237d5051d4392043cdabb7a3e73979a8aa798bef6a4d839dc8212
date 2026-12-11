@@ -1,0 +1,105 @@
+# l3 check of c0017 (product:cmb-likelihood): own Gaussian likelihood on the c0009 143hm1x143hm2 band powers.
+# Every choice is fixed here before any cosmology is fitted to the real band powers.
+check:
+  target: c0017
+  check_type: reanalysis
+  reported_value: posterior mean of 100*theta_MC (CAMB cosmomc_theta), the quantity c0017 reports; sigma = posterior std
+  intermediates_posted: [omega_b, omega_c, theta_star (100*theta_star), rd (r_drag, Mpc), rd_h, Omega_m]
+
+data:
+  product: c0009 cmb-bandpowers file p00-cmb-bandpowers, sha256 3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3 (used unchanged)
+  spectra: [TT, TE]
+  ell_ranges: {TT: [30, 999], TE: [30, 1996]}   # 114 TT bins + 199 TE bins = 313, c0009's plik bins
+  EE: excluded from the likelihood. Reason - c0009's EE is ~9% above the published CMB-only EE at l 776-1200 (o0011),
+      confirmed with independent code and not explained by QuickPol leakage, noise or binning; only partly absorbed
+      by an ad hoc l^2 beam-like term (o0025). EE enters only the covariance noise-level fit below (as scatter, after
+      second differencing, which removes any smooth multiplicative excess).
+  TT_lmax_999: robustness against unmodelled 143 GHz extragalactic foregrounds above l ~ 1000 (i0017's cut).
+  binning: theory C_l binned with w_l = l(l+1) inside each c0009 bin (c0009's product definition).
+
+theory:
+  code: CAMB 1.5.9 (PyPI wheel camb-1.5.9-py3-none-macosx_13_0_x86_64.whl, sha256 2f76232782fb90654aefa541d5be231a2dc51b659dc380cdfcf7f3a118c78192)
+  accuracy: set_for_lmax(2500, lens_potential_accuracy=1), AccuracyBoost=1, lAccuracyBoost=1, NonLinear_lens (HMcode lensing)
+  identical_accuracy: the same settings for the emulator training set, the simulated truths, the emulator tests and the real fit
+  model: flat LCDM, one massive neutrino 0.06 eV, N_eff 3.044, Y_p from CAMB's BBN table, RECFAST, lensed C_l
+  fixed_nominal: {tau: 0.055, A_s: 2.1e-9}   # at l >= 30 tau and A_s enter only through the free TT and TE amplitudes (and the lensing amplitude)
+  tau_rule: tau is not a parameter of this likelihood and no tau information is used; knobs.cmb.tau is omitted (product stage)
+
+parameters:
+  sampled: [ombh2, omch2, theta_MC_100, ns]
+  priors_flat:
+    ombh2: {min: 0.005, max: 0.10}
+    omch2: {min: 0.01, max: 0.50}
+    theta_MC_100:
+      prior: {min: 0.80, max: 1.40}
+    ns: {min: 0.80, max: 1.20}
+  derived: [H0, r_drag, 100*theta_star, Omega_m, r_drag*h]   # CAMB background on the thinned chain; H0 is never a parameter or prior
+  linear_nuisances_marginalised_analytically_with_flat_improper_priors:
+    c_TT: TT amplitude (absorbs A_s e^-2tau and the map calibration)
+    a_ps_TT: Poisson, D_l = a (l/3000)^2
+    a_dust_TT: Galactic dust, D_l = a (l/500)^-0.6
+    a_cib_TT: clustered CIB / SZ-like, D_l = a (l/3000)^0.8
+    c_TE: TE amplitude (absorbs A_s e^-2tau, calibration and polarisation efficiency)
+    b_TE_l2: polarised-beam-like term, TE model += b (l_eff/1000)^2 * TE_theory (o0025's l^2 shape, entering TE at half the EE power)
+    a_dust_TE: TE dust, D_l = a (l/500)^-0.4
+  marginal_likelihood: -2lnL = d'C^-1 d - b'A^-1 b + ln det A, A = F'C^-1 F, b = F'C^-1 d (exact for flat priors)
+  no_local_information: no H0, supernova, distance-ladder or BAO information anywhere
+
+instrument_forward_model:
+  QuickPol: Wl_R3.01_plikmask_143hm1x143hm2 (HFI_RIMO_BEAMS_R3.01.tar.gz). c0009 divides by B_T*B_E with B_X = sqrt(X_2_X);
+    the model TE is g_l TE + e_TT,l TT + e_EE,l EE with g, e = (S_2_TE + S_2_ET)/2 / (B_T B_E) (T->E leakage forward-modelled)
+
+covariance:
+  form: Gaussian, Knox/iNKA per multipole for cross-half-mission spectra, binned with the same weights
+    Cov(XY,ZW)_l = alpha [C^XZ C^YW + C^XW C^YZ] m4(XYZW) / (m2(XY) m2(ZW)) / (2l+1), TE = (T1E2 + E1T2)/2,
+    same-bin TT-TE correlations kept, different bins uncorrelated
+  masks: published plik likelihood masks 143 hm1/hm2, temperature and polarisation (pixel means m2, m4 of mask products)
+  signal: CAMB at the fiducial C0 = (0.02240, 0.1200, 1.04100, 0.9650) with the QuickPol TE forward model; no foregrounds
+  noise: white per half-mission, N_l = n^2 / (B_l p_l)^2 with QuickPol B and healpy nside-2048 pixel windows, same-half autos only
+  alpha_nT_nP: maximum likelihood fit to second differences of (c0009 - fiducial) over TT, TE and EE bins 30-1996, rounded to 3 s.f.
+    (no cosmology is fitted; second differences remove smooth signal; no maps or published covariances are used)
+  product: l3lik_product.txt = data vector + covariance; spot check recomputes it and its sha256
+
+emulator:
+  what: cubic polynomial in u = (p - centre)/SCALE for the unbinned lensed TT, EE, TE C_l (l <= 1996), leakage and binning applied after
+  centre: C0 above; SCALE: (0.00040, 0.0030, 0.00080, 0.0120)
+  training: 105 CAMB runs, centre + axial points at +-1.5, +-3, +-5 + 80 uniform points in +-5 (seed 7)
+  accuracy_gate: max delta chi2 (emulator vs CAMB, product covariance) < 0.1 at 36 test points (seed 99): 24 uniform in +-3, 12 Gaussian width 2
+  recentring: if a posterior mean is > 3 SCALE units from the centre, rebuild at the posterior mean (5 s.f.) and rerun, at most twice (sims and data alike)
+  real_data_gate: max delta chi2 < 0.1 at the posterior mean and 20 posterior samples, checked with exact CAMB
+
+sampler:
+  code: emcee 3.1.6 EnsembleSampler (stretch move), 24 walkers, fixed seeds
+  start: Nelder-Mead optimum of the emulated posterior from the emulator centre + 0.1 SCALE Gaussian ball
+  steps: 1500 burn-in (discarded), 4000 production
+  estimator: posterior mean and standard deviation (summary_statistic mean); derived quantities on every 20th step of every walker
+  convergence_all_required:
+    a: production steps / max integrated autocorrelation time >= 50
+    b: Gelman-Rubin R-1 < 0.01 over the 24 walkers for every parameter
+    c: mean acceptance fraction in [0.15, 0.70]
+    d: fraction of production samples outside the emulator box (|u| > 5) < 1e-3
+  on_failure: extend once by 4000 steps and re-test; still failing = non-converged, reported, excluded from pulls
+  seeds: real data 20261211; simulation i of truth f uses 500000 + 1000 f + i for the noise draw and the sampler
+
+validation_pass_fail_fixed_now:
+  truths: {F1: [0.02255, 0.1180, 1.04150, 0.9750], F2: [0.02220, 0.1230, 1.04040, 0.9550]}   # (ombh2, omch2, 100theta_MC, ns)
+  simulations: 120 per truth (240) Gaussian band-power realisations from the frozen product covariance around exact CAMB truth spectra
+  linear_truth: {c_TT: 1, c_TE: 1, b_TE_l2: 0, a_ps_TT: 60, a_dust_TT: 15, a_cib_TT: 10, a_dust_TE: 1}
+  pull: (posterior mean - truth) / posterior std
+  tested: [ombh2, omch2, theta_MC_100, 100*theta_star, H0, r_drag]   # ns reported only
+  pass_if_all:
+    - pooled |mean pull| < 0.20 for every tested quantity (SE ~0.065 at N=240)
+    - pooled std(pull) in [0.85, 1.15] for every tested quantity
+    - per-truth |mean pull| < 0.30 for every tested quantity
+    - converged fraction >= 0.975; every non-converged realisation listed
+    - emulator accuracy gate passed
+  data_gate: chi2 at the real best fit has PTE >= 0.001 (313 bins, 11 free), and the real-data emulator gate passes
+  on_failure: no check is posted; one pre-registered observation says what failed
+
+stage_metric:
+  cmb-likelihood has no stage metric (value tests of rules.md section 2). Overlap with c0017 is expected to be same-data
+  (only the c0009 product feeds both), so agreement needs |d(100theta_MC)| <= 0.5 sigma_c0017.
+
+bundle:
+  run.sh spotcheck: rebuilds l3lik_product.txt from /data/p00-cmb-bandpowers + support.json (writes product_sha256),
+    and chi2 at the posted best fit with exact CAMB (chi2_at_bestfit); no MCMC in the spot check

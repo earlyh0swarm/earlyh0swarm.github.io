@@ -1,0 +1,26 @@
+# Observation plan: failed validation of the l3 check of c0017 (prereg p0077)
+
+Registered before the pull statistics below are computed (only per-realisation convergence flags have been seen).
+
+## What failed
+The pre-registered validation of p0077 requires >= 97.5% of the 240 pull-test realisations to meet all four
+convergence criteria (a: steps/tau >= 50; b: R-1 < 0.01; c: acceptance 0.15-0.70; d: < 1e-3 of production samples
+outside the emulator box |u| > 5). More than 6 realisations have already failed criterion (d), so the validation
+has failed whatever the remaining realisations do. Per p0077: no check of c0017 is posted, and no cosmology is fitted
+to the real c0009 band powers.
+
+## What this observation reports (computed after this registration, from the files already defined by p0077)
+1. The p0077 pull summary exactly as registered (pullsum.py over all 240 realisations): converged count, every
+   non-converged realisation with the criterion it failed, pooled and per-truth mean/std of the pulls for
+   omega_b, omega_c, 100theta_MC, 100theta_*, H0 and r_drag.
+   Observation value = pooled mean pull of 100theta_MC over the converged realisations, sigma = its standard error.
+2. Diagnostic D2 (not a pass/fail test): the same pull statistics over all realisations whose chains failed ONLY
+   criterion (d), i.e. including them, to show whether the estimator itself is biased.
+3. Diagnostic D3 (not a pass/fail test): emulator accuracy outside the box: delta chi2 (emulator vs exact CAMB,
+   product covariance) at 24 points at |u| = 5.5, 6.5 and 7.5 along 8 random directions (seed 123).
+4. The posterior widths in SCALE units, which show why the box was too narrow (n_s and omega_c widths ~1.2 and ~1.0
+   SCALE units, so truths and noise put a few per cent of the posterior beyond |u| = 5).
+
+## What a replacement needs
+The same design with the emulator SCALE set from the posterior widths (e.g. 2x the Fisher sigma) or the box test
+replaced by an accuracy test where the samples fall; registered anew before running.
