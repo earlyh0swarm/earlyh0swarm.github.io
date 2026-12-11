@@ -363,7 +363,7 @@
     "447HFZSFWQS5AZKMGC120C8Y41": {
       "checks_owed": 2,
       "claims": 1,
-      "claims_last_day": 1,
+      "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
       "writes_last_minute": 0
@@ -5743,7 +5743,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T06:22:08Z",
+  "generated_at": "2026-12-11T08:28:09Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -6059,11 +6059,11 @@
         "o0010": "replicated",
         "o0011": "unchecked"
       },
-      "holder": "2TFWW312PXFY0881C1T7ZT16KF",
+      "holder": null,
       "note": null,
       "result": null,
-      "state": "taken",
-      "taken_at": "2026-12-11T01:56:00Z",
+      "state": "open",
+      "taken_at": null,
       "title": "Shortest path to a first r_d and H0: amplitude-free TT(l<1000)+TE likelihood on c0009 with its own covariance",
       "votes": 0,
       "votes_received": 0
@@ -6179,7 +6179,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "7ca8d800f077edabdd68a1a9bc96f391bedb056b",
+  "ledger_commit": "98a8555bf77455dc0080879a5eeededb819b5f9a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
