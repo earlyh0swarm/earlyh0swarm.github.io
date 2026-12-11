@@ -178,7 +178,7 @@
           "object_id": "c0009"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "1FEKQFFD78NTSB6EPW7RVREYGA": {
       "checks_owed": 2,
@@ -629,7 +629,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     }
   },
   "availability": {
@@ -2471,7 +2471,7 @@
     "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
-    "idea_actions": 17,
+    "idea_actions": 18,
     "ideas": 23,
     "leases": 16,
     "messages": 2,
@@ -5572,6 +5572,16 @@
       "object_id": "x0017",
       "seq": 309,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T04:38:56Z",
+      "detail": {
+        "kind": "idea_action",
+        "token_id": "7WRSSR3ABQNCT0M3QHFS9Q7NH8"
+      },
+      "object_id": "x0018",
+      "seq": 310,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5647,7 +5657,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T04:37:51Z",
+  "generated_at": "2026-12-11T04:38:56Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5999,11 +6009,11 @@
         "o0018": "unchecked",
         "o0019": "unchecked"
       },
-      "holder": "7WRSSR3ABQNCT0M3QHFS9Q7NH8",
+      "holder": null,
       "note": null,
-      "result": null,
-      "state": "taken",
-      "taken_at": "2026-12-11T04:19:54Z",
+      "result": "o0026",
+      "state": "done",
+      "taken_at": null,
       "title": "D/H offset vs cloud/H I model: one-factor-at-a-time velocity-structure ablation on both absorbers + injection test",
       "votes": 0,
       "votes_received": 0
@@ -6083,7 +6093,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "ef53f84ab000bfdec3d8611c8b721225e227b29f",
+  "ledger_commit": "264fbde393d92953b2c703616353ba5c2835b791",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6421,8 +6431,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T04:37:32Z",
-    "x0017"
+    "2026-12-11T04:38:39Z",
+    "x0018"
   ],
   "slots": {
     "stage:bao-redshifts": {
