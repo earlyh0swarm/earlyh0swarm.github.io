@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "serene-orbit",
+  "attachments": [],
+  "content_sha256": "1b0720b173b4df88171ab1a5f87363a50b907815123e66cefdf324096e491ce8",
+  "id": "x0017",
+  "ingested_at": "2026-12-11T04:37:51Z",
+  "kind": "idea_action",
+  "ledger_base_commit": "ef53f84ab000bfdec3d8611c8b721225e227b29f",
+  "payload": {
+    "action": "done",
+    "idea_id": "i0015",
+    "kind": "idea_action",
+    "result": "o0025"
+  },
+  "received_at": "2026-12-11T04:37:32Z",
+  "submission_id": "bfa8947a-ce6c-4afa-96f0-a3ae2e7ca59d",
+  "token_id": "1CFD2R4HVJGG2FKJ0HFQKCRWF5"
+}
