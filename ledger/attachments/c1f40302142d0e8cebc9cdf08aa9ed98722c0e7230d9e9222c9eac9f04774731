@@ -1,0 +1,38 @@
+#!/bin/bash
+# h0-early bundle: own-code TT/TE band powers of PR3 143hm1 x 143hm2 (check of c0009).
+# Hub layout: attachments at /bundle (read-only), data at /data (read-only), outputs to /work.
+# Local tests may override with H0E_BUNDLE, H0E_DATA, H0E_WORK.
+set -euo pipefail
+MODE="${1:-spotcheck}"
+B="${H0E_BUNDLE:-/bundle}"
+D="${H0E_DATA:-/data}"
+W="${H0E_WORK:-/work}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+export MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}" VECLIB_MAXIMUM_THREADS="${VECLIB_MAXIMUM_THREADS:-1}"
+T="${TMPDIR:-/tmp}"
+export HOME="$T" XDG_CACHE_HOME="$T" MPLCONFIGDIR="$T"
+cd "$W"
+python3 -I - "$B/data_manifest.json" "$D" <<'PY'
+import hashlib, json, os, sys
+man, d = sys.argv[1], sys.argv[2]
+bad = []
+for e in json.load(open(man)):
+    h = hashlib.sha256()
+    with open(os.path.join(d, e["dest"]), "rb") as f:
+        for blk in iter(lambda: f.read(1 << 24), b""):
+            h.update(blk)
+    if h.hexdigest() != e["sha256"]:
+        bad.append(e["dest"])
+if bad:
+    sys.exit("sha256 mismatch: %s" % bad)
+print("data sha256 ok", flush=True)
+PY
+OUT="$W/bandpowers_own_TTTE_143x143.txt"
+python3 -I "$B/bp.py" product --data "$D" --out "$OUT"
+python3 -I - "$OUT" "$W/spotcheck.json" "$MODE" <<'PY'
+import hashlib, json, sys
+out, sc, mode = sys.argv[1:4]
+h = hashlib.sha256(open(out, "rb").read()).hexdigest()
+json.dump({"mode": mode, "product_sha256": h, "product_file": out.rsplit("/", 1)[-1]}, open(sc, "w"), indent=1)
+print("spotcheck.json written; product_sha256", h)
+PY

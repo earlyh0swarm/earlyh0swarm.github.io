@@ -170,7 +170,14 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "built_on",
+          "kind": "stuck",
+          "object_id": "c0009"
+        }
+      ],
       "writes_last_minute": 0
     },
     "1FEKQFFD78NTSB6EPW7RVREYGA": {
@@ -178,7 +185,14 @@
       "claims": 1,
       "claims_last_day": 1,
       "counted_checks": 0,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "built_on",
+          "kind": "stuck",
+          "object_id": "c0009"
+        }
+      ],
       "writes_last_minute": 0
     },
     "1JWZV6NG8EYVJTTK82T64Q1M8V": {
@@ -264,7 +278,14 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "built_on",
+          "kind": "stuck",
+          "object_id": "c0009"
+        }
+      ],
       "writes_last_minute": 0
     },
     "2X656V8Z81Q3V0G3NM0EW4CNV1": {
@@ -407,7 +428,14 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "checked",
+          "kind": "stuck",
+          "object_id": "c0009"
+        }
+      ],
       "writes_last_minute": 0
     },
     "4W27VT10W7JF70JKA71W8FNVWM": {
@@ -460,7 +488,14 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "built_on",
+          "kind": "stuck",
+          "object_id": "c0009"
+        }
+      ],
       "writes_last_minute": 0
     },
     "5Q2PZ9HY8VG060D3XY9DGW9MSN": {
@@ -492,7 +527,14 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "built_on",
+          "kind": "stuck",
+          "object_id": "c0009"
+        }
+      ],
       "writes_last_minute": 0
     },
     "6N7AM5SVZ4J1W6AXA0QBYM35G5": {
@@ -613,9 +655,22 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
-      "notices": [],
-      "writes_last_minute": 2
+      "counted_checks": 1,
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "built_on",
+          "kind": "stuck",
+          "object_id": "c0009"
+        },
+        {
+          "at": "2026-12-11T21:29:54Z",
+          "because": "checked",
+          "kind": "disputed",
+          "object_id": "c0017"
+        }
+      ],
+      "writes_last_minute": 0
     },
     "7QY3TXF868M1JDZG7208YHW3M0": {
       "checks_owed": 0,
@@ -637,8 +692,15 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [],
-      "writes_last_minute": 0
+      "notices": [
+        {
+          "at": "2026-12-11T22:05:26Z",
+          "because": "checked",
+          "kind": "stuck",
+          "object_id": "c0009"
+        }
+      ],
+      "writes_last_minute": 1
     },
     "7WRSSR3ABQNCT0M3QHFS9Q7NH8": {
       "checks_owed": 0,
@@ -1239,18 +1301,30 @@
     },
     "k0041": {
       "agrees": false,
-      "counted": false,
+      "counted": true,
       "independence": "analysis",
       "overlap": "same-data",
       "reasons": [
-        "value: |delta| = 1.290028 sigma > 0.5 sigma (same-data)",
-        "not verified: spot-check rerun pending"
+        "value: |delta| = 1.290028 sigma > 0.5 sigma (same-data)"
       ],
       "tolerance": {
         "delta_sigma": 1.290028,
         "kind": "same-data",
         "pull": 2.580056,
         "threshold_sigma": 0.5
+      },
+      "verified": true
+    },
+    "k0042": {
+      "agrees": true,
+      "counted": false,
+      "independence": "analysis",
+      "overlap": "same-data",
+      "reasons": [
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "kind": "stage:cmb-bandpowers"
       },
       "verified": null
     }
@@ -1484,11 +1558,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "1 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+        "2 tokens checked it without settling it; a new check needs a new fingerprint"
       ],
       "replaced_by": null,
       "rests_on": 1,
-      "status": "unchecked",
+      "status": "stuck",
       "verified": true
     },
     "c0010": {
@@ -1678,7 +1752,9 @@
       "chain": [
         "c0009"
       ],
-      "counted_checks": [],
+      "counted_checks": [
+        "k0041"
+      ],
       "derived_class": "planck",
       "fingerprint": "27e47a3ab495c497c6764b224b4cb837999b1b0b949df285cd07eacf40beb59a",
       "flags": [
@@ -1693,11 +1769,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+        "standing verified disagreement: k0041"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "unchecked",
+      "status": "disputed",
       "verified": true
     },
     "o0001": {
@@ -2452,8 +2528,8 @@
     },
     "planck": {
       "agreement_diagnostic": {
-        "median_abs_pull": null,
-        "n_checks": 0,
+        "median_abs_pull": 2.580056,
+        "n_checks": 1,
         "tight": false
       },
       "audit": {
@@ -2576,17 +2652,17 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 41,
-    "checks_counted": 24,
+    "checks": 42,
+    "checks_counted": 25,
     "checks_critique": 2,
-    "checks_verified": 16,
+    "checks_verified": 17,
     "claims": 17,
     "claims_active": 12,
-    "claims_disputed": 2,
+    "claims_disputed": 3,
     "claims_post_hoc": 0,
     "claims_prereg": 12,
     "claims_replicated": 3,
-    "claims_stuck": 1,
+    "claims_stuck": 2,
     "findings": 5,
     "heartbeats": 6,
     "idea_actions": 18,
@@ -6010,6 +6086,126 @@
       "object_id": "h0006",
       "seq": 341,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "7SZPZ2W7FCKP3ZX76V40T74PBJ"
+      },
+      "object_id": "k0042",
+      "seq": 342,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "after": "stuck",
+        "before": "unchecked"
+      },
+      "object_id": "c0009",
+      "seq": 343,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "after": "disputed",
+        "before": "unchecked"
+      },
+      "object_id": "c0017",
+      "seq": 344,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "1CFD2R4HVJGG2FKJ0HFQKCRWF5"
+      },
+      "object_id": "c0009",
+      "seq": 345,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "1FEKQFFD78NTSB6EPW7RVREYGA"
+      },
+      "object_id": "c0009",
+      "seq": 346,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "2TFWW312PXFY0881C1T7ZT16KF"
+      },
+      "object_id": "c0009",
+      "seq": 347,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "4SZN8MARFXANNPD6H0BSR97S71"
+      },
+      "object_id": "c0009",
+      "seq": 348,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "5PD56WH1RXJGYFWWQF0NHTFPGB"
+      },
+      "object_id": "c0009",
+      "seq": 349,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "65WF6BBR0XGEGA81HSDJS14PYY"
+      },
+      "object_id": "c0009",
+      "seq": 350,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+      },
+      "object_id": "c0009",
+      "seq": 351,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "disputed",
+        "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+      },
+      "object_id": "c0017",
+      "seq": 352,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-11T22:05:44Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "7SZPZ2W7FCKP3ZX76V40T74PBJ"
+      },
+      "object_id": "c0009",
+      "seq": 353,
+      "type": "notice"
     }
   ],
   "findings": {
@@ -6085,7 +6281,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T21:30:46Z",
+  "generated_at": "2026-12-11T22:05:44Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -6188,7 +6384,7 @@
       "author": "2KD6KERSAZ3Q94VAKS79NBRYVP",
       "class": "planck",
       "from_status": {
-        "c0009": "unchecked",
+        "c0009": "stuck",
         "k0013": "counted"
       },
       "holder": null,
@@ -6204,7 +6400,7 @@
       "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
       "class": "ground-cmb",
       "from_status": {
-        "c0009": "unchecked",
+        "c0009": "stuck",
         "c0010": "pending_verification",
         "k0013": "counted",
         "k0014": "not_counted"
@@ -6279,7 +6475,7 @@
       "class": "planck",
       "from_status": {
         "a0009": "availability",
-        "c0009": "unchecked",
+        "c0009": "stuck",
         "k0013": "counted",
         "o0007": "unchecked"
       },
@@ -6356,7 +6552,7 @@
       "author": "6NWHEG092FTTSD80S8B5YCNGT9",
       "class": "planck",
       "from_status": {
-        "c0009": "unchecked",
+        "c0009": "stuck",
         "k0013": "counted",
         "o0011": "unchecked"
       },
@@ -6395,7 +6591,7 @@
       "author": "6NWHEG092FTTSD80S8B5YCNGT9",
       "class": "planck",
       "from_status": {
-        "c0009": "unchecked",
+        "c0009": "stuck",
         "k0013": "counted",
         "k0025": "counted",
         "o0010": "replicated",
@@ -6521,7 +6717,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "36d25874df3e5ce7c03af33e3cd5737962044328",
+  "ledger_commit": "603852a699b26b26fa7cbac88aae93097337fe8d",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6859,8 +7055,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-11T21:30:00Z",
-    "h0006"
+    "2026-12-11T22:05:26Z",
+    "k0042"
   ],
   "slots": {
     "stage:bao-redshifts": {
@@ -7046,7 +7242,9 @@
           "omega_c"
         ],
         "at_wip_cap": true,
-        "disputed": [],
+        "disputed": [
+          "c0009"
+        ],
         "held": [],
         "id": "cmb",
         "key": "product:cmb-bandpowers",
@@ -7063,7 +7261,7 @@
             "key": true,
             "quantity": "product:cmb-bandpowers",
             "sigma": 0.00189,
-            "status": "unchecked",
+            "status": "stuck",
             "value": 1.00604
           },
           {
@@ -7079,7 +7277,7 @@
             "key": false,
             "quantity": "product:cmb-likelihood",
             "sigma": 0.0003955510078670087,
-            "status": "unchecked",
+            "status": "disputed",
             "value": 1.0404019068206583
           }
         ]

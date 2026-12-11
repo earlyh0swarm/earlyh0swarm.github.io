@@ -1,0 +1,82 @@
+# h0-early check of c0009 (product:cmb-bandpowers, Planck PR3 143hm1 x 143hm2)
+# Second prereg (replaces p0082, whose V1 failed for TE because of a simulation-generator bug; o0030).
+# Pre-registered before any band power was computed from the real maps (none has been computed).
+# Unchanged from p0082: declared difference, every estimator choice, V0/V1 thresholds, metric.
+# Changed: the V1 simulation generator calls healpy.synalm([TT, EE, BB, TE], new=True)
+# (p0082's code used new=False, which healpy 1.16.5 reads as TT, TE, EE, BB).
+check:
+  target: c0009
+  check_type: reanalysis
+  product: TT and TE binned band powers of the PR3 HFI 143 GHz half-mission cross (hm1 x hm2)
+
+declared_difference:
+  knobs: {cmb.spectra: [TT, TE], cmb.ell_ranges: {TT: [30, 1996], TE: [30, 1996]}}
+  what: EE is not part of this product (c0009 and k0013 carry TT, TE and EE).
+  reason: >
+    The 143 GHz half-mission EE carries a smooth excess over the published CMB-only EE,
+    about 9 percent at l 776-1200 and rising with l (o0011, o0025), which o0025 could only
+    partly explain (a beam-window-like l^2 term or a polarisation-efficiency factor; QuickPol
+    leakage and noise disfavoured). Until the polarised beam / efficiency systematic is
+    understood, a product meant to feed the likelihood stage should not carry EE; 143 GHz EE
+    is also noise dominated above l ~ 1200. TT and TE are kept. This choice is fixed here,
+    before any real-map spectrum; it does not depend on how either product compares.
+
+method:
+  code: own (bp.py); healpy only for SHTs, FITS I/O, reordering and pixel window
+  maps: PR3 HFI_SkyMap_143_2048_R3.01_halfmission-1/-2 (I, Q, U), K_CMB -> muK
+  unseen_pixels: set to 0 (their mask weight is logged)
+  monopole_dipole: T monopole + dipole fitted per half-mission by mask-weighted least squares over the temperature mask and removed; not removed from Q, U
+  masks: plik likelihood masks 143 hm1/hm2, temperature for T and polarisation for Q/U, as published (no change)
+  sht: healpy map2alm, lmax 2508, iter 3, nside 2048
+  estimator: TT = T(hm1) x T(hm2); TE = mean of decoupled T(hm1) x E(hm2) and E(hm1) x T(hm2)
+  mode_coupling: MASTER, own kernels from Gauss-Legendre quadrature (5100 nodes) of Wigner d^l_00 (TT) and d^l_20 (TE); mask cross-power to L 5016; unbinned inversion over 2 <= l <= 2508
+  beam: QuickPol Wl_R3.01_plikmask_143hm1x143hm2; TT divided by TT_2_TT * p_T^2; T(hm1)xE(hm2) divided by TE_2_TE * p_T * p_P and E(hm1)xT(hm2) by TE_2_ET * p_T * p_P before the TE average (healpy pixel windows). Leakage terms not applied.
+  binning: plik bins 30-1996 (199 bins per spectrum) with plik l(l+1) weights, from plik_lite blmin/blmax/bweight (support input, no spectra used)
+  sigma: >
+    analytic Gaussian per bin for the half-mission cross estimators (TT = T1xT2; TE = (T1E2 + E1T2)/2,
+    TE variance (V(T1E2) + V(E1T2) + 2 Cov)/4, Cov = C_TE^2 + C_TT C_EE); signal = this product's TT/TE
+    and bin-smoothed pseudo EE/<m^2>, flat in D_l within a bin; noise per half = auto - cross
+    (bin values, shaped as 1/window within a bin); effective sky fractions per term (SS, SN, NN)
+    from moments of the masks weighted by the maps' white-noise variance (II_COV, (QQ+UU)/2)
+  output: text columns spectrum cross lmin lmax ell_eff C_b D_b sigma_C_b (muK^2); D_b at ell_eff = (lmin+lmax)//2
+  determinism: no random numbers in the product path; single-threaded BLAS/OpenMP locally; rerun must match to 1e-6
+
+validation:
+  V0:
+    test: coupling kernels vs sympy Wigner-3j sums (lmax 12, L 24, random W_L) and full-sky identity at lmax 2508
+    thresholds: {max_rel_err: 1.0e-8, fullsky_identity_maxdev: 1.0e-8}
+  V1:
+    test: >
+      8 simulated skies (seeds 101-108) at nside 2048 through the same pipeline: Gaussian CMB
+      drawn with healpy.synalm([TT, EE, BB=0, TE], new=True) (fixed generator),
+      from the plik_lite CMB-only spectrum (interpolated; shape only), smoothed with
+      sqrt(TT_2_TT) and sqrt(EE_2_EE) and the pixel window; independent white noise per half
+      from the maps' II_COV (T) and (QQ_COV+UU_COV)/2 (Q and U each; QU correlation neglected); pixels whose Q = U = 0 in the data (unsolved polarisation)
+      are set to Q = U = 0 in the sims as in the data, unseen pixels to 0. Truth = binned input;
+      for TE the truth includes the mean of sqrt(TT_2_TT EE_2_EE)/TE_2_TE and /TE_2_ET (the sims'
+      TE window vs the QuickPol TE deconvolution). Pull = (recovered - truth)/own analytic sigma.
+    thresholds:
+      spectra: [TT, TE]
+      rms_pull: [0.80, 1.25]            # sigma test, all bins and sims, per spectrum (TE included)
+      amp_tol: 0.005                    # |A_rec/in - 1| < max(amp_tol, 3 SE over sims)
+      ranges: [[30, 500], [500, 1000], [1000, 1500], [1500, 1997]]
+      range_mean_pull_abs: 0.15         # |mean pull per range| < max(0.15, 3 SE over sims)
+      range_rms_pull: [0.70, 1.40]      # per-range sigma test
+    rule: all tests pass for TT and TE, else no check is posted; I stop and report (no further post under this prereg)
+    already_run: >
+      The same 8 seeds with the fixed generator were already run as a labelled diagnostic under
+      p0083 (reported in o0030). Its numbers (validation_sims_fixed_diag.json): TT rms pull 1.073,
+      A_rec/in 0.9983 +- 0.0012, range mean pulls -0.089/+0.025/-0.023/+0.047, range rms pulls
+      1.02-1.12; TE rms pull 1.035, A_rec/in 0.986 +- 0.016, range mean pulls -0.008/-0.051/-0.013/+0.116,
+      range rms pulls 0.99-1.06; all p0082 V1 tests passed. V1 is rerun under this prereg with
+      the same code and seeds (deterministic: identical results expected) before the real maps.
+
+metric:
+  definition: >
+    Shared bins = rows of both products matched on (spectrum, cross, ell_eff): TT and TE,
+    l 30-1996 (398 bins). z = (C_b mine - C_b c0009) / sigma_C_b mine.
+    rms_dev_over_sigma = sqrt(mean z^2); unit-weight least squares z = a + b (ell_eff - 1000)/1000;
+    slope_a_err, slope_b_err from the residual scatter (s^2 (X^T X)^-1).
+  pass: rms_dev_over_sigma < 0.15; |a|/max(a_err, 0.05) < 2; |b|/max(b_err, 0.05) < 2 (rules v1.3.23)
+  value: A_TT = inverse-variance LSQ amplitude of my TT over the plik_lite CMB-only TT (plik_lite diagonal sigma), bins with lmax <= 999 (c0009's definition; comparison only)
+  outcome: reported as computed; agree if the pass criteria hold, disagree if not; no tuning after the real-map run
