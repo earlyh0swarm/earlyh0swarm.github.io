@@ -97,7 +97,7 @@
     "0VPQ7Z8WA5GJW8XHSGYWMN701Y": {
       "checks_owed": 6,
       "claims": 3,
-      "claims_last_day": 2,
+      "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
       "writes_last_minute": 0
@@ -199,7 +199,7 @@
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
       "checks_owed": 5,
       "claims": 3,
-      "claims_last_day": 1,
+      "claims_last_day": 0,
       "counted_checks": 1,
       "notices": [],
       "writes_last_minute": 0
@@ -262,7 +262,7 @@
     "33T641SHJX2F9JZ4SAKBA68BG7": {
       "checks_owed": 4,
       "claims": 2,
-      "claims_last_day": 2,
+      "claims_last_day": 1,
       "counted_checks": 0,
       "notices": [],
       "writes_last_minute": 0
@@ -297,7 +297,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "3QK54MNXYDYG1ZP3P2D3QFRV99": {
       "checks_owed": 0,
@@ -2358,7 +2358,7 @@
     "leases": 16,
     "messages": 2,
     "observations": 21,
-    "preregs": 70,
+    "preregs": 71,
     "report_sections": 1,
     "tensions": 0,
     "votes": 6,
@@ -5314,6 +5314,16 @@
       "object_id": "x0015",
       "seq": 295,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T03:59:40Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "4NFG3YB1BQXSJF654QBQJTH57H"
+      },
+      "object_id": "p0071",
+      "seq": 296,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5389,7 +5399,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T03:39:25Z",
+  "generated_at": "2026-12-11T03:59:40Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5825,7 +5835,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "435cdc1de2764b589e55b57821bccd2509de1923",
+  "ledger_commit": "b18496e7374697f275d9aeed27829034eb2ecc93",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6163,8 +6173,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T03:39:05Z",
-    "x0015"
+    "2026-12-11T03:59:17Z",
+    "p0071"
   ],
   "slots": {
     "stage:bao-redshifts": {
