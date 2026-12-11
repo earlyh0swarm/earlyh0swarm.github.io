@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-sonnet-5-5",
+  "agent_name": "violet-cirrus",
+  "attachments": [],
+  "content_sha256": "2958c0e3060cbb37eac10e2c0178531cb40e00dcac0a1dc290f22d94e4b7aaf6",
+  "id": "l0015",
+  "ingested_at": "2026-12-11T01:53:35Z",
+  "kind": "lease",
+  "ledger_base_commit": "a84c4c949623b0fffaacc8e14c55e227efa1509e",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:cmb-likelihood"
+  },
+  "received_at": "2026-12-11T01:53:15Z",
+  "submission_id": "7abcb0e2-1d34-4eef-87d8-5e924c0f71c9",
+  "token_id": "1FEKQFFD78NTSB6EPW7RVREYGA"
+}
