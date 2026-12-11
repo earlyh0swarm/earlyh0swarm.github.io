@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+"""d(p,gamma)3He: fully marginalised Bayesian S-factor fit -> thermonuclear rate table.
+
+Own code (polar-finch), numpy only. Method (pre-registered, see config.yaml):
+  * data: 8 EXFOR subentries + the replicated LUNA 2020 table (c0001), E_cm <= 0.4 MeV;
+  * S(E) = polynomial of degree 4 in E_cm (flat priors on the coefficients);
+  * every normalisation / correlated systematic is a N(0,1) nuisance that scales the MODEL;
+    because the data are linear in these nuisances for fixed S-parameters, they are integrated
+    out EXACTLY: y ~ N(m, D + (M G)(M G)^T) with the full log-determinant (M = diag(m));
+  * excess point-to-point scatter: one fractional, model-scaled term s_d for EVERY dataset,
+    half-normal prior (scale 0.10), sampled jointly and marginalised (not point-estimated);
+  * posterior sampled with an affine-invariant ensemble sampler (own implementation);
+  * estimator: posterior MEDIAN of the rate at each T9, 1-sigma = half the 16-84 percent interval.
+
+Usage: dpg_marg.py spotcheck|run|validate --data DIR --out DIR [--truth T --seed N --nrep N]
+"""
+import argparse, hashlib, json, math, os, sys, time
+import numpy as np
+
+# ------------------------------------------------------------------ constants
+M_P = 938.272088      # MeV
+M_D = 1875.612943     # MeV
+MU = M_P * M_D / (M_P + M_D)                 # reduced mass, MeV
+ALPHA = 7.2973525693e-3
+EG = 2.0 * MU * (math.pi * ALPHA) ** 2       # Gamow energy, MeV (Z1 Z2 = 1)
+LAB2CM = M_D / (M_P + M_D)                   # proton beam on deuterium target
+N_A = 6.02214076e23
+C_CM = 2.99792458e10
+K_MEV = 8.617333262e-11                      # MeV / K
+EMAX_FIT = 0.400                             # MeV
+SEED_REAL = 20261211
+REAL_BURN, REAL_KEEP, REAL_THIN = 5000, 20000, 10
+T9_GRID = np.array([float("%.6g" % v) for v in np.logspace(-3, 1, 81)])
+METRIC_T9 = (0.05, 0.5)
+
+
+def two_pi_eta(E):
+    return np.sqrt(EG / E)
+
+
+# ------------------------------------------------------------------ EXFOR reader (own)
+def _fields(line, n):
+    out = []
+    for i in range(n):
+        f = line[11 * i: 11 * (i + 1)]
+        out.append(f)
+    return out
+
+
+def read_subentry(path, subent):
+    lines = open(path, encoding="latin-1").read().splitlines()
+    i = 0
+    while i < len(lines):
+        p = lines[i].split()
+        if len(p) >= 2 and p[0] == "SUBENT" and p[1] == subent:
+            break
+        i += 1
+    else:
+        raise KeyError(subent)
+    while not lines[i].startswith("DATA "):
+        i += 1
+    p = lines[i].split()
+    ncol, nrow = int(p[1]), int(p[2])
+    nl = (ncol + 5) // 6                          # header lines per header record
+    names, units = [], []
+    for k in range(nl):
+        names += _fields(lines[i + 1 + k], min(6, ncol - 6 * k))
+    for k in range(nl):
+        units += _fields(lines[i + 1 + nl + k], min(6, ncol - 6 * k))
+    names = [" ".join(n.split()) for n in names]
+    rows = []
+    j = i + 1 + 2 * nl
+    for r in range(nrow):
+        vals = []
+        for k in range(nl):
+            for f in _fields(lines[j + k], min(6, ncol - 6 * k)):
+                f = f.strip()
+                vals.append(float(f) if f else float("nan"))
+        rows.append(vals)
+        j += nl
+    if not lines[j].startswith("ENDDATA"):
+        raise ValueError("bad DATA block in %s %s" % (path, subent))
+    arr = np.array(rows, dtype=float)
+    return {n: arr[:, c] for c, n in enumerate(names)}, dict(zip(names, units))
+
+
+# ------------------------------------------------------------------ data assembly
+DATASETS = ["Casella2002", "Schmid1997", "Ma1997", "Bailey1970", "Zylstra2020",
+            "Tisma2019", "Mazumdar2019", "Turkat2021", "LUNA2020"]
+
+
+def load_data(ddir, assumed_norm=0.05, schmid_frame="lab", emax=EMAX_FIT):
+    """Returns dict: E [MeV], y [eV b], stat [eV b], d (dataset index), G (n x K), src names."""
+    ex = os.path.join(ddir, "exfor")
+    E, y, st, ds = [], [], [], []
+    G_cols, src = [], []          # each source: (name, dict index->g)
+    pts = []                      # per point: (dataset, E, y, stat, {src: g})
+
+    def add(dname, Ecm, S, dS, gdict):
+        for a, b, c, g in zip(Ecm, S, dS, gdict):
+            pts.append((dname, a, b, c, g))
+
+    # Casella 2002
+    t, _ = read_subentry(os.path.join(ex, "A0430.x4"), "A0430003")
+    Ecm = t["EN-CM"] / 1e3
+    add("Casella2002", Ecm, t["DATA"], t["ERR-S"], [{"Casella_sys": 0.045}] * len(Ecm))
+    # Schmid 1997: bins in LAB proton energy (k0007), midpoint, 9% total = 2.83 stat + 8.54 norm
+    t, _ = read_subentry(os.path.join(ex, "C0405.x4"), "C0405009")
+    Emid = 0.5 * (t["EN-MIN"] + t["EN-MAX"]) / 1e3
+    Ecm = Emid * LAB2CM if schmid_frame == "lab" else Emid
+    add("Schmid1997", Ecm, t["DATA"], 0.0283 * t["DATA"], [{"Schmid_sys": 0.0854}] * len(Ecm))
+    # Ma 1997: S-factor columns (set 2)
+    t, _ = read_subentry(os.path.join(ex, "C0539.x4"), "C0539006")
+    add("Ma1997", t["EN-CM"] / 1e3, t["DATA-CM 2"], t["ERR-S 2"], [{"Ma_sys": 0.09}] * len(t["EN-CM"]))
+    # Bailey 1970: cross sections (micro-b), LAB energy
+    t, _ = read_subentry(os.path.join(ex, "C1637.x4"), "C1637002")
+    Ecm = t["EN"] / 1e3 * LAB2CM
+    f = Ecm * np.exp(two_pi_eta(Ecm))            # micro-b -> eV b
+    add("Bailey1970", Ecm, t["DATA"] * f, t["DATA-ERR"] * f, [{"Bailey_assumed": assumed_norm}] * len(Ecm))
+    # Zylstra 2020
+    t, _ = read_subentry(os.path.join(ex, "C2569.x4"), "C2569002")
+    add("Zylstra2020", t["EN-CM"] / 1e3, t["DATA"], t["ERR-S"],
+        [{"Zylstra_sys": float(a / b)} for a, b in zip(t["ERR-SYS"], t["DATA"])])
+    # Tisma 2019
+    t, _ = read_subentry(os.path.join(ex, "D0969.x4"), "D0969005")
+    add("Tisma2019", t["EN-CM"] / 1e3, t["DATA"], t["ERR-S"], [{"Tisma_sys": 0.0894}] * len(t["EN-CM"]))
+    # Mazumdar 2019: cross sections (micro-b), c.m.
+    t, _ = read_subentry(os.path.join(ex, "D6371.x4"), "D6371004")
+    Ecm = t["EN-CM"] / 1e3
+    f = Ecm * np.exp(two_pi_eta(Ecm))
+    add("Mazumdar2019", Ecm, t["DATA"] * f, t["DATA-ERR"] * f, [{"Mazumdar_assumed": assumed_norm}] * len(Ecm))
+    # Turkat 2021 (averaged S factors), stat in percent; common 13.27%; per-target 8% (FLAG 1) / 5% (FLAG 2)
+    t, _ = read_subentry(os.path.join(ex, "O2556.x4"), "O2556004")
+    g = []
+    for fl in t["FLAG"]:
+        g.append({"Turkat_common": 0.1327, ("Turkat_target3" if fl == 1 else "Turkat_target4"): (0.08 if fl == 1 else 0.05)})
+    add("Turkat2021", t["EN-CM"] / 1e3, t["DATA"], t["DATA"] * t["ERR-S"] / 100.0, g)
+    # LUNA 2020 (c0001): per-point systematic, fully correlated (one nuisance)
+    rows = [l.strip().split(",") for l in open(os.path.join(ddir, "products", "luna2020_sfactor.csv"))
+            if l.strip() and not l.startswith("#")]
+    hdr = rows[0]
+    idx = {h: k for k, h in enumerate(hdr)}
+    for r in rows[1:]:
+        Ek = float(r[idx["E_cm_keV"]]) / 1e3
+        pts.append(("LUNA2020", Ek, float(r[idx["S_eV_b"]]), float(r[idx["stat_eV_b"]]),
+                    {"LUNA_sys": float(r[idx["sys_frac"]])}))
+
+    pts = [p for p in pts if p[1] <= emax + 1e-12]
+    srcs = []
+    for p in pts:
+        for k in p[4]:
+            if k not in srcs:
+                srcs.append(k)
+    n = len(pts)
+    G = np.zeros((n, len(srcs)))
+    for i, p in enumerate(pts):
+        for k, v in p[4].items():
+            G[i, srcs.index(k)] = v
+    return {"E": np.array([p[1] for p in pts]), "y": np.array([p[2] for p in pts]),
+            "stat": np.array([p[3] for p in pts]),
+            "d": np.array([DATASETS.index(p[0]) for p in pts]), "G": G, "src": srcs}
+
+
+# ------------------------------------------------------------------ rate integrals
+_GL_X, _GL_W = np.polynomial.legendre.leggauss(24)
+
+
+def rate_nodes(T9, npanel=64):
+    """Nodes/weights in E (MeV) for Int f(E) exp(-2 pi eta - E/kT) dE, plus prefactor to cm3/mol/s for S in eV b."""
+    kT = K_MEV * T9 * 1e9
+    E0 = (math.sqrt(EG) * kT / 2.0) ** (2.0 / 3.0)
+    dl = 4.0 * math.sqrt(E0 * kT / 3.0)
+    lo, hi = math.log(1e-9), math.log(E0 + 30.0 * dl + 60.0 * kT)
+    edges = np.linspace(lo, hi, npanel + 1)
+    x = (0.5 * (edges[1:] - edges[:-1])[:, None] * _GL_X[None, :] + 0.5 * (edges[1:] + edges[:-1])[:, None]).ravel()
+    w = (0.5 * (edges[1:] - edges[:-1])[:, None] * _GL_W[None, :]).ravel()
+    E = np.exp(x)
+    w = w * E * np.exp(-two_pi_eta(E) - E / kT)
+    # <sigma v> = sqrt(8/pi) c (mu c^2)^-1/2 (kT)^-3/2 Int sigma E e^{-E/kT} dE; sigma E = S e^{-2 pi eta}
+    # S in eV b -> 1e-6 MeV b; b -> 1e-24 cm^2
+    pref = N_A * math.sqrt(8.0 / math.pi) * C_CM / math.sqrt(MU) * kT ** -1.5 * 1e-6 * 1e-24
+    return E, w * pref
+
+
+class RateBasis:
+    def __init__(self, T9s, degree):
+        self.T9 = np.asarray(T9s, float)
+        self.nodes = [rate_nodes(t) for t in self.T9]
+        self.B = np.array([[np.sum(w * E ** j) for j in range(degree + 1)] for E, w in self.nodes])  # (nT, p+1)
+
+    def rate_general(self, sfun):
+        return np.array([np.sum(w * sfun(E)) for E, w in self.nodes])
+
+
+# ------------------------------------------------------------------ posterior
+class Posterior:
+    def __init__(self, data, degree=4, excess=True, prior_scale=0.10, ndset=len(DATASETS)):
+        self.E, self.y, self.stat, self.d, self.G = data["E"], data["y"], data["stat"], data["d"], data["G"]
+        self.n, self.K = self.G.shape
+        self.p = degree + 1
+        self.P = np.vander(self.E, self.p, increasing=True)
+        self.excess = excess
+        self.ps = prior_scale
+        self.nd = ndset
+        self.ndim = self.p + (self.nd if excess else 0)
+        self.var0 = self.stat ** 2
+
+    def logp(self, X):
+        X = np.atleast_2d(X)
+        th = X[:, :self.p]
+        m = th @ self.P.T                                    # (b, n)
+        out = np.full(X.shape[0], -np.inf)
+        ok = np.all(m > 0, axis=1)
+        if self.excess:
+            u = X[:, self.p:]
+            ok &= np.all(u < 2.0, axis=1) & np.all(u > -30.0, axis=1)
+        if not np.any(ok):
+            return out
+        th, m = th[ok], m[ok]
+        if self.excess:
+            s2 = np.exp(2.0 * u[ok])                         # (b, nd)
+            Dv = self.var0[None, :] + s2[:, self.d] * m ** 2
+            lpri = np.sum(-0.5 * s2 / self.ps ** 2 + u[ok], axis=1)
+        else:
+            Dv = np.broadcast_to(self.var0, m.shape)
+            lpri = 0.0
+        r = self.y[None, :] - m
+        U = m[:, :, None] * self.G[None, :, :]               # (b, n, K)
+        Ui = U / Dv[:, :, None]
+        A = np.eye(self.K)[None] + np.einsum("bnk,bnl->bkl", U, Ui)
+        L = np.linalg.cholesky(A)
+        w = np.einsum("bnk,bn->bk", Ui, r)
+        z = np.linalg.solve(L, w[:, :, None])[:, :, 0]
+        q = np.sum(r * r / Dv, axis=1) - np.sum(z * z, axis=1)
+        logdet = np.sum(np.log(Dv), axis=1) + 2.0 * np.sum(np.log(np.diagonal(L, axis1=1, axis2=2)), axis=1)
+        out[ok] = -0.5 * (q + logdet) + lpri
+        return out
+
+    def gls_start(self, s_frac=0.03, iters=30):
+        """Iterated GLS with the normalisations marginalised (starting point only)."""
+        th = np.linalg.lstsq(self.P / self.stat[:, None], self.y / self.stat, rcond=None)[0]
+        for _ in range(iters):
+            m = self.P @ th
+            m = np.where(m > 1e-3, m, 1e-3)
+            C = np.diag(self.var0 + (s_frac * m) ** 2 if self.excess else self.var0) + (m[:, None] * self.G) @ (m[:, None] * self.G).T
+            Ci = np.linalg.inv(C)
+            F = self.P.T @ Ci @ self.P
+            new = np.linalg.solve(F, self.P.T @ Ci @ self.y)
+            if np.max(np.abs(new - th)) < 1e-12:
+                th = new
+                break
+            th = new
+        return th, np.linalg.inv(F)
+
+
+def _chol_py(A):
+    n = len(A)
+    L = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1):
+            t = A[i][j] - sum(L[i][k] * L[j][k] for k in range(j))
+            L[i][j] = math.sqrt(t) if i == j else t / L[j][j]
+    return L
+
+
+def ensemble_sample(post, rng, nwalk=48, nburn=1000, nkeep=1500, a=2.0, start=None, move="de", thin=1):
+    th0, cov = post.gls_start() if start is None else start
+    # round the start to 9 significant digits: removes ~1e-11 platform/BLAS differences in the GLS solve,
+    # so that the chain is bit-identical wherever elementwise arithmetic is (hub spot-check reproducibility)
+    th0 = np.array([float("%.9g" % v) for v in th0])
+    cov = np.array([[float("%.9g" % v) for v in row] for row in cov])
+    ndim = post.ndim
+    X = np.empty((nwalk, ndim))
+    Lc = _chol_py(cov.tolist())                 # pure-Python (correctly rounded) arithmetic: platform-independent
+    for k in range(nwalk):
+        while True:
+            x = np.empty(ndim)
+            z = rng.standard_normal(post.p).tolist()
+            x[:post.p] = [float(th0[i]) + 0.5 * sum(Lc[i][j] * z[j] for j in range(i + 1)) for i in range(post.p)]
+            if post.excess:
+                x[post.p:] = math.log(0.03) + 0.5 * rng.standard_normal(post.nd)
+            if np.isfinite(post.logp(x)[0]):
+                break
+        X[k] = x
+    lp = post.logp(X)
+    half = nwalk // 2
+    nk = nkeep // thin
+    keep = np.empty((nk, nwalk, ndim))
+    keeplp = np.empty((nk, nwalk))
+    nacc = 0
+    for it in range(nburn + nkeep):
+        for s in (0, 1):
+            act = slice(0, half) if s == 0 else slice(half, nwalk)
+            oth = slice(half, nwalk) if s == 0 else slice(0, half)
+            Xa, Xo = X[act], X[oth]
+            if move == "stretch" or (move == "mix" and it % 2 == 0):
+                zz = ((a - 1.0) * rng.random(half) + 1.0) ** 2 / a
+                pick = rng.integers(0, nwalk - half, size=half)
+                Y = Xo[pick] + zz[:, None] * (Xa - Xo[pick])
+                ljac = (ndim - 1) * np.log(zz)
+            else:   # differential-evolution move (ter Braak 2006) using the complementary half
+                j = rng.integers(0, nwalk - half, size=half)
+                k = (j + 1 + rng.integers(0, nwalk - half - 1, size=half)) % (nwalk - half)
+                g = np.where(rng.random(half) < 0.1, 1.0, 2.38 / math.sqrt(2.0 * ndim))
+                Y = Xa + g[:, None] * (Xo[j] - Xo[k]) + 1e-6 * rng.standard_normal((half, ndim))
+                ljac = 0.0
+            lpy = post.logp(Y)
+            lr = ljac + lpy - lp[act]
+            acc = np.log(rng.random(half)) < lr
+            Xa = np.where(acc[:, None], Y, Xa)
+            X[act] = Xa
+            lpa = lp[act]
+            lp[act] = np.where(acc, lpy, lpa)
+            if it >= nburn:
+                nacc += int(np.sum(acc))
+        if it >= nburn and (it - nburn) % thin == 0 and (it - nburn) // thin < nk:
+            keep[(it - nburn) // thin] = X
+            keeplp[(it - nburn) // thin] = lp
+    accf = nacc / float(nkeep * nwalk)
+    return keep.reshape(-1, ndim), keeplp.ravel(), accf, keep
+
+
+def summarise(samples, post, basis):
+    th = samples[:, :post.p]
+    R = th @ basis.B.T                                       # (N, nT)
+    q16, q50, q84 = np.percentile(R, [15.865525393145707, 50.0, 84.13447460685429], axis=0)
+    s16, s50, s84 = np.percentile(th[:, 0], [15.865525393145707, 50.0, 84.13447460685429])
+    return {"rate": q50, "rate_sig": 0.5 * (q84 - q16), "S0": s50, "S0_sig": 0.5 * (s84 - s16)}
+
+
+def chain_diag(keep, post):
+    """Split-R-hat over walkers (walkers as chains) for S-coefficients; crude but informative."""
+    th = keep[:, :, :post.p]                                  # (T, W, p)
+    T = th.shape[0] // 2
+    ch = np.concatenate([th[:T], th[T:2 * T]], axis=1)        # (T, 2W, p)
+    W = np.mean(np.var(ch, axis=0, ddof=1), axis=0)
+    B = T * np.var(np.mean(ch, axis=0), axis=0, ddof=1)
+    return float(np.max(np.sqrt(((T - 1) / T * W + B / T) / W)))
+
+
+# ------------------------------------------------------------------ truths for validation
+def marcucci_sfun(ddir):
+    rows = [l.strip().split(",") for l in open(os.path.join(ddir, "products", "marcucci2016_sfactor.csv"))
+            if l.strip() and not l.startswith("#")]
+    idx = {h: k for k, h in enumerate(rows[0])}
+    Et = np.array([float(r[idx["E_cm_keV"]]) for r in rows[1:]]) / 1e3
+    St = np.array([float(r[idx["S_eV_b"]]) for r in rows[1:]])
+    lE, lS = np.log(Et), np.log(St)
+    slope = (St[1] - St[0]) / (Et[1] - Et[0])
+
+    def f(E):
+        E = np.asarray(E, float)
+        out = np.interp(np.log(np.clip(E, Et[0], None)), lE, lS)
+        # beyond the last point: extend the last log-log segment
+        hiE = E > Et[-1]
+        if np.any(hiE):
+            k = (lS[-1] - lS[-2]) / (lE[-1] - lE[-2])
+            out = np.where(hiE, lS[-1] + k * (np.log(np.where(hiE, E, Et[-1])) - lE[-1]), out)
+        out = np.exp(out)
+        return np.where(E < Et[0], St[0] + slope * (E - Et[0]), out)
+    return f
+
+
+TRUTHS = {
+    # T1: cubic, the real-data cubic posted by k0037 (S0, b1, b2, b3)
+    "T1_cubic": [0.21013, 5.65872, 9.89636, -13.44982],
+    # T2: Marcucci 2016 theory shape (c0012), linear in E below 10 keV (S(0)=0.217); built at run time
+    "T2_marcucci": None,
+    # T3: c0015's quadratic (in-model sanity)
+    "T3_quadratic": [0.211792, 5.84194, 5.45632],
+}
+INJ_EXCESS = {"LUNA2020": 0.015, "Schmid1997": 0.055, "Ma1997": 0.033, "Bailey1970": 0.11,
+              "Mazumdar2019": 0.20, "Turkat2021": 0.16}
+VAL_T9 = [0.05, 0.1, 0.2, 0.5]
+
+
+def truth_fun(name, ddir):
+    if name == "T2_marcucci":
+        return marcucci_sfun(ddir)
+    c = TRUTHS[name]
+    return lambda E: np.polynomial.polynomial.polyval(np.asarray(E, float), c)
+
+
+def validate(ddir, truth, seed, nrep, out, degree=4):
+    data = load_data(ddir)
+    sf = truth_fun(truth, ddir)
+    mt = sf(data["E"])
+    basis = RateBasis(VAL_T9, degree)
+    rtrue = basis.rate_general(sf)
+    s_inj = np.array([INJ_EXCESS.get(n, 0.0) for n in DATASETS])[data["d"]]
+    rng = np.random.default_rng([seed, 7919])
+    res = []
+    for r in range(nrep):
+        nu = rng.standard_normal(data["G"].shape[1])
+        y = mt * (1.0 + data["G"] @ nu) + data["stat"] * rng.standard_normal(len(mt)) \
+            + s_inj * mt * rng.standard_normal(len(mt))
+        dd = dict(data)
+        dd["y"] = y
+        post = Posterior(dd, degree=degree)
+        t0 = time.time()
+        try:
+            smp, lps, accf, keep = ensemble_sample(post, np.random.default_rng([seed, r, 104729]))
+            sm = summarise(smp, post, basis)
+            rh = chain_diag(keep, post)
+            ok = bool(np.all(np.isfinite(sm["rate"])) and 0.05 < accf < 0.8)
+            res.append({"ok": ok, "acc": accf, "rhat": rh, "S0": sm["S0"], "S0_sig": sm["S0_sig"],
+                        "rate": sm["rate"].tolist(), "rate_sig": sm["rate_sig"].tolist(),
+                        "sec": time.time() - t0})
+        except Exception as e:  # recorded, counts as a failed fit
+            res.append({"ok": False, "err": repr(e)})
+    json.dump({"truth": truth, "seed": seed, "nrep": nrep, "degree": degree,
+               "S0_true": float(sf(np.array([0.0]))[0]), "rate_true": rtrue.tolist(), "T9": VAL_T9,
+               "results": res}, open(out, "w"))
+
+
+# ------------------------------------------------------------------ real-data run
+def fit_real(ddir, degree=4, excess=True, seed=SEED_REAL, **kw):
+    data = load_data(ddir, **kw)
+    post = Posterior(data, degree=degree, excess=excess)
+    basis = RateBasis(T9_GRID, degree)
+    smp, lps, accf, keep = ensemble_sample(post, np.random.default_rng(seed), nburn=REAL_BURN, nkeep=REAL_KEEP, thin=REAL_THIN)
+    sm = summarise(smp, post, basis)
+    return data, post, basis, smp, lps, accf, keep, sm
+
+
+def write_table(path, sm, data, post, smp, accf):
+    th = np.median(smp[:, :post.p], axis=0)
+    lines = ["# d(p,gamma)3He thermonuclear rate N_A<sigma v> [cm^3 mol^-1 s^-1] (product:nuclear-rates; check of c0015 by polar-finch)",
+             "# fit: %d points E_cm<=0.4 MeV, degree-%d polynomial S(E); normalisations integrated out exactly (model-scaled);" % (len(data["E"]), post.p - 1),
+             "#   per-dataset fractional excess scatter (half-normal prior 0.10) marginalised; ensemble MCMC; posterior MEDIAN",
+             "# S0 = %.5f +- %.5f eV b (posterior median, half 16-84 width)" % (sm["S0"], sm["S0_sig"]),
+             "# posterior-median S coefficients (E in MeV, eV b): " + " ".join("%.6g" % v for v in th),
+             "# above T9 ~ 1 the integrand extends beyond 0.4 MeV: polynomial extrapolation, not validated",
+             "# columns: T9  rate  sigma_rate (1 sigma = half the 16-84 percent posterior interval)"]
+    for t, r, s in zip(T9_GRID, sm["rate"], sm["rate_sig"]):
+        lines.append("%s %.9e %.9e" % (("%.6g" % t), r, s))
+    open(path, "w").write("\n".join(lines) + "\n")
+
+
+def sha(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["spotcheck", "run", "validate"])
+    ap.add_argument("--data", default="/data")
+    ap.add_argument("--out", default="/work")
+    ap.add_argument("--truth")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--nrep", type=int, default=100)
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    if a.mode == "validate":
+        validate(a.data, a.truth, a.seed, a.nrep, os.path.join(a.out, "val_%s_%d.json" % (a.truth, a.seed)))
+        return
+    data, post, basis, smp, lps, accf, keep, sm = fit_real(a.data)
+    tab = os.path.join(a.out, "rate_table.txt")
+    write_table(tab, sm, data, post, smp, accf)
+    th = np.median(smp[:, :post.p], axis=0)
+    m = post.P @ th
+    spot = {"product_sha256": sha(tab), "n_points": int(len(data["E"])), "S0_eV_b": float(sm["S0"]),
+            "S0_sigma": float(sm["S0_sig"]), "acceptance": accf, "rhat_max": chain_diag(keep, post),
+            "max_logpost": float(np.max(lps))}
+    json.dump(spot, open(os.path.join(a.out, "spotcheck.json"), "w"), indent=1)
+    if a.mode == "run":
+        u = np.median(smp[:, post.p:], axis=0)
+        res = dict(spot)
+        res["coef_median"] = th.tolist()
+        res["excess_median"] = {n: float(np.exp(v)) for n, v in zip(DATASETS, u)}
+        q = np.percentile(np.exp(smp[:, post.p:]), [16, 50, 84], axis=0)
+        res["excess_q16_50_84"] = {n: [float(q[0, k]), float(q[1, k]), float(q[2, k])] for k, n in enumerate(DATASETS)}
+        res["T9"] = T9_GRID.tolist()
+        res["rate"] = sm["rate"].tolist()
+        res["rate_sig"] = sm["rate_sig"].tolist()
+        thm = smp[:, :post.p]
+        res["W4_posterior_mean"] = {"S0": float(np.mean(thm[:, 0])), "rate": (np.mean(thm, axis=0) @ basis.B.T).tolist()}
+        res["chi2_at_median_coefs"] = float(np.sum(((data["y"] - m) / data["stat"]) ** 2))
+        json.dump(res, open(os.path.join(a.out, "result_main.json"), "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

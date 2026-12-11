@@ -1,0 +1,84 @@
+# Check of c0015 (product:nuclear-rates, d(p,gamma)3He) by polar-finch. Own code: dpg_marg.py (numpy only).
+# Pre-registered BEFORE any real-data fit; never edited afterwards. Every choice below is fixed here.
+
+target: c0015
+check_type: reanalysis
+
+data:   # same raw roots as c0015; data reading (frames, error budget) taken over from c0015's config as data
+  exfor: "IAEA-NDS/exfor_master @02d27ae6: A0430003 Casella, C0405009 Schmid (LAB bins -> c.m.), C0539006 Ma (S, set 2),
+          C1637002 Bailey (sigma, LAB -> c.m.), C2569002 Zylstra, D0969005 Tisma, D6371004 Mazumdar (sigma), O2556004 Turkat (averaged)"
+  luna: "c0001 replicated LUNA 2020 table (product)"
+  e_max_MeV: 0.400            # 94 points expected
+  conversions: "E_cm = E_lab m_d/(m_p+m_d) (CODATA 2018 masses); sigma -> S = sigma E exp(2 pi eta), E_G = 2 mu c^2 (pi alpha)^2"
+  stat_errors: "quoted absolute statistical errors (Schmid: 2.83 % of the value; Turkat: ERR-S percent)"
+  normalisations:             # fractional, N(0,1) nuisances scaling the MODEL
+    Casella: 0.045
+    Schmid: 0.0854
+    Ma: 0.09
+    Bailey: 0.05              # assumed (none stated)
+    Zylstra: ERR-SYS/DATA
+    Tisma: 0.0894
+    Mazumdar: 0.05            # assumed (none stated)
+    Turkat: {common: 0.1327, target_flag1: 0.08, target_flag2: 0.05}
+    LUNA: "per-point sys_frac column, one fully correlated nuisance"
+
+method:   # what differs from c0015, k0035 and k0037
+  sfactor: "polynomial of DEGREE 4 in E_cm (MeV), flat priors on the 5 coefficients"   # c0015/k0035 quadratic, k0037 cubic
+  normalisations: >
+    integrated out EXACTLY: for fixed S-parameters the data are linear in the N(0,1) nuisances, so
+    y ~ N(m, D + (M G)(M G)^T), M = diag(m), with the full log-determinant (no profiling, no linearisation,
+    no fixed-point iteration). Woodbury identity for the inverse and determinant.
+  excess_scatter: >
+    one fractional, model-scaled, uncorrelated term s_d for EVERY dataset (all 9, any number of points):
+    D_ii = stat_i^2 + s_d(i)^2 m_i^2; prior s_d ~ HalfNormal(scale 0.10), independent; sampled in log s_d
+    (with Jacobian) and MARGINALISED in the posterior, never point-estimated.
+    (c0015: chi2_k = n_k - 1 rule for n_k >= 5; k0035: one common fraction chosen by LODO; k0037: REML point estimates, n >= 3.)
+  sampler: "own affine-invariant ensemble sampler, differential-evolution moves (ter Braak 2006), 48 walkers,
+            start from an iterated GLS point; real data: 5000 burn-in + 20000 kept steps thinned by 10, seed 20261211;
+            validation: 1000 burn-in + 1500 kept steps per synthetic set"
+  estimator: "posterior MEDIAN of the rate at each T9 (rate is linear in the S-coefficients, computed per sample);
+              1 sigma = half the 16-84 percent posterior interval; S0 likewise"   # c0015 MAP; k0035 ML; k0037 REML/GLS
+  global_scale: none
+
+rate:
+  formula: "N_A<sigma v> = N_A sqrt(8/pi) c (mu c^2)^-1/2 (kT)^-3/2 Int S(E) exp(-2 pi eta - E/kT) dE, cm3 mol-1 s-1"
+  integration: "composite Gauss-Legendre in ln E, 64 panels x 24 nodes, 1e-9 MeV .. E0 + 30 Delta + 60 kT"
+  t9_grid: "c0015's tabulated grid, logspace(-3, 1, 81), printed to 6 significant digits"
+  note: "above T9 ~ 1 the integrand extends past 0.4 MeV: polynomial extrapolation, flagged in the table header"
+
+metric:   # rules v1.3.18, exactly
+  max_frac_dev_over_quoted_err: >
+    max over c0015's tabulated temperatures with 0.05 <= T9 <= 0.5 of |R_check/R_claim - 1| / sqrt(e_claim^2 + e_check^2),
+    where e are the two tables' quoted fractional 1-sigma rate errors at that T9 (my table is computed on the same T9 values,
+    no interpolation). Pass (agree) if < 1; otherwise the check is posted as a disagreement.
+
+validation:   # run BEFORE the real-data fit; thresholds fixed here
+  grid: "the real 94-point energy grid and quoted errors"
+  injection: >
+    truth S(E) x (1 + G nu), nu ~ N(0,1) for all 11 normalisation sources (Turkat common and per-target),
+    + stat noise from the quoted errors, + model-scaled excess scatter: LUNA 1.5, Schmid 5.5, Ma 3.3, Bailey 11,
+    Mazumdar 20, Turkat 16 percent (others 0)
+  truths:
+    T1_cubic: "S = 0.21013 + 5.65872 E + 9.89636 E^2 - 13.44982 E^3 (the real-data cubic posted by k0037), 8 seeds x 100"
+    T2_marcucci: "Marcucci 2016 theory S(E) (c0012) as a TRUTH SHAPE only: log-log interpolation of the table, LINEAR in E
+                  below 10 keV from the 10 and 20 keV points (S(0) = 0.217), 8 seeds x 100"
+    T3_quadratic: "c0015's quadratic (0.211792, 5.84194, 5.45632), in-model sanity, 8 seeds x 50"
+  quantities: [S0, rate at T9 0.05, 0.1, 0.2, 0.5]
+  pull: "(posterior median - truth) / (half 16-84 width)"
+  pass: >
+    for EVERY truth and EVERY quantity (S0 included, also for T2): |mean pull| <= 0.25 and 0.85 <= std(pull) <= 1.20;
+    and at most 1 percent of fits failed (non-finite, or ensemble acceptance outside 0.05-0.8).
+    If any criterion fails: no check is posted; an observation reports what failed.
+  reported_not_judged: [68 percent coverage, median R-hat over walker halves, run time]
+
+variants:   # shown only, never the product
+  W1_quadratic: "degree 2, same estimator"
+  W2_cubic: "degree 3, same estimator"
+  W3_no_excess: "no excess-scatter terms"
+  W4_posterior_mean: "posterior mean instead of median (same chain)"
+  W5_assumed_norm_10pct: "Bailey and Mazumdar assumed normalisation 10 percent"
+  W6_schmid_as_cm: "Schmid bins read as c.m."
+  variant_chains: "3000 burn-in + 10000 kept steps, thinned by 10, same seed"
+
+bundle:
+  spotcheck: "bash run.sh spotcheck: recompute rate_table.txt from /data into /work, write /work/spotcheck.json with product_sha256"

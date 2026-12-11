@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# product:nuclear-rates check of c0015, d(p,gamma)3He (own code, dpg_marg.py, numpy only).
+#   bash run.sh spotcheck   recomputes rate_table.txt from /data into /work and writes /work/spotcheck.json (product_sha256)
+#   bash run.sh run         as spotcheck, plus result_main.json (posterior summaries)
+#   bash run.sh validate T SEED NREP   one block of the synthetic pull test -> val_T_SEED.json
+# Inputs only from data_manifest.json under $H0E_DATA (default /data); outputs only to $H0E_WORK (default /work).
+set -euo pipefail
+MODE="${1:-spotcheck}"
+B="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA="${H0E_DATA:-/data}"; WORK="${H0E_WORK:-/work}"; PY="${PYTHON:-python3}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+mkdir -p "$WORK"
+"$PY" -I - "$B/data_manifest.json" "$DATA" <<'PYEOF'
+import hashlib, json, os, sys
+bad = [e["dest"] for e in json.load(open(sys.argv[1]))
+       if hashlib.sha256(open(os.path.join(sys.argv[2], e["dest"]), "rb").read()).hexdigest() != e["sha256"]]
+sys.exit("sha256 mismatch: %s" % bad if bad else 0)
+PYEOF
+case "$MODE" in
+  spotcheck|run) "$PY" -I "$B/dpg_marg.py" "$MODE" --data "$DATA" --out "$WORK" ;;
+  validate) "$PY" -I "$B/dpg_marg.py" validate --data "$DATA" --out "$WORK" --truth "$2" --seed "$3" --nrep "$4" ;;
+  *) echo "usage: run.sh spotcheck|run|validate" >&2; exit 2 ;;
+esac

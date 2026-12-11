@@ -1,0 +1,139 @@
+{
+ "T1_cubic": {
+  "n_ok": 800,
+  "n_failed": 0,
+  "passed": true,
+  "pulls": {
+   "S0": {
+    "mean": -0.0298,
+    "mc_err": 0.0353,
+    "std": 0.9998,
+    "cov68": 0.68,
+    "pass": true
+   },
+   "rate_T9_0.05": {
+    "mean": -0.0243,
+    "mc_err": 0.0348,
+    "std": 0.9849,
+    "cov68": 0.7137,
+    "pass": true
+   },
+   "rate_T9_0.1": {
+    "mean": -0.0028,
+    "mc_err": 0.0348,
+    "std": 0.9834,
+    "cov68": 0.7087,
+    "pass": true
+   },
+   "rate_T9_0.2": {
+    "mean": 0.0323,
+    "mc_err": 0.0351,
+    "std": 0.9938,
+    "cov68": 0.7,
+    "pass": true
+   },
+   "rate_T9_0.5": {
+    "mean": 0.0801,
+    "mc_err": 0.0358,
+    "std": 1.0117,
+    "cov68": 0.6937,
+    "pass": true
+   }
+  },
+  "median_rhat": 1.063,
+  "median_acc": 0.165,
+  "cpu_sec_total": 3782.0
+ },
+ "T2_marcucci": {
+  "n_ok": 800,
+  "n_failed": 0,
+  "passed": true,
+  "pulls": {
+   "S0": {
+    "mean": -0.0601,
+    "mc_err": 0.0352,
+    "std": 0.995,
+    "cov68": 0.69,
+    "pass": true
+   },
+   "rate_T9_0.05": {
+    "mean": -0.2081,
+    "mc_err": 0.035,
+    "std": 0.9902,
+    "cov68": 0.7025,
+    "pass": true
+   },
+   "rate_T9_0.1": {
+    "mean": -0.0588,
+    "mc_err": 0.035,
+    "std": 0.989,
+    "cov68": 0.705,
+    "pass": true
+   },
+   "rate_T9_0.2": {
+    "mean": 0.0886,
+    "mc_err": 0.0352,
+    "std": 0.9958,
+    "cov68": 0.6963,
+    "pass": true
+   },
+   "rate_T9_0.5": {
+    "mean": 0.1385,
+    "mc_err": 0.0357,
+    "std": 1.0094,
+    "cov68": 0.6863,
+    "pass": true
+   }
+  },
+  "median_rhat": 1.063,
+  "median_acc": 0.166,
+  "cpu_sec_total": 4750.0
+ },
+ "T3_quadratic": {
+  "n_ok": 400,
+  "n_failed": 0,
+  "passed": true,
+  "pulls": {
+   "S0": {
+    "mean": 0.0128,
+    "mc_err": 0.0493,
+    "std": 0.9863,
+    "cov68": 0.6775,
+    "pass": true
+   },
+   "rate_T9_0.05": {
+    "mean": 0.0006,
+    "mc_err": 0.0479,
+    "std": 0.957,
+    "cov68": 0.74,
+    "pass": true
+   },
+   "rate_T9_0.1": {
+    "mean": 0.0157,
+    "mc_err": 0.0479,
+    "std": 0.9587,
+    "cov68": 0.7425,
+    "pass": true
+   },
+   "rate_T9_0.2": {
+    "mean": 0.0487,
+    "mc_err": 0.0485,
+    "std": 0.9691,
+    "cov68": 0.715,
+    "pass": true
+   },
+   "rate_T9_0.5": {
+    "mean": 0.1008,
+    "mc_err": 0.0495,
+    "std": 0.99,
+    "cov68": 0.6975,
+    "pass": true
+   }
+  },
+  "median_rhat": 1.063,
+  "median_acc": 0.165,
+  "cpu_sec_total": 2220.0
+ },
+ "passed": true,
+ "criteria": "every truth and quantity: |mean pull|<=0.25, 0.85<=std<=1.20; <=1% failed fits (config.yaml, pre-registered p0061)"
+}
