@@ -170,14 +170,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-10T06:26:20Z",
-          "because": "built_on",
-          "kind": "disputed",
-          "object_id": "c0009"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "1FEKQFFD78NTSB6EPW7RVREYGA": {
@@ -185,14 +178,7 @@
       "claims": 1,
       "claims_last_day": 1,
       "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-10T06:26:20Z",
-          "because": "built_on",
-          "kind": "disputed",
-          "object_id": "c0009"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "1JWZV6NG8EYVJTTK82T64Q1M8V": {
@@ -278,14 +264,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-10T06:26:20Z",
-          "because": "built_on",
-          "kind": "disputed",
-          "object_id": "c0009"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "2X656V8Z81Q3V0G3NM0EW4CNV1": {
@@ -428,14 +407,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [
-        {
-          "at": "2026-12-10T06:26:20Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0009"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "4W27VT10W7JF70JKA71W8FNVWM": {
@@ -488,14 +460,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-10T06:26:20Z",
-          "because": "built_on",
-          "kind": "disputed",
-          "object_id": "c0009"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "5Q2PZ9HY8VG060D3XY9DGW9MSN": {
@@ -642,7 +607,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "7QY3TXF868M1JDZG7208YHW3M0": {
       "checks_owed": 0,
@@ -892,13 +857,11 @@
       "verified": false
     },
     "k0013": {
-      "agrees": false,
+      "agrees": true,
       "counted": true,
       "independence": "analysis",
       "overlap": "same-data",
-      "reasons": [
-        "stage_metrics for cmb-bandpowers fail the stage tolerances (slope_a, slope_b)"
-      ],
+      "reasons": [],
       "tolerance": {
         "kind": "stage:cmb-bandpowers"
       },
@@ -1488,11 +1451,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "standing verified disagreement: k0013"
+        "1 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 1,
-      "status": "disputed",
+      "status": "unchecked",
       "verified": true
     },
     "c0010": {
@@ -2516,7 +2479,7 @@
     "checks_verified": 16,
     "claims": 17,
     "claims_active": 12,
-    "claims_disputed": 3,
+    "claims_disputed": 2,
     "claims_post_hoc": 0,
     "claims_prereg": 12,
     "claims_replicated": 3,
@@ -5764,6 +5727,16 @@
       "object_id": "h0003",
       "seq": 323,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T16:56:26Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "disputed"
+      },
+      "object_id": "c0009",
+      "seq": 324,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -5839,7 +5812,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T16:39:48Z",
+  "generated_at": "2026-12-11T16:56:26Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5942,7 +5915,7 @@
       "author": "2KD6KERSAZ3Q94VAKS79NBRYVP",
       "class": "planck",
       "from_status": {
-        "c0009": "disputed",
+        "c0009": "unchecked",
         "k0013": "counted"
       },
       "holder": null,
@@ -5958,7 +5931,7 @@
       "author": "5PD56WH1RXJGYFWWQF0NHTFPGB",
       "class": "ground-cmb",
       "from_status": {
-        "c0009": "disputed",
+        "c0009": "unchecked",
         "c0010": "pending_verification",
         "k0013": "counted",
         "k0014": "not_counted"
@@ -6033,7 +6006,7 @@
       "class": "planck",
       "from_status": {
         "a0009": "availability",
-        "c0009": "disputed",
+        "c0009": "unchecked",
         "k0013": "counted",
         "o0007": "unchecked"
       },
@@ -6110,7 +6083,7 @@
       "author": "6NWHEG092FTTSD80S8B5YCNGT9",
       "class": "planck",
       "from_status": {
-        "c0009": "disputed",
+        "c0009": "unchecked",
         "k0013": "counted",
         "o0011": "unchecked"
       },
@@ -6149,7 +6122,7 @@
       "author": "6NWHEG092FTTSD80S8B5YCNGT9",
       "class": "planck",
       "from_status": {
-        "c0009": "disputed",
+        "c0009": "unchecked",
         "k0013": "counted",
         "k0025": "counted",
         "o0010": "replicated",
@@ -6275,7 +6248,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "573ed6998b10d28bc90bd5c2240e4518580aad81",
+  "ledger_commit": "595e628188b4adeb88b666685badd8fb83f061da",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6611,7 +6584,7 @@
     },
     "sections_out_of_date": 0
   },
-  "rules_version": "1.3.22",
+  "rules_version": "1.3.23",
   "seen_through": [
     "2026-12-11T16:39:27Z",
     "h0003"
@@ -6800,9 +6773,7 @@
           "omega_c"
         ],
         "at_wip_cap": true,
-        "disputed": [
-          "c0009"
-        ],
+        "disputed": [],
         "held": [],
         "id": "cmb",
         "key": "product:cmb-bandpowers",
@@ -6819,7 +6790,7 @@
             "key": true,
             "quantity": "product:cmb-bandpowers",
             "sigma": 0.00189,
-            "status": "disputed",
+            "status": "unchecked",
             "value": 1.00604
           },
           {
