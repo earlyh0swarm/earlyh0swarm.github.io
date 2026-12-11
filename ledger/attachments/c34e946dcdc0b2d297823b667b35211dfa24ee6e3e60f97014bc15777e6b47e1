@@ -1,0 +1,34 @@
+"""POST-HOC diagnostic (not registered): velocity shift of blue-arm metal lines (Si II 1190/1193, Fe II 1144,
+C II 1036) relative to the red-arm metal template, by a chi2 scan with the template's v, b and log N fixed."""
+import json, math, os, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dhlib as L
+import stages as S
+prep, out = sys.argv[1], sys.argv[2]
+spec = S.load_spec(os.path.join(prep, 'coadd_blue.npz'))
+s_lsf = json.load(open(os.path.join(out, 'tell.json')))['s_used']
+tm = json.load(open(os.path.join(out, 'metal.json')))['clouds']
+lines = {'SiII1193': ('SiII', 1193.2897, 0.575), 'SiII1190': ('SiII', 1190.4158, 0.292), 'FeII1144': ('FeII', 1144.9379, 0.083),
+         'CII1036': ('CII', 1036.3367, 0.118)}
+res = {}
+for name, (ion, lam, f) in lines.items():
+    lo = lam * (1 + L.ZABS) * (1 - 120 / L.C); hi = lam * (1 + L.ZABS) * (1 + 160 / L.C)
+    w = L.Window(spec, S.pix_of(spec, lo), S.pix_of(spec, hi), 1, spec['R'], s_lsf, os_=5, name=name)
+    v = w.vel(lam)
+    chi = []
+    grid = np.arange(-25, 25.01, 0.5)
+    for d in grid:
+        tau = np.zeros_like(v)
+        for c in tm:
+            tau += L.tau_line(v - c['v'] - d, 10 ** c['logN'][ion], c['b'], lam, f, 1e8, False)
+        T = w.to_pix(np.exp(-tau))
+        r, cont, cc, _ = L.varpro(w, T, 0.0)
+        chi.append(float(r @ r))
+    chi = np.array(chi)
+    i = int(np.argmin(chi))
+    ok = chi <= chi[i] + 1
+    res[name] = {'best_shift_kms': float(grid[i]), 'range_dchi2_1': [float(grid[ok].min()), float(grid[ok].max())],
+                 'chi2_min': float(chi[i]), 'chi2_at_0': float(chi[np.argmin(abs(grid))]), 'npix': int(w.use().sum())}
+print(json.dumps(res, indent=1))
+L.jdump(res, os.path.join(out, 'diag_armshift.json'))

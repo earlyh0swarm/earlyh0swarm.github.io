@@ -1,0 +1,35 @@
+# Observation plan (registered before unblinding): failed self-validation of the c0008 check
+
+Check prereg: the earlier prereg of this token (intends check, target c0008, config dh_check_config.json,
+sha256 4e60e00a8b06e1f2d0c292008669ea7ee196e9e5773a59d39df7bfd969a2ccab).
+
+## Why an observation
+The registered primary H I + D I fit ended with log D/H on its lower bound (-6.0; key-parameter bound rule
+of the config). By the registered on_failure rule no check is posted; this observation is posted instead.
+The bound was seen in the blinded fit log (the blinded number equals bound + hidden offset, so the bound
+also exposes the offset for the primary; no other value has been looked at unblinded).
+
+## What will still be run, unchanged, before unblinding
+Exactly the registered remainder: variants V1 (s = 1), V2 (continuum order + 1), V3 (H I-only cloud within
++-30 km/s of the main D I position); the 24-seed pull test (seeds 1001-1024) and the 8-seed metal recovery
+(already run: 7 of 8 seeds recover every template cloud with >= 5% of the O I + Si II column); then
+`validate` and `unblind`. No code or rule change.
+
+## What the observation reports
+- value = the registered primary log10 D/H as fitted (record only; at the lower bound), quantity
+  'log10(D/H) Q0913+072 z=2.61829, own reanalysis, primary at bound, self-validation failed';
+- sigma = the upper-side profile half-width (dchi2 = 1) x kappa x max(1, sqrt(chi2_red)), because the
+  lower side is unbounded down to the -6 bound; the text says so;
+- every variant value and its dchi2 against the primary, and whether it sits at a bound;
+- the pull-test numbers (mean, rms, seeds at a bound) and the metal recovery count, against the gates;
+- the telluric LSF scale, the metal template (with the pruning step), chi2_red, kappa;
+- what failed and the likely cause: the metal cloud at about -81 km/s (O I 13 sigma, Si II 3.7 sigma)
+  sits on the D I position of the strongest clouds, so its free N(H I) absorbs the D I (the H I/D I
+  trading of o0018), and the registered method has no rule against it;
+- comparison numbers only: difference from c0008 (-4.6405 +- 0.0198) and from the published value
+  (Cooke et al., -4.597 +- 0.018, reference only).
+No agreement or disagreement with c0008 is claimed.
+
+## Files attached
+obs_plan.md (this file), dh_check_config.json (the check config), dhpipe.py (all code), results.json
+(all stages, variants, seeds), data_manifest.json.

@@ -1,0 +1,393 @@
+{
+ "title": "Independent reanalysis of c0008 (Q0913+072 z=2.61829 log D/H), single-programme UVES subset",
+ "target": "c0008",
+ "intends": "check",
+ "data": {
+  "dataset_id": "qso-echelle-archive",
+  "selection": "ivoa.ObsCore at archive.eso.org/tap_obs: obs_collection='UVES', proposal_id='078.A-0185(A)', within 0.02 deg of (139.0567, +7.04); BLUE 390 setting (em_max < 460 nm, 15 files) for the Lyman series and RED 564 setting (em_min < 460 nm and em_max < 700 nm, 7 files) for the metal lines; 22 files. Programme 68.B-0115(A) and the RED 860 setting are not used.",
+  "reason": "Fixed before any fit, from archive metadata only: one programme and one observing campaign (2007 Jan-Mar, MJD 54113-54174), the same 1.0 arcsec slit, 2x2 binning and one setting per arm (390 / 564). A single LSF scale per arm and a single wavelength-calibration chain then apply to every exposure, which the lessons of o0018 (H I-metal offset at its bound) and o0019 (LSF narrower than the header, fitted per data set) make the priority. The 2002 programme 68.B-0115(A) uses other settings (437/580/860) five years earlier; mixing it needs cross-epoch alignment and per-setting LSFs that this check does not model. The 564 setting covers O I 1302, Si II 1304/1526/1808, C II 1334, C II* 1335.7, Fe II 1608 and Al II 1670 at z=2.618; RED 860 (Fe II 2344-2600 in telluric bands) is not needed. The selection differs from c0008 (21 blue files of both programmes) and from k0019/k0032 (31 files: 21 blue + 10 red 564/580).",
+  "manifest_hash_rule": "sha256 of the lines '<sha256>  <file name>\\n' sorted by file name",
+  "manifest_sha256": "026c6d8a41a6603e74ebd7f01109d34811d29b378eb2092f6ec68be94f0eb46e",
+  "files": [
+   {
+    "file": "ADP.2020-07-06T19:31:59.704.fits",
+    "sha256": "065a04f7a8c93e06255f47688c498f4905aec68277352b089afe6f593cfc3128",
+    "arm": "RED 564",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T19:31:59.704"
+   },
+   {
+    "file": "ADP.2020-07-06T19:31:59.708.fits",
+    "sha256": "d94f8e3742c02ba47113c8c8047e36c5f29fb9a508b3c2ca98da6f7c9f418ee7",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T19:31:59.708"
+   },
+   {
+    "file": "ADP.2020-07-06T19:31:59.711.fits",
+    "sha256": "901d9db0a301a9a744e871f4f9b1fd2f12ddfb664e19c5637086954ccb20b1b2",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T19:31:59.711"
+   },
+   {
+    "file": "ADP.2020-07-06T19:31:59.714.fits",
+    "sha256": "91b8f939d6521b3e34a533b5fb352683ed527ca82389515f091a44f3574d6d21",
+    "arm": "RED 564",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T19:31:59.714"
+   },
+   {
+    "file": "ADP.2020-07-06T19:38:54.101.fits",
+    "sha256": "fd23c0e20db7b7b1f41df7140588586ca98a57b490722b286f8bfe5cfe9ec352",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T19:38:54.101"
+   },
+   {
+    "file": "ADP.2020-07-06T19:38:54.104.fits",
+    "sha256": "19abe8e654e0a0cae24dd05b09ca8c1f520e9e14db9bdd8b9030c244b30c61a0",
+    "arm": "RED 564",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T19:38:54.104"
+   },
+   {
+    "file": "ADP.2020-07-06T20:20:43.271.fits",
+    "sha256": "6d8b125bb0e785eda6012a159ab3ceef5de4b3e68b318fe6d904a1bc3103dc2f",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:20:43.271"
+   },
+   {
+    "file": "ADP.2020-07-06T20:20:43.274.fits",
+    "sha256": "0adbca97165a3f3b476e5ad39c7297f6cbb99848d54fe5bcfa4e21bddf042943",
+    "arm": "RED 564",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:20:43.274"
+   },
+   {
+    "file": "ADP.2020-07-06T20:21:14.981.fits",
+    "sha256": "53fcca995891bd5d45765e161b62798ca60c204173dd8340563a4c1cb6a55f86",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:21:14.981"
+   },
+   {
+    "file": "ADP.2020-07-06T20:21:14.984.fits",
+    "sha256": "af7c7756074c7e272bcf5b6cd00afb9bd011fa3a3c2e7f387c7983c414d99ea2",
+    "arm": "RED 564",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:21:14.984"
+   },
+   {
+    "file": "ADP.2020-07-06T20:21:14.988.fits",
+    "sha256": "4e70679a4fcd2a3106ca145cd431e166d162bd5c52edafbc82c4621e0524fe62",
+    "arm": "RED 564",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:21:14.988"
+   },
+   {
+    "file": "ADP.2020-07-06T20:21:14.992.fits",
+    "sha256": "a55b6c45bc1a955abe12edc80db21b6781642eff116ad770202667a19becc5e4",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:21:14.992"
+   },
+   {
+    "file": "ADP.2020-07-06T20:21:51.361.fits",
+    "sha256": "e74cb71c8b8619bce0e23f14f1e1b2a52484597411cbc1942c2f5dab533ca552",
+    "arm": "RED 564",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:21:51.361"
+   },
+   {
+    "file": "ADP.2020-07-06T20:21:51.372.fits",
+    "sha256": "c6c863caa5857d1982e0dfcf08a6c576c8ead0abffc1d553fe45b0be810c6c03",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:21:51.372"
+   },
+   {
+    "file": "ADP.2020-07-06T20:21:51.375.fits",
+    "sha256": "9f6e96fafecbcb87b8238137ee9611990de54a15761aa8963590f02bb7f7f8ca",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:21:51.375"
+   },
+   {
+    "file": "ADP.2020-07-06T20:22:57.967.fits",
+    "sha256": "80153691c9a3f09ef7f393e825c34626aaaa3ae6c9de3367ca45b8f0295545ba",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:22:57.967"
+   },
+   {
+    "file": "ADP.2020-07-06T20:23:47.894.fits",
+    "sha256": "e985559592153b8cbb928d3ef21d398535148b8a2a24799e90a0534289d820e3",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:23:47.894"
+   },
+   {
+    "file": "ADP.2020-07-06T20:24:33.053.fits",
+    "sha256": "af934905b85d54c7e399082ed1c12ba023a34a3907dd5c7a06fb346c9a9f5abf",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:24:33.053"
+   },
+   {
+    "file": "ADP.2020-07-06T20:26:18.748.fits",
+    "sha256": "d07bf99d10cf2c442351f2196cd43736ec4dfa0e90ab098b267fe1afc023c095",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:26:18.748"
+   },
+   {
+    "file": "ADP.2020-07-06T20:26:18.759.fits",
+    "sha256": "6d5744e95e84482ccb688c082ac702a06bfb5a3a0fe70c09757ba02f2706f4b8",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:26:18.759"
+   },
+   {
+    "file": "ADP.2020-07-06T20:26:18.762.fits",
+    "sha256": "eeafc0dc200d5eba062e8ba12ca2d0e5b2a1535113d68f2cf92a1f8255160c6f",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T20:26:18.762"
+   },
+   {
+    "file": "ADP.2020-07-06T21:19:15.133.fits",
+    "sha256": "19b53b3ea49a8bd71fc96a2b8f40689c5526d0e504bd6d64f523dad3452885ab",
+    "arm": "BLUE 390",
+    "url": "https://dataportal.eso.org/dataPortal/file/ADP.2020-07-06T21:19:15.133"
+   }
+  ]
+ },
+ "coadd": "Per arm: FLUX/ERR of the Phase-3 1D products (pixels with FLUX == 0 or ERR <= 0 dropped), air to vacuum (VALD/Piskunov formula), barycentric shift lambda*(1+QC VRAD BARYCOR/c) (sign confirmed by cross-correlating O I 1302/C II 1334 between exposures: rms lag 0.34 km/s corrected vs 6.7 km/s uncorrected, run before registration), flux-conserving rebin to 2.5 km/s log-lambda pixels, coverage >= 0.9, per-exposure smooth weights 1/median101(ERR^2), relative scaling by a Legendre-3 polynomial iterated 3x against the stack, 5-sigma clipping (2 passes, >= 3 exposures). A topocentric air co-add of the RED exposures is built the same way for the telluric LSF.",
+ "blue_range_A": [
+  3283.0,
+  4562.0
+ ],
+ "red_range_A": [
+  4585.0,
+  6685.0
+ ],
+ "lsf": "Gaussian, FWHM = s * c / R_header (R 40970 blue, 42310 red), model on a fine grid (3x blue, 5x red), convolved, averaged over the 2.5 km/s pixel. s is MEASURED before the metal fit from isolated O2 gamma-band telluric lines (6276-6330 A air) in the topocentric red co-add: each line fitted with an intrinsic Gaussian optical depth of b = 0.4 km/s, linear continuum, free s in [0.2, 2]; lines kept if chi2_red < 5, 0.1 <= depth <= 0.8 and s not at a bound; s = inverse-variance mean; if fewer than 5 lines pass, s = 1. The same s is used for both arms (stated assumption). Variant V1 uses s = 1.",
+ "metal_stage": "Joint fit of the metal windows (lines listed below) with K clouds sharing (v, b) and free log N per ion (O I, Si II, C II, C II*, Al II, Fe II; log N in [8, 17], v in [-400, 700] km/s, b in [1, 60] km/s), Legendre-2 continuum per window profiled exactly. Clouds are added one at a time at the minima of the summed 3-pixel-smoothed residual of all non-excited lines on a common velocity grid (-350..650 km/s; up to 3 candidates per step, >= 15 km/s apart and >= 5 km/s from existing clouds), start b = 8 km/s, log N = 12. A cloud is kept only if (a) dBIC <= -10 (8 new parameters, ln N_pix) AND (b) at least 2 ions other than C II* have N / sigma_N >= 3. Cap K = 10. When no candidate passes, runs of >= 3 pixels with smoothed residual < -4 are masked (+-2 pixels) as unrelated single-ion absorption and the search resumes (at most 3 mask rounds). Cloud v and b uncertainties from the Jacobian covariance x max(1, sqrt(chi2_red)).",
+ "hd_stage": "H I + D I in every metal cloud at v_k + dv (one global dv in [-20, 20] km/s); N(H I) free per cloud (log N in [12, 21.5]); one common log D/H in [-6, -3.5] and one common T (log T in [1, 5]); b_turb,k^2 = max(b_k^2 - 2kT/(20 amu), 0.25) from the metal b; b_H,D^2 = b_turb^2 + 2kT/m; Lyman lines n = 2..20 (exact hydrogenic f; Morton lambda for n <= 11), D I by the reduced-mass shift; wofz for Ly alpha/beta, Tepper-Garcia otherwise; one zero-level z0 in [-0.05, 0.05] (model = continuum * (T + z0)); Legendre continuum per window profiled exactly (variable projection). Windows below; a window is used if the 90th percentile of flux/err >= 4. Protected D I zones: +-25 km/s around the D I position of every cloud whose start log N(H I) >= 18 (start = 20.3 + log10 of the cloud fraction of N(O I)+N(Si II), floor 14), in every Lyman line of the window. Procedure: (1) fit from start 1; (2) cumulative masking (up to 6 rounds): pixels whose 3-pixel smoothed residual < -2.5 in runs >= 2, grown by +-2 pixels, outside protected zones, refit each round; (3) in each protected zone of each window, try one Gaussian interloper (b in [15, 60] km/s, log tau0 in [-2, 1.5], v inside the zone; local fit from 2 starts), kept if dBIC <= -10 (3 parameters, ln of all pixels); refit; (4) masking again (up to 3 rounds); (5) blend rule: a window whose protected-zone chi2/pixel > 4 loses its zone pixels; refit; (6) multi-start: the 3 registered starts (log D/H, log T, dv) with N(H I) reset to the start rule, plus the current solution; keep the lowest chi2; (7) profile likelihood in log D/H at -2, -1, +1, +2 x the Jacobian sigma (clipped to [0.005, 0.2]), everything else re-minimised; if a profile point beats the best fit by > 0.5, refit from it and profile again (once); sides extended (x2) until dchi2 >= 1; sigma_prof = mean of the two dchi2 = 1 half-widths; (8) correlated noise: rho_1..3 = pooled lag-k autocorrelation of the residuals (unmasked pixel pairs), kappa = sqrt(max(1, 1 + 2 sum rho)); (9) sigma = sigma_prof x kappa x max(1, sqrt(chi2_red)).",
+ "key_parameters_bound_rule": "log D/H, log T, dv, z0 and log N(H I) of the strongest cloud must not be within 1% of the range from a bound in the primary fit; otherwise the result is not a measurement and no check is posted (observation instead).",
+ "variants": {
+  "V1_header_lsf": "s = 1 (header resolving power)",
+  "V2_cont_order_plus1": "every continuum order + 1",
+  "V3_HI_near_DI": "one extra H I-only cloud (no D) with v within +-30 km/s of the D I position of the strongest cloud, b in [5, 40], log N in [12, 17]",
+  "note": "variants restart from the primary masks/interlopers, multi-start and profile; reported only, never replace the primary"
+ },
+ "blinding": "Real-data log D/H written only with a hidden offset U(-0.3, 0.3) (os.urandom, file not read) until the primary, all variants, the metal-recovery test and the pull test have run.",
+ "validation": {
+  "pull_test": "Synthetic spectra on the real blue windows, ERR arrays and continua: truth = the real primary best fit (N(H I) per cloud, T, dv, z0, fitted interlopers) with log D/H_true ~ U(-5.2, -4.4) per seed, cloud velocities and b jittered by N(0, sigma_v), N(0, sigma_b) from the metal fit, plus random unrelated Ly-alpha interlopers at the rate measured on the real spectrum (number of masked runs outside protected zones + accepted interlopers, per km/s of window), uniform in velocity over each whole window (zones included), log N ~ N^-1.5 in [12.5, 15.5], b ~ U[18, 40] km/s; noise = ERR x MA(2) Gaussian noise with the real residual lag-1/lag-2 correlation. Each seed runs the full H I/D I procedure from scratch with the real metal template. Seeds 1001-1024 (numpy PCG64).",
+  "metal_recovery": "Synthetic red windows from the real metal best fit and continua, ERR x MA(2) noise with the metal residual correlation; the metal stage reruns from scratch; a seed passes if every template cloud with >= 5% of the N(O I)+N(Si II) total is recovered within 5 km/s. Seeds 2001-2008."
+ },
+ "gates": {
+  "n_seeds": 24,
+  "mean_pull_abs_max": 0.5,
+  "rms_pull_range": [
+   0.6,
+   1.5
+  ],
+  "max_seeds_at_bound": 2,
+  "metal_recovery_seeds": 8,
+  "metal_recovery_min": 6
+ },
+ "on_failure": "If any gate fails or a key parameter of the primary is at a bound: no check; one pre-registered observation with the record-only value and what failed.",
+ "stage_metric": "dlog_dh_over_sigma = (log D/H_this - (-4.6405)) / 0.0198 (c0008 value and sigma).",
+ "declared_outcome_rule": "agree if |diff| <= 0.5 x sqrt(sigma_c0008^2 + sigma_this^2); disagree if |diff| >= 3 x that; inconclusive otherwise (core decides; this is only the declared outcome).",
+ "references": "Cooke et al. (arXiv:1710.11129v3, Table 3) Q0913+072 log D/H -4.597 +- 0.018: comparison only, never a fit input or start.",
+ "recovery_min_weight": 0.05,
+ "recovery_dv": 5.0,
+ "syn_logDH_range": [
+  -5.2,
+  -4.4
+ ],
+ "syn_seeds": [
+  1001,
+  1024
+ ],
+ "recovery_seeds": [
+  2001,
+  2008
+ ],
+ "tell_range_A": [
+  6276.0,
+  6330.0
+ ],
+ "tell_min_depth": 0.1,
+ "tell_max_chi2r": 5.0,
+ "tell_depth_range": [
+  0.1,
+  0.8
+ ],
+ "tell_min_lines": 5,
+ "metal_windows": [
+  {
+   "name": "OI1302+SiII1304",
+   "lines": [
+    "OI1302",
+    "SiII1304"
+   ],
+   "ref_hi": "SiII1304",
+   "vlo": -400,
+   "vhi": 700
+  },
+  {
+   "name": "CII1334+CII*",
+   "lines": [
+    "CII1334",
+    "CIIs1335a",
+    "CIIs1335b"
+   ],
+   "ref_hi": "CIIs1335b",
+   "vlo": -400,
+   "vhi": 700
+  },
+  {
+   "name": "SiII1526",
+   "lines": [
+    "SiII1526"
+   ],
+   "ref_hi": "SiII1526",
+   "vlo": -400,
+   "vhi": 700
+  },
+  {
+   "name": "FeII1608",
+   "lines": [
+    "FeII1608"
+   ],
+   "ref_hi": "FeII1608",
+   "vlo": -400,
+   "vhi": 700
+  },
+  {
+   "name": "AlII1670",
+   "lines": [
+    "AlII1670"
+   ],
+   "ref_hi": "AlII1670",
+   "vlo": -400,
+   "vhi": 700
+  },
+  {
+   "name": "SiII1808",
+   "lines": [
+    "SiII1808"
+   ],
+   "ref_hi": "SiII1808",
+   "vlo": -400,
+   "vhi": 700
+  }
+ ],
+ "metal_cont_order": 2,
+ "metal_search": [
+  -350,
+  650
+ ],
+ "metal_Kmax": 10,
+ "metal_dbic": -10.0,
+ "metal_min_sig": 3.0,
+ "metal_min_ions": 2,
+ "metal_mask_thresh": -4.0,
+ "metal_mask_rounds": 3,
+ "hd_windows": [
+  {
+   "name": "Lya",
+   "n": 2,
+   "vlo": -2500,
+   "vhi": 2500,
+   "order": 4
+  },
+  {
+   "name": "Lyb",
+   "n": 3,
+   "vlo": -1000,
+   "vhi": 1000,
+   "order": 2
+  },
+  {
+   "name": "Lyg",
+   "n": 4,
+   "vlo": -600,
+   "vhi": 700,
+   "order": 1
+  },
+  {
+   "name": "Lyd",
+   "n": 5,
+   "vlo": -500,
+   "vhi": 600,
+   "order": 1
+  },
+  {
+   "name": "Ly5",
+   "n": 6,
+   "vlo": -400,
+   "vhi": 550,
+   "order": 1
+  },
+  {
+   "name": "Ly6",
+   "n": 7,
+   "vlo": -400,
+   "vhi": 550,
+   "order": 1
+  },
+  {
+   "name": "Ly7",
+   "n": 8,
+   "vlo": -400,
+   "vhi": 550,
+   "order": 1
+  },
+  {
+   "name": "Ly8",
+   "n": 9,
+   "vlo": -300,
+   "vhi": 500,
+   "order": 1
+  },
+  {
+   "name": "Ly9-12",
+   "n": 10,
+   "n_lo_edge": 13,
+   "vlo": -250,
+   "vhi": 400,
+   "order": 2
+  }
+ ],
+ "hd_os": 3,
+ "hd_nmax": 20,
+ "hd_min_snr": 4.0,
+ "start_total_logN": 20.3,
+ "start_logN_floor": 14.0,
+ "starts": [
+  [
+   -4.7,
+   3.9,
+   0.0
+  ],
+  [
+   -5.1,
+   4.3,
+   4.0
+  ],
+  [
+   -4.3,
+   3.5,
+   -4.0
+  ]
+ ],
+ "zone_min_logN": 18.0,
+ "zone_half": 25.0,
+ "mask_thresh": -2.5,
+ "mask_min_run": 2,
+ "mask_grow": 2,
+ "mask_iter_1": 6,
+ "mask_iter_2": 3,
+ "inter_dbic": -10.0,
+ "blend_chi2pix": 4.0,
+ "profile_steps": [
+  -2,
+  -1,
+  1,
+  2
+ ],
+ "polish_dchi2": 0.5,
+ "syn_int_logN": [
+  12.5,
+  15.5
+ ],
+ "syn_int_beta": 1.5,
+ "syn_int_b": [
+  18.0,
+  40.0
+ ]
+}
