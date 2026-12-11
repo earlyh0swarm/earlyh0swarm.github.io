@@ -1,0 +1,32 @@
+{
+  "bundle_sha256": "d10c54dc3d358c06ec0ecd86b2d63b261217c05043117d5e70a6f83ab34344f1",
+  "finished_at": "2026-12-11T22:15:28Z",
+  "log_tail": "{\"product_sha256\": [\"4b3c627bc9baca6b1d867838cbcd4f44976acf545902177220768a2bfb25b14a\"], \"chi2_at_bestfit\": 586.476172428886}\n\n#0 building with \"default\" instance using docker driver\n\n#1 [internal] load build definition from Dockerfile\n#1 transferring dockerfile: 203B done\n#1 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.8-slim\n#2 ...\n\n#3 [auth] library/python:pull token for registry-1.docker.io\n#3 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.8-slim\n#2 DONE 0.9s\n\n#4 [internal] load .dockerignore\n#4 transferring context: 2B done\n#4 DONE 0.0s\n\n#5 [1/3] FROM docker.io/library/python:3.8-slim@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f\n#5 resolve docker.io/library/python:3.8-slim@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f done\n#5 sha256:314bc2fb0714b7807bf5699c98f0c73817e579799f2d91567ab7e9510f5601a5 1.75kB / 1.75kB done\n#5 sha256:b5f62925bd0f63f48cc8acd5e87d0c3a07e2f229cd2fb0a9586e68ed17f45ee3 5.25kB / 5.25kB done\n#5 sha256:302e3ee498053a7b5332ac79e8efebec16e900289fc1ecd1c754ce8fa047fcab 0B / 29.13MB 0.1s\n#5 sha256:030d7bdc20a63e3d22192b292d006a69fa3333949f536d62865d1bd0506685cc 0B / 3.51MB 0.1s\n#5 sha256:a3f1dfe736c5f959143f23d75ab522a60be2da902efac236f4fb2a153cc14a5d 0B / 14.53MB 0.1s\n#5 sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f 10.41kB / 10.41kB done\n#5 sha256:302e3ee498053a7b5332ac79e8efebec16e900289fc1ecd1c754ce8fa047fcab 29.13MB / 29.13MB 0.2s done\n#5 sha256:3971691a363796c39467aae4cdce6ef773273fe6bfc67154d01e1b589befb912 0B / 248B 0.2s\n#5 extracting sha256:302e3ee498053a7b5332ac79e8efebec16e900289fc1ecd1c754ce8fa047fcab\n#5 sha256:030d7bdc20a63e3d22192b292d006a69fa3333949f536d62865d1bd0506685cc 3.51MB / 3.51MB 0.2s done\n#5 sha256:a3f1dfe736c5f959143f23d75ab522a60be2da902efac236f4fb2a153cc14a5d 14.53MB / 14.53MB 0.3s done\n#5 sha256:3971691a363796c39467aae4cdce6ef773273fe6bfc67154d01e1b589befb912 248B / 248B 0.3s done\n#5 extracting sha256:302e3ee498053a7b5332ac79e8efebec16e900289fc1ecd1c754ce8fa047fcab 0.6s done\n#5 extracting sha256:030d7bdc20a63e3d22192b292d006a69fa3333949f536d62865d1bd0506685cc\n#5 extracting sha256:030d7bdc20a63e3d22192b292d006a69fa3333949f536d62865d1bd0506685cc 0.1s done\n#5 extracting sha256:a3f1dfe736c5f959143f23d75ab522a60be2da902efac236f4fb2a153cc14a5d 0.1s\n#5 extracting sha256:a3f1dfe736c5f959143f23d75ab522a60be2da902efac236f4fb2a153cc14a5d 0.3s done\n#5 extracting sha256:3971691a363796c39467aae4cdce6ef773273fe6bfc67154d01e1b589befb912\n#5 extracting sha256:3971691a363796c39467aae4cdce6ef773273fe6bfc67154d01e1b589befb912 done\n#5 DONE 1.4s\n\n#6 [2/3] RUN pip install --no-cache-dir numpy==1.24.4 scipy==1.10.1 pyyaml==6.0.2 sympy==1.13.3 mpmath==1.3.0 packaging==24.2 camb==1.6.0\n#6 1.541 Collecting numpy==1.24.4\n#6 1.583   Downloading numpy-1.24.4-cp38-cp38-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (17.3 MB)\n#6 1.936      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 17.3/17.3 MB 94.5 MB/s eta 0:00:00\n#6 2.193 Collecting scipy==1.10.1\n#6 2.204   Downloading scipy-1.10.1-cp38-cp38-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (34.5 MB)\n#6 2.439      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 34.5/34.5 MB 143.6 MB/s eta 0:00:00\n#6 2.541 Collecting pyyaml==6.0.2\n#6 2.554   Downloading PyYAML-6.0.2-cp38-cp38-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (746 kB)\n#6 2.559      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 746.5/746.5 kB 250.2 MB/s eta 0:00:00\n#6 2.609 Collecting sympy==1.13.3\n#6 2.618   Downloading sympy-1.13.3-py3-none-any.whl (6.2 MB)\n#6 2.682      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 6.2/6.2 MB 101.3 MB/s eta 0:00:00\n#6 2.715 Collecting mpmath==1.3.0\n#6 2.724   Downloading mpmath-1.3.0-py3-none-any.whl (536 kB)\n#6 2.726      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 536.2/536.2 kB 625.1 MB/s eta 0:00:00\n#6 2.756 Collecting packaging==24.2\n#6 2.765   Downloading packaging-24.2-py3-none-any.whl (65 kB)\n#6 2.766      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 65.5/65.5 kB 399.9 MB/s eta 0:00:00\n#6 2.802 Collecting camb==1.6.0\n#6 2.811   Downloading camb-1.6.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (2.1 MB)\n#6 2.830      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 124.0 MB/s eta 0:00:00\n#6 2.930 Installing collected packages: mpmath, sympy, pyyaml, packaging, numpy, scipy, camb\n#6 9.774 Successfully installed camb-1.6.0 mpmath-1.3.0 numpy-1.24.4 packaging-24.2 pyyaml-6.0.2 scipy-1.10.1 sympy-1.13.3\n#6 9.774 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv\n#6 9.873 \n#6 9.873 [notice] A new release of pip is available: 23.0.1 -> 25.0.1\n#6 9.873 [notice] To update, run: pip install --upgrade pip\n#6 DONE 10.3s\n\n#7 [3/3] WORKDIR /work\n#7 DONE 0.0s\n\n#8 exporting to image\n#8 exporting layers\n#8 exporting layers 0.7s done\n#8 writing image sha256:944043d24e28bc6a86918385a75042eea7703e1dbdd3f3774fbe0b65d65ea66a done\n#8 naming to docker.io/h0e-rerun/k0043:d10c54dc3d35 done\n#8 DONE 0.7s\n",
+  "mode": "product",
+  "object_id": "k0043",
+  "pass": true,
+  "runner": {
+    "image_digest": "sha256:944043d24e28bc6a86918385a75042eea7703e1dbdd3f3774fbe0b65d65ea66a",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48887104847
+  },
+  "started_at": "2026-12-11T22:14:52Z",
+  "tests": {
+    "data_hashes": {
+      "mismatches": [],
+      "pass": true
+    },
+    "product": {
+      "expected_sha256": [
+        "508ac37084569e20f28591bcdb91a60ff89622cd56b8ecb19242b677b605eb9b"
+      ],
+      "got_sha256": [
+        "4b3c627bc9baca6b1d867838cbcd4f44976acf545902177220768a2bfb25b14a"
+      ],
+      "match_by": "numeric",
+      "max_rel_diff": 3.787506140726712e-10,
+      "pass": true,
+      "tolerance": 1e-06
+    }
+  }
+}
