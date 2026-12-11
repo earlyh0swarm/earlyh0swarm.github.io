@@ -1,0 +1,102 @@
+# check of c0015 (product:nuclear-rates, d(p,gamma)3He) -- analysis-independent by DATA SELECTION.
+# Every choice below is fixed before any fit to real data (pre-registered with intends: check, target c0015).
+# Data are read from /data (exfor/*.x4 at IAEA-NDS/exfor_master @02d27ae6, products/luna2020_sfactor.csv = c0001).
+
+selection:
+  rule: >-
+    Keep only datasets whose own raw EXFOR entry documents its systematic (normalisation) uncertainty.
+    Drop a dataset whose entry states that no information on its uncertainty sources exists, because its
+    normalisation uncertainty, and so its weight in a fit with normalisation nuisances, would have to be
+    invented by the fitter rather than taken from the measurement.
+  applied_to_the_9_datasets_of_c0015:
+    dropped:
+      - {name: Bailey1970, file: exfor/C1637.x4, why: "C1637001 ERR-ANALYS: (DATA-ERR) No details on sources of uncertainties; STATUS CURVE (read from Fig. 1); c0015 had to ASSUME 5 pct, k0037/k0035 10 pct"}
+      - {name: Mazumdar2019, file: exfor/D6371.x4, why: "D6371001 ERR-ANALYS: (DATA-ERR) No information on source of uncertainties; STATUS CURVE (read from Fig. 5); c0015 had to ASSUME 5 pct, k0037/k0035 10 pct"}
+    kept: [Casella2002, Schmid1997, Ma1997, Zylstra2020, Tisma2019, Turkat2021, LUNA2020]
+  not_a_reason: "The rule uses only the BIB text of the raw files; it was not chosen by its effect on S0 or the rate."
+  e_max_MeV: 0.400            # E_cm <= 0.4 MeV, as the target (the Gamow window for T9 <= 0.5 lies below ~0.25 MeV)
+
+physics:
+  m_p_MeV: 938.272088         # CODATA 2018
+  m_d_MeV: 1875.612943        # CODATA 2018
+  alpha: 7.2973525693e-3
+  lab_to_cm: "E_cm = E_lab(p) * m_d / (m_p + m_d)"
+  screening: none
+
+datasets:   # 85 points expected (51+7+4+1+4+5+13)
+  - {name: Casella2002, file: exfor/A0430.x4, subent: A0430003, energy: EN-CM, value: DATA, stat: ERR-S,
+     norm: [{label: sys, frac_linear_in_E: [[2.52, 0.053], [21.23, 0.036]]}]}   # ERR-SYS 5.3 pct at 2.52 keV .. 3.6 pct at 21.23 keV, one nuisance
+  - {name: Schmid1997, file: exfor/C0405.x4, subent: C0405009, energy: "EN-MIN/EN-MAX lab midpoint -> cm", value: DATA,
+     stat_frac_of_measured: 0.0283,           # ERR-T 9 pct minus the BIB systematics 1, 6, 6 pct in quadrature
+     norm: [{label: sys, frac: 0.0854}]}
+  - {name: Ma1997, file: exfor/C0539.x4, subent: C0539006, energy: EN-CM, value: "DATA-CM 2 (B*EV)", stat: "ERR-S 2",
+     norm: [{label: sys, frac: 0.09}]}
+  - {name: Zylstra2020, file: exfor/C2569.x4, subent: C2569002, energy: EN-CM, value: DATA, stat: ERR-S,
+     norm: [{label: sys, frac: "ERR-SYS/DATA"}]}
+  - {name: Tisma2019, file: exfor/D0969.x4, subent: D0969005, energy: EN-CM, value: DATA, stat: ERR-S,
+     norm: [{label: sys, frac: 0.0894}]}      # D0969001 ERR-1 4 pct (+) ERR-2 8 pct
+  - {name: Turkat2021, file: exfor/O2556.x4, subent: O2556004, energy: EN-CM, value: DATA, stat: "ERR-S (percent)",
+     norm: [{label: common, frac: 0.1327},    # O2556002 COMMON ERR-2..ERR-7 in quadrature
+            {label: sample3, frac: 0.08, flag: 1},
+            {label: sample4, frac: 0.05, flag: 2}]}
+  - {name: LUNA2020, file: products/luna2020_sfactor.csv, from_claim: c0001, stat: stat_eV_b,
+     norm: [{label: sys_per_point, column: sys_frac}]}   # one fully correlated nuisance with per-point fractions
+
+model:
+  sfactor: "cubic polynomial S(E) = a0 + a1 E + a2 E^2 + a3 E^3, E = E_cm in MeV, S in eV b, flat (no) priors"
+
+error_model:
+  statistical: "quoted absolute errors (Schmid: 2.83 pct of the measured value), uncorrelated"
+  normalisations: >-
+    each systematic source is a N(0,1) nuisance that scales the MODEL (g_i = fractional systematic of point i);
+    integrated out analytically: C_k = diag(stat^2) + v_k diag(m^2) + M G_k G_k^T M, M = diag(model)
+  excess_scatter: >-
+    one fractional, model-scaled, uncorrelated variance v_k = s_k^2 per dataset with n_k >= 4 points
+    (Casella, Schmid, Ma, Tisma, Turkat, LUNA); Zylstra (1 point) has none. s_k in [0, 0.5].
+  estimator: >-
+    alternating fixed point. (a) for each eligible dataset, s_k maximises that dataset's Gaussian marginal
+    log-likelihood -0.5*(ln det C_k + r_k^T C_k^-1 r_k) at the current model (grid of 201 values of s in [0, 0.5],
+    then bisection of the score d lnL/dv, v = s^2, between the neighbouring grid points; s = 0 if the score at 0
+    already points down); (b) the S coefficients are the generalised-least-squares solution
+    with C evaluated at the previous iterate's model (iterated GLS, the o0014 'C2' estimator).
+    Start: stat-only weighted least squares, s = 0. Stop when every coefficient changes by < 1e-12 relative
+    and every s_k by < 1e-10, at most 500 iterations.
+  uncertainty: "(P^T C^-1 P)^-1 at the fixed point; no global chi2 scale"
+
+rate:
+  formula: "N_A<sigma v> = N_A sqrt(8/(pi mu)) (kT)^-3/2 Int S(E) exp(-sqrt(E_G/E) - E/kT) dE, E_G = 2 mu c^2 (pi alpha)^2"
+  constants: {N_A: 6.02214076e23, MeV_erg: 1.602176634e-6, c_cm_s: 2.99792458e10, k_MeV_per_GK: 0.08617333262}
+  integration: "composite Gauss-Legendre (24 nodes) on 400 equal panels over E in [0, E0 + 30 Delta], Delta = 4 sqrt(E0 kT/3); linear in the coefficients"
+  error: "sqrt(J^T Cov J), J = rate of each monomial"
+  t9_grid: "10**(-3 + 0.05 k), k = 0..66 (T9 0.001 .. 1.995); above T9 ~ 1 the integrand reaches beyond 0.4 MeV (cubic extrapolation)"
+  digits: 10
+
+metric:   # rules v1.3.18, exactly
+  name: max_frac_dev_over_quoted_err
+  definition: >-
+    maximum, over the producer's (c0015's) tabulated temperatures with 0.05 <= T9 <= 0.5, of
+    |R_check/R_claim - 1| / sqrt(e_claim^2 + e_check^2), where e are the two tables' quoted fractional 1-sigma
+    rate errors at that T9. My table is computed on the same T9 values (no interpolation).
+  agreement: "< 1"
+
+validation:   # synthetic data on the real 85-point grid and quoted errors, through the identical fit code
+  truths:
+    T1_cubic: "S = 0.21179 + 5.84194 E + 5.45632 E^2 - 8 E^3 (c0015's published quadratic minus 8 E^3)"
+    T2_marcucci_shape: "Marcucci 2016 S(E) from c0012 (truth SHAPE only, never in a fit): log-log linear interpolation between table points, linear in E below 10 keV from the 10 and 20 keV points (S(0) = 0.217)"
+  injection:
+    normalisations: "all nuisances drawn from N(0,1), scaling the truth"
+    statistical: "N(0, quoted absolute error); Schmid 2.83 pct of the truth (the fit recomputes it from the synthetic value)"
+    excess: {LUNA2020: 0.015, Schmid1997: 0.055, Ma1997: 0.033, Turkat2021: 0.16, Casella2002: 0.0, Tisma2019: 0.0, Zylstra2020: 0.0}
+  seeds: [1, 2, 3, 4, 5, 6, 7, 8]      # numpy default_rng(seed + 1000 * truth_index)
+  realisations_per_seed: 100
+  judged:
+    T1_cubic: [S0, rate_T9_0.05, rate_T9_0.1, rate_T9_0.2, rate_T9_0.5]
+    T2_marcucci_shape: [rate_T9_0.05, rate_T9_0.1, rate_T9_0.2, rate_T9_0.5]   # S0 shown, not judged (non-polynomial truth, S(0) set by an extrapolation convention)
+  pass: "for every judged quantity over all 800 realisations: |mean pull| <= 0.25 and 0.85 <= std(pull) <= 1.20; at most 1 pct of fits fail to converge"
+  if_failed: "no check is posted; one pre-registered observation says what failed"
+
+variants:   # shown only, never the product, run after the primary
+  V1_quadratic: "degree 2"
+  V2_no_excess: "no excess-scatter terms"
+  V3_schmid_as_cm: "Schmid bins read as c.m."
+  V4_emax_0p3: "E_cm <= 0.3 MeV"

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Hub contract: bash /bundle/run.sh spotcheck ; attachments in /bundle (read-only), data in /data, outputs in /work (cwd).
+set -euo pipefail
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA="${H0E_DATA:-/data}"
+OUT="${H0E_WORK:-$(pwd)}"
+MODE="${1:-spotcheck}"
+case "$MODE" in
+  spotcheck) python3 -I "$HERE/dpg_sel.py" fit --data "$DATA" --out "$OUT" --spotcheck ;;
+  fit)       python3 -I "$HERE/dpg_sel.py" fit --data "$DATA" --out "$OUT" ;;
+  validate)  python3 -I "$HERE/dpg_sel.py" validate --data "$DATA" --out "$OUT" ;;
+  *) echo "usage: run.sh spotcheck|fit|validate" >&2; exit 2 ;;
+esac

@@ -1,0 +1,594 @@
+#!/usr/bin/env python3
+"""d(p,gamma)3He S-factor fit and thermonuclear rate table; check of c0015 with a documented-uncertainty
+data selection (config.yaml). Own code: numpy only. Modes:
+  fit       --data DIR --out DIR [--variant V1_quadratic|V2_no_excess|V3_schmid_as_cm|V4_emax_0p3] [--spotcheck]
+  validate  --data DIR --out DIR [--per-seed N]
+  compare   --mine TABLE --claim TABLE
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import sys
+
+import numpy as np
+
+# ---------------------------------------------------------------- constants (config.yaml: physics, rate)
+M_P = 938.272088
+M_D = 1875.612943
+ALPHA = 7.2973525693e-3
+N_A = 6.02214076e23
+MEV_ERG = 1.602176634e-6
+C_CM_S = 2.99792458e10
+K_MEV_PER_GK = 0.08617333262
+MU_MEV = M_P * M_D / (M_P + M_D)
+E_G = 2.0 * MU_MEV * (math.pi * ALPHA) ** 2          # Gamow energy, MeV
+LAB_TO_CM = M_D / (M_P + M_D)
+E_MAX = 0.400
+EXCESS_MIN_POINTS = 4
+S_MAX = 0.5
+T9_GRID = [float("%.6g" % (10.0 ** (-3.0 + 0.05 * k))) for k in range(67)]
+T9_VAL = [0.05, 0.1, 0.2, 0.5]
+
+# ---------------------------------------------------------------- EXFOR reader (own)
+
+
+def _num(tok):
+    tok = tok.strip()
+    if not tok:
+        return None
+    try:
+        return float(tok)
+    except ValueError:
+        # EXFOR exponent without 'E', e.g. 1.23+4
+        for i in range(len(tok) - 1, 0, -1):
+            if tok[i] in "+-" and tok[i - 1] not in "eE":
+                return float(tok[:i] + "e" + tok[i:])
+        raise
+
+
+def read_subentry(path, subent):
+    """Return (names, rows) of the DATA block of one subentry; names include the pointer char ('DATA-CM 2')."""
+    with open(path, "r", encoding="latin-1") as f:
+        lines = [ln.rstrip("\n") for ln in f]
+    i = 0
+    tag = "SUBENT        " + subent
+    while i < len(lines) and not lines[i].startswith(tag):
+        i += 1
+    if i == len(lines):
+        raise ValueError("subentry %s not in %s" % (subent, path))
+    while not lines[i].startswith("DATA "):
+        if lines[i].startswith("ENDSUBENT"):
+            raise ValueError("no DATA in %s" % subent)
+        i += 1
+    ncol = int(lines[i][11:22])
+    nrow = int(lines[i][22:33])
+    nlines = (ncol + 5) // 6
+    hdr = []
+    for j in range(nlines):
+        hdr.append(lines[i + 1 + j].ljust(66))
+    names = []
+    for c in range(ncol):
+        ln = hdr[c // 6]
+        fld = ln[(c % 6) * 11:(c % 6) * 11 + 11]
+        nm = fld[:10].strip()
+        ptr = fld[10:11].strip()
+        names.append(nm + (" " + ptr if ptr else ""))
+    k = i + 1 + 2 * nlines
+    rows = []
+    for r in range(nrow):
+        vals = []
+        for j in range(nlines):
+            ln = lines[k + r * nlines + j].ljust(66)
+            for c in range(6):
+                if len(vals) < ncol:
+                    vals.append(_num(ln[c * 11:c * 11 + 11]))
+        rows.append(vals)
+    if not lines[k + nrow * nlines].startswith("ENDDATA"):
+        raise ValueError("row count mismatch in %s" % subent)
+    return names, rows
+
+
+def col(names, rows, name):
+    j = names.index(name)
+    return [r[j] for r in rows]
+
+
+# ---------------------------------------------------------------- data set (config.yaml: datasets)
+
+
+class Dataset:
+    def __init__(self, name, E, y, stat, G, stat_frac=None):
+        self.name = name
+        self.E = np.asarray(E, float)         # E_cm, MeV
+        self.y = np.asarray(y, float)         # S, eV b
+        self.stat = np.asarray(stat, float)   # absolute 1 sigma, eV b
+        self.G = np.asarray(G, float).reshape(len(E), -1)   # fractional systematic per nuisance
+        self.stat_frac = stat_frac            # Schmid: stat = frac * measured value
+
+    def with_y(self, y):
+        st = self.stat if self.stat_frac is None else self.stat_frac * np.asarray(y, float)
+        return Dataset(self.name, self.E, y, st, self.G, self.stat_frac)
+
+
+def load_data(data_dir, schmid_cm=False, e_max=E_MAX):
+    ex = os.path.join(data_dir, "exfor")
+    out = []
+    # Casella 2002 (LUNA), S factor, c.m.
+    n, r = read_subentry(os.path.join(ex, "A0430.x4"), "A0430003")
+    E = np.array(col(n, r, "EN-CM")) / 1000.0
+    y = np.array(col(n, r, "DATA"))
+    st = np.array(col(n, r, "ERR-S"))
+    f = 0.053 + (np.array(col(n, r, "EN-CM")) - 2.52) * (0.036 - 0.053) / (21.23 - 2.52)
+    out.append(Dataset("Casella2002", E, y, st, f[:, None]))
+    # Schmid 1997, bins of lab proton energy
+    n, r = read_subentry(os.path.join(ex, "C0405.x4"), "C0405009")
+    mid = 0.5 * (np.array(col(n, r, "EN-MIN")) + np.array(col(n, r, "EN-MAX"))) / 1000.0
+    E = mid if schmid_cm else mid * LAB_TO_CM
+    y = np.array(col(n, r, "DATA"))
+    out.append(Dataset("Schmid1997", E, y, 0.0283 * y, np.full((len(E), 1), 0.0854), stat_frac=0.0283))
+    # Ma 1997, S factor (pointer 2)
+    n, r = read_subentry(os.path.join(ex, "C0539.x4"), "C0539006")
+    E = np.array(col(n, r, "EN-CM")) / 1000.0
+    y = np.array(col(n, r, "DATA-CM 2"))
+    st = np.array(col(n, r, "ERR-S 2"))
+    out.append(Dataset("Ma1997", E, y, st, np.full((len(E), 1), 0.09)))
+    # Zylstra 2020, one point
+    n, r = read_subentry(os.path.join(ex, "C2569.x4"), "C2569002")
+    E = np.array(col(n, r, "EN-CM")) / 1000.0
+    y = np.array(col(n, r, "DATA"))
+    st = np.array(col(n, r, "ERR-S"))
+    fs = np.array(col(n, r, "ERR-SYS")) / y
+    out.append(Dataset("Zylstra2020", E, y, st, fs[:, None]))
+    # Tisma 2019
+    n, r = read_subentry(os.path.join(ex, "D0969.x4"), "D0969005")
+    E = np.array(col(n, r, "EN-CM")) / 1000.0
+    y = np.array(col(n, r, "DATA"))
+    st = np.array(col(n, r, "ERR-S"))
+    out.append(Dataset("Tisma2019", E, y, st, np.full((len(E), 1), math.sqrt(0.04 ** 2 + 0.08 ** 2))))
+    # Turkat 2021, averaged 55/90 deg; ERR-S in percent; common + per-sample nuisances
+    n, r = read_subentry(os.path.join(ex, "O2556.x4"), "O2556004")
+    E = np.array(col(n, r, "EN-CM")) / 1000.0
+    y = np.array(col(n, r, "DATA"))
+    st = np.array(col(n, r, "ERR-S")) / 100.0 * y
+    flag = np.array(col(n, r, "FLAG"))
+    G = np.zeros((len(E), 3))
+    G[:, 0] = math.sqrt(10.0 ** 2 + 4.6 ** 2 + 3.0 ** 2 + 6.0 ** 2 + 3.0 ** 2 + 1.0 ** 2) / 100.0
+    G[flag == 1, 1] = 0.08
+    G[flag == 2, 2] = 0.05
+    out.append(Dataset("Turkat2021", E, y, st, G))
+    # LUNA 2020 (c0001 transcription)
+    E, y, st, sf = [], [], [], []
+    with open(os.path.join(data_dir, "products", "luna2020_sfactor.csv")) as fh:
+        hdr = None
+        for ln in fh:
+            if ln.startswith("#") or not ln.strip():
+                continue
+            parts = [p.strip() for p in ln.strip().split(",")]
+            if hdr is None:
+                hdr = parts
+                continue
+            d = dict(zip(hdr, parts))
+            E.append(float(d["E_cm_keV"]) / 1000.0)
+            y.append(float(d["S_eV_b"]))
+            st.append(float(d["stat_eV_b"]))
+            sf.append(float(d["sys_frac"]))
+    out.append(Dataset("LUNA2020", E, y, st, np.array(sf)[:, None]))
+    # energy cut
+    cut = []
+    for d in out:
+        m = d.E <= e_max + 1e-12
+        cut.append(Dataset(d.name, d.E[m], d.y[m], d.stat[m], d.G[m], d.stat_frac))
+    return [d for d in cut if len(d.E) > 0]
+
+
+# ---------------------------------------------------------------- fit (config.yaml: error_model)
+
+
+def design(E, deg):
+    return np.vander(np.asarray(E, float), deg + 1, increasing=True)
+
+
+def cov_block(d, m, v):
+    MG = d.G * m[:, None]
+    return np.diag(d.stat ** 2 + v * m ** 2) + MG @ MG.T
+
+
+def nll_block(d, m, v):
+    C = cov_block(d, m, v)
+    r = d.y - m
+    sign, logdet = np.linalg.slogdet(C)
+    if sign <= 0:
+        return float("inf")
+    return 0.5 * (logdet + float(r @ np.linalg.solve(C, r)))
+
+
+def best_s(d, m):
+    """Maximise the dataset's marginal likelihood in s in [0, S_MAX]: grid of 201, then bisection on the score in v = s^2.
+    C(v) = B (K + v I) B with B = diag(m), K = B^-1 A B^-1, so with K = U diag(lam) U^T the likelihood is
+    a cheap scalar function of v (identical to nll_block up to rounding)."""
+    A = cov_block(d, m, 0.0)
+    K = A / np.outer(m, m)
+    lam, U = np.linalg.eigh(0.5 * (K + K.T))
+    z2 = (U.T @ ((d.y - m) / m)) ** 2
+    c0 = 2.0 * float(np.sum(np.log(np.abs(m))))
+
+    def f(s):
+        q = lam + s * s
+        return 0.5 * (c0 + float(np.sum(np.log(q))) + float(np.sum(z2 / q)))
+    def dfdv(v):
+        q = lam + v
+        return 0.5 * float(np.sum(1.0 / q - z2 / (q * q)))
+    grid = [S_MAX * i / 200.0 for i in range(201)]
+    vals = [f(x) for x in grid]
+    i = min(range(len(grid)), key=lambda k: (vals[k], k))
+    lo = grid[max(i - 1, 0)] ** 2
+    hi = grid[min(i + 1, len(grid) - 1)] ** 2
+    if i == 0 and dfdv(0.0) >= 0.0:
+        return 0.0
+    if not (dfdv(lo) < 0.0 < dfdv(hi)):
+        return grid[i]
+    for _ in range(200):          # bisection on the score d(-lnL)/dv: precise to rounding
+        mid = 0.5 * (lo + hi)
+        if mid <= lo or mid >= hi:
+            break
+        if dfdv(mid) < 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return math.sqrt(0.5 * (lo + hi))
+
+
+def fit(datasets, deg=3, excess=True, max_iter=500):
+    E = np.concatenate([d.E for d in datasets])
+    y = np.concatenate([d.y for d in datasets])
+    P = design(E, deg)
+    st = np.concatenate([d.stat for d in datasets])
+    W = 1.0 / st ** 2
+    theta = np.linalg.solve(P.T @ (P * W[:, None]), P.T @ (W * y))
+    s = {d.name: 0.0 for d in datasets}
+    elig = [d.name for d in datasets if excess and len(d.E) >= EXCESS_MIN_POINTS]
+    offs = np.cumsum([0] + [len(d.E) for d in datasets])
+    converged = False
+    for it in range(max_iter):
+        m = P @ theta
+        s_new = dict(s)
+        for k, d in enumerate(datasets):
+            if d.name in elig:
+                s_new[d.name] = best_s(d, m[offs[k]:offs[k + 1]])
+        # GLS with C at the current model
+        F = np.zeros((deg + 1, deg + 1))
+        b = np.zeros(deg + 1)
+        for k, d in enumerate(datasets):
+            sl = slice(offs[k], offs[k + 1])
+            C = cov_block(d, m[sl], s_new[d.name] ** 2)
+            Pk = P[sl]
+            CiP = np.linalg.solve(C, Pk)
+            F += Pk.T @ CiP
+            b += CiP.T @ d.y
+        th_new = np.linalg.solve(F, b)
+        dth = np.max(np.abs(th_new - theta) / np.maximum(np.abs(th_new), 1e-300))
+        ds = max(abs(s_new[k2] - s[k2]) for k2 in s)
+        theta, s = th_new, s_new
+        if dth < 1e-12 and ds < 1e-10:
+            converged = True
+            break
+    # final covariance at the fixed point
+    m = P @ theta
+    F = np.zeros((deg + 1, deg + 1))
+    chi2 = 0.0
+    chi2_k = {}
+    nll = 0.0
+    for k, d in enumerate(datasets):
+        sl = slice(offs[k], offs[k + 1])
+        C = cov_block(d, m[sl], s[d.name] ** 2)
+        F += P[sl].T @ np.linalg.solve(C, P[sl])
+        r = d.y - m[sl]
+        c2 = float(r @ np.linalg.solve(C, r))
+        chi2_k[d.name] = c2
+        chi2 += c2
+        nll += nll_block(d, m[sl], s[d.name] ** 2)
+    cov = np.linalg.inv(F)
+    cov = 0.5 * (cov + cov.T)
+    return {"theta": theta, "cov": cov, "s": s, "chi2": chi2, "chi2_k": chi2_k, "npts": int(len(y)),
+            "deg": deg, "iterations": it + 1, "converged": converged, "neg2lnL": 2.0 * nll}
+
+
+# ---------------------------------------------------------------- rate (config.yaml: rate)
+
+
+def _gl(n=24):
+    x, w = np.polynomial.legendre.leggauss(n)
+    return x, w
+
+
+_GLX, _GLW = _gl(24)
+
+
+def gamow(t9):
+    kT = K_MEV_PER_GK * t9
+    E0 = (E_G * kT * kT / 4.0) ** (1.0 / 3.0)
+    D = 4.0 * math.sqrt(E0 * kT / 3.0)
+    return kT, E0, D
+
+
+def nodes(t9, panels=400):
+    kT, E0, D = gamow(t9)
+    top = E0 + 30.0 * D
+    edges = np.linspace(0.0, top, panels + 1)
+    a = edges[:-1][:, None]
+    b = edges[1:][:, None]
+    x = (0.5 * (b - a) * _GLX[None, :] + 0.5 * (a + b)).ravel()
+    w = (0.5 * (b - a) * _GLW[None, :]).ravel()
+    return kT, x, w
+
+
+def prefactor(kT):
+    mu_g = MU_MEV * MEV_ERG / C_CM_S ** 2
+    kT_erg = kT * MEV_ERG
+    return N_A * math.sqrt(8.0 / (math.pi * mu_g)) * kT_erg ** -1.5 * 1e-30 * MEV_ERG * MEV_ERG
+
+
+def monomial_rates(t9, deg):
+    kT, x, w = nodes(t9)
+    g = np.exp(-np.sqrt(E_G / x) - x / kT)
+    pf = prefactor(kT)
+    return np.array([pf * float(np.sum(w * g * x ** j)) for j in range(deg + 1)])
+
+
+def rate_of_function(t9, S):
+    kT, x, w = nodes(t9)
+    g = np.exp(-np.sqrt(E_G / x) - x / kT)
+    return prefactor(kT) * float(np.sum(w * g * S(x)))
+
+
+def rate_table(theta, cov, t9s):
+    deg = len(theta) - 1
+    rows = []
+    for t in t9s:
+        J = monomial_rates(t, deg)
+        R = float(J @ theta)
+        sR = math.sqrt(max(float(J @ cov @ J), 0.0))
+        rows.append((t, R, sR))
+    return rows
+
+
+def write_table(path, res, rows, label):
+    th = res["theta"]
+    with open(path, "w") as f:
+        f.write("# d(p,gamma)3He thermonuclear rate N_A<sigma v> [cm^3 mol^-1 s^-1] (check of c0015, %s)\n" % label)
+        f.write("# fit: %d points E_cm<=%.3f MeV, documented-uncertainty selection (Bailey 1970, Mazumdar 2019 dropped)\n"
+                % (res["npts"], res.get("e_max", E_MAX)))
+        f.write("# S(E) polynomial degree %d [eV b, E_cm in MeV]: %s\n"
+                % (res["deg"], " ".join("a%d=%.6g" % (j, th[j]) for j in range(len(th)))))
+        f.write("# S0 = %.5f +- %.5f eV b; chi2_data = %.3f for %d points\n"
+                % (th[0], math.sqrt(res["cov"][0, 0]), res["chi2"], res["npts"]))
+        f.write("# columns: T9  rate  sigma_rate (1 sigma, linear propagation of the fit covariance)\n")
+        for t, R, sR in rows:
+            f.write("%.6g %.9e %.9e\n" % (t, R, sR))
+
+
+# ---------------------------------------------------------------- comparison (config.yaml: metric)
+
+
+def read_table(path):
+    out = []
+    with open(path) as f:
+        for ln in f:
+            if ln.startswith("#") or not ln.strip():
+                continue
+            p = ln.split()
+            out.append((float(p[0]), float(p[1]), float(p[2])))
+    return out
+
+
+def metric(mine, claim):
+    mt = {round(math.log10(t), 4): (R, s) for t, R, s in mine}
+    best = (-1.0, None)
+    per = []
+    seen = set()
+    for t, R, s in claim:
+        if t < 0.05 or t > 0.5:
+            continue
+        key = round(math.log10(t), 4)
+        if key in seen:
+            continue      # c0015's table repeats one row
+        seen.add(key)
+        if key not in mt:
+            raise ValueError("T9 %g of the claim not in my grid" % t)
+        Rm, sm = mt[key]
+        x = abs(Rm / R - 1.0) / math.sqrt((s / R) ** 2 + (sm / Rm) ** 2)
+        per.append({"T9": t, "ratio": Rm / R, "e_claim": s / R, "e_check": sm / Rm, "dev_over_err": x})
+        if x > best[0]:
+            best = (x, t)
+    return {"max_frac_dev_over_quoted_err": best[0], "at_T9": best[1], "n_T9": len(per), "per_T9": per}
+
+
+# ---------------------------------------------------------------- validation (config.yaml: validation)
+
+
+def marcucci_truth(data_dir):
+    E, S = [], []
+    with open(os.path.join(data_dir, "products", "marcucci2016_sfactor.csv")) as fh:
+        hdr = None
+        for ln in fh:
+            if ln.startswith("#") or not ln.strip():
+                continue
+            parts = [p.strip() for p in ln.strip().split(",")]
+            if hdr is None:
+                hdr = parts
+                continue
+            d = dict(zip(hdr, parts))
+            E.append(float(d["E_cm_keV"]) / 1000.0)
+            S.append(float(d["S_eV_b"]))
+    E = np.array(E)
+    S = np.array(S)
+    lE, lS = np.log(E), np.log(S)
+    slope = (S[1] - S[0]) / (E[1] - E[0])
+
+    def f(x):
+        x = np.asarray(x, float)
+        out = np.empty_like(x)
+        lo = x < E[0]
+        out[lo] = S[0] + slope * (x[lo] - E[0])
+        hi = ~lo
+        out[hi] = np.exp(np.interp(np.log(x[hi]), lE, lS))   # beyond 2 MeV: flat (irrelevant for T9 <= 0.5)
+        return out
+    return f, float(S[0] - slope * E[0])
+
+
+def cubic_truth():
+    c = [0.21179, 5.84194, 5.45632, -8.0]
+
+    def f(x):
+        x = np.asarray(x, float)
+        return c[0] + c[1] * x + c[2] * x ** 2 + c[3] * x ** 3
+    return f, c[0]
+
+
+EXCESS_INJ = {"LUNA2020": 0.015, "Schmid1997": 0.055, "Ma1997": 0.033, "Turkat2021": 0.16,
+              "Casella2002": 0.0, "Tisma2019": 0.0, "Zylstra2020": 0.0}
+
+
+def synth(datasets, S, rng):
+    out = []
+    for d in datasets:
+        t = S(d.E)
+        a = rng.standard_normal(d.G.shape[1])
+        scale = 1.0 + d.G @ a
+        st = d.stat if d.stat_frac is None else d.stat_frac * t
+        y = t * scale + st * rng.standard_normal(len(t)) + EXCESS_INJ[d.name] * t * rng.standard_normal(len(t))
+        out.append(d.with_y(y))
+    return out
+
+
+def validate(data_dir, out_dir, per_seed=100, seeds=(1, 2, 3, 4, 5, 6, 7, 8)):
+    real = load_data(data_dir)
+    truths = [("T1_cubic", cubic_truth(), True), ("T2_marcucci_shape", marcucci_truth(data_dir), False)]
+    J = {t: monomial_rates(t, 3) for t in T9_VAL}
+    report = {"n_points": int(sum(len(d.E) for d in real)), "truths": {}}
+    ok_all = True
+    for ti, (tname, (S, S0), judge_s0) in enumerate(truths):
+        Rtrue = {t: rate_of_function(t, S) for t in T9_VAL}
+        pulls = {q: [] for q in ["S0"] + ["rate_T9_%g" % t for t in T9_VAL]}
+        nfail = 0
+        for seed in seeds:
+            rng = np.random.default_rng(seed + 1000 * ti)
+            for _ in range(per_seed):
+                ds = synth(real, S, rng)
+                try:
+                    r = fit(ds)
+                except Exception:
+                    nfail += 1
+                    continue
+                if not r["converged"]:
+                    nfail += 1
+                    continue
+                pulls["S0"].append((r["theta"][0] - S0) / math.sqrt(r["cov"][0, 0]))
+                for t in T9_VAL:
+                    R = float(J[t] @ r["theta"])
+                    sR = math.sqrt(float(J[t] @ r["cov"] @ J[t]))
+                    pulls["rate_T9_%g" % t].append((R - Rtrue[t]) / sR)
+        ntot = per_seed * len(seeds)
+        summ = {}
+        ok = nfail <= 0.01 * ntot
+        for q, v in pulls.items():
+            v = np.array(v)
+            mean = float(np.mean(v))
+            sd = float(np.std(v, ddof=1))
+            judged = (q != "S0") or judge_s0
+            passed = (abs(mean) <= 0.25 and 0.85 <= sd <= 1.20)
+            summ[q] = {"mean_pull": mean, "mc_err_mean": sd / math.sqrt(len(v)), "std_pull": sd,
+                       "cover68": float(np.mean(np.abs(v) <= 1.0)), "judged": judged,
+                       "pass": passed if judged else None}
+            if judged and not passed:
+                ok = False
+        report["truths"][tname] = {"S0_true": S0, "rate_true": {"%g" % t: Rtrue[t] for t in T9_VAL},
+                                   "n_fits": ntot, "n_failed": nfail, "quantities": summ, "pass": ok}
+        ok_all = ok_all and ok
+    report["pass"] = ok_all
+    report["thresholds"] = "|mean pull| <= 0.25, 0.85 <= std <= 1.20, <= 1 pct failed fits"
+    with open(os.path.join(out_dir, "validation.json"), "w") as f:
+        json.dump(report, f, indent=1, sort_keys=True)
+    return report
+
+
+# ---------------------------------------------------------------- main
+
+
+VARIANTS = {"V1_quadratic": dict(deg=2), "V2_no_excess": dict(excess=False),
+            "V3_schmid_as_cm": dict(schmid_cm=True), "V4_emax_0p3": dict(e_max=0.3)}
+
+
+def run_fit(data_dir, variant=None):
+    opt = dict(deg=3, excess=True, schmid_cm=False, e_max=E_MAX)
+    if variant:
+        opt.update(VARIANTS[variant])
+    ds = load_data(data_dir, schmid_cm=opt["schmid_cm"], e_max=opt["e_max"])
+    res = fit(ds, deg=opt["deg"], excess=opt["excess"])
+    res["e_max"] = opt["e_max"]
+    res["per_dataset_n"] = {d.name: int(len(d.E)) for d in ds}
+    return res
+
+
+def summary(res, rows):
+    th = res["theta"]
+    out = {"S0_eV_b": float(th[0]), "S0_sigma": math.sqrt(float(res["cov"][0, 0])),
+           "coefficients": [float(x) for x in th], "cov": [[float(x) for x in r] for r in res["cov"]],
+           "excess_s": {k: float(v) for k, v in res["s"].items()}, "chi2_data": res["chi2"],
+           "chi2_by_dataset": res["chi2_k"], "n_points": res["npts"], "per_dataset_n": res["per_dataset_n"],
+           "neg2lnL_marginal": res["neg2lnL"], "iterations": res["iterations"], "converged": res["converged"]}
+    out["rate_at"] = {}
+    for t in T9_VAL:
+        J = monomial_rates(t, res["deg"])
+        R = float(J @ th)
+        out["rate_at"]["%g" % t] = [R, math.sqrt(float(J @ res["cov"] @ J))]
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["fit", "validate", "compare"])
+    ap.add_argument("--data", default="/data")
+    ap.add_argument("--out", default=".")
+    ap.add_argument("--variant", default=None)
+    ap.add_argument("--spotcheck", action="store_true")
+    ap.add_argument("--per-seed", type=int, default=100)
+    ap.add_argument("--mine")
+    ap.add_argument("--claim")
+    a = ap.parse_args(argv)
+    if a.mode == "compare":
+        print(json.dumps(metric(read_table(a.mine), read_table(a.claim)), indent=1))
+        return 0
+    if a.mode == "validate":
+        rep = validate(a.data, a.out, per_seed=a.per_seed)
+        print(json.dumps({k: {q: (v["mean_pull"], v["std_pull"]) for q, v in t["quantities"].items()}
+                          for k, t in rep["truths"].items()}, indent=1))
+        print("PASS" if rep["pass"] else "FAIL")
+        return 0
+    res = run_fit(a.data, a.variant)
+    rows = rate_table(res["theta"], res["cov"], T9_GRID)
+    name = "rate_table.txt" if not a.variant else "rate_table_%s.txt" % a.variant
+    path = os.path.join(a.out, name)
+    write_table(path, res, rows, a.variant or "primary")
+    with open(path, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    summ = summary(res, rows)
+    summ["product_sha256"] = sha
+    if a.spotcheck:
+        sc = {"product_sha256": sha, "product_file": name, "chi2_at_bestfit": res["chi2"],
+              "S0_eV_b": float(res["theta"][0]), "converged": res["converged"]}
+        with open(os.path.join(a.out, "spotcheck.json"), "w") as f:
+            json.dump(sc, f, indent=1, sort_keys=True)
+        print(json.dumps(sc))
+    else:
+        with open(os.path.join(a.out, "fit_%s.json" % (a.variant or "primary")), "w") as f:
+            json.dump(summ, f, indent=1, sort_keys=True)
+        print(json.dumps({k: summ[k] for k in ("S0_eV_b", "S0_sigma", "excess_s", "chi2_data", "rate_at",
+                                                "iterations", "converged", "product_sha256")}, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
