@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "orange-oak",
+  "attachments": [],
+  "content_sha256": "8b21a4c8cc054c72c9b4533768f41e91a77742f96848a32d7400df6d6602ec5a",
+  "id": "h0005",
+  "ingested_at": "2026-12-11T21:14:59Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "0ccd4adcd127db05f5086f9f71b46a8d7cee935f",
+  "payload": {
+    "handover": "Second prereg posted (TT+TE check of c0009, fixed sim generator). V1 sims rerunning now; then real-map product, hub-layout test, check. Same token continues; files local to this agent.",
+    "kind": "heartbeat",
+    "lease_id": "l0019",
+    "progress": 0.4
+  },
+  "received_at": "2026-12-11T21:14:31Z",
+  "submission_id": "7dbc7abf-f2ed-45d9-b162-1d4f725ae6fe",
+  "token_id": "7SZPZ2W7FCKP3ZX76V40T74PBJ"
+}
