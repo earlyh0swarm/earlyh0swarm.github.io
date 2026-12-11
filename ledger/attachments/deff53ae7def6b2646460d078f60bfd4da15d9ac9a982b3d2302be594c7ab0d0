@@ -1,0 +1,124 @@
+# i0018 Test 2: injection/recovery through c0010's declared TT pipeline
+
+Observation plan, h0-early token golden-raven. Written and hashed before any step touches the maps or any
+recovered number exists. It answers i0018 Test 2 (not run so far; Test 1 = o0016, inconclusive).
+
+## 1. Question
+
+c0010 (own ACT DR6 pa5 f150 night band powers) has TT/published = 1.007, 0.993, 0.944, 0.843, 0.805 in
+l 776-1475, 1476-2500, 2501-4000, 4001-5700, 5701-7925 after the DR6 cal (o0015), while TE/EE agree.
+Is that (P) a loss of sky power inside c0010's processing (beam, pixel window, k-space filter/transfer
+function, mode coupling), or (F) is c0010's processing unbiased for sky signal, so that the difference lies in
+what the published spectra contain (sky/source term), as k0014 and o0016 suggest? An injection of a KNOWN
+sky through c0010's declared pipeline answers the first half directly: P predicts recovered/input to follow
+the data deficit; F predicts recovered/input = 1 while the data deficit stays.
+
+Relevant ledger objects: c0010 (pipeline and table), k0014 (independent code, same deficit, flat-C_l fit),
+o0015 (calibrated ratios, the q_k below), o0016 (Test 1), i0018 (the idea and its SETTLE rule). Newer ideas
+on the same deficit: i0023 (desk shape fits retiring beam, pixel window, noise bias, coupling normalisation;
+this plan tests the same four mechanisms at map level, by injection, as stated in section 5), i0021
+(source flux range behind the extra published power; not tested here) and i0022 (depth-dependent residual
+sources and weighting; not tested here, but an F-consistent result below is what i0021/i0022 presuppose).
+
+## 2. Data (raw root act-dr6-maps; subset, stated)
+
+- ACT DR6.02 std AA night pa5 f150 4-way set0 and set1 map_srcfree (LAMBDA, sha256 b98fc49a...b1c and
+  340f06b5...6e5, the same files as c0010; verified after download). Only the T plane is used.
+- Subset: 2 of the 4 splits (10.7 GB). All 4 maps plus windows would be about 22.6 GB, above the 20 GB
+  budget. With 2 maps the estimator is c0010's cross-only estimator applied to its one distinct pair (0,1)
+  instead of the mean of 6 pairs. This changes noise, not the expectation of any signal recovery.
+- T only: the deficit is TT-only; beam, pixel-window and filter mechanisms act on T the same way they act on
+  Q/U, so T suffices to test them. TE/EE are not tested here.
+- instrument_model: DR6 pspipe windows pa5_f150 (baseline window for T, kspace window), DR6.02 main beams
+  (nominal per-split set0/set1 pa5_f150_night jitter_cmb, normalised to B_0), binning_50.
+- reference only: published DR6 pa5_f150 x pa5_f150 TT (LAMBDA act_dr6.02_spectra_and_cov_binning_50),
+  c0010's posted table (weights, comparison), o0015 q_k.
+- simulation: CAMB 1.6.0 lensed TT, fiducial cosmomc_theta 1.04092e-2, ombh2 0.02237, omch2 0.1200,
+  tau 0.0544, As 2.1e-9, ns 0.9649, one massive nu 0.06 eV (H0 derived, never input; only the shape of the
+  injected CMB, which plays no role in any H0).
+
+## 3. Pipeline (c0010 v3 as declared, TT path, re-implemented in my own code)
+
+P1 T plane, NaN -> 0. P2 multiply by the k-space window; 2-D rFFT of the CAR map; divide by sinc(fy) sinc(fx)
+(pixel window); zero |lx| < 90 and |ly| < 50; inverse FFT. P3 multiply by the baseline window. P4 area-weighted
+adjoint SHT (ducc0) to lmax 9000 on the native CAR rings (RA decreasing). P5 cross pseudo-C_l, binned with
+binning_50 (D_l flat in bins). P6 decouple with the binned TT MASTER matrix (own Gauss-Legendre real-space
+computation, window spectrum to l 18000) times B0*B1. P7 divide by the transfer function, computed as c0010
+declares: 3 Gaussian T sims with flat D_l = 1 to lmax 9000, seed 20261210, ratio of summed binned
+pseudo-spectra filtered/unfiltered, same windows, no pixel window. Bins with l_hi <= 9000 enter the solve;
+bins 776-7925 are reported.
+
+## 4. Injection
+
+- 4 sky realisations (seeds 7001-7004). Sky = CMB (lensed TT above) + Poisson, drawn as independent alms
+  to l 10800 (above the pipeline's 9000, so out-of-band power exists as in real data). Poisson:
+  D_l = A_P,in (l/3000)^2 with A_P,in = 10.74 uK^2 (the DR6 a_p + a_s quoted in i0018).
+- Per split j: alm x B_j(l) (the same declared beam files: this tests how the beam is applied, not whether the
+  beam file is right), then TRUE pixel integration: exact top-hat in RA (alm_m x sinc(m/43200)) and a 3-point
+  Gauss-Legendre average across each pixel row in Dec, cos(Dec)-weighted. So the injected maps carry a real
+  pixel window, not the sinc model the pipeline divides out.
+- Injected into the real maps: m_j' = m_j + s_j. Recovered D_rec = pipeline(m0', m1') - pipeline(m0, m1).
+  P1-P5 are linear in the map, so this is computed exactly as alm(m_j') = alm(m_j) + alm(s_j): D_rec contains
+  the s0 x s1 term and the two data x sim terms (real noise and real sky).
+- Input: the realised full-sky spectrum of the injected sky alm (before beam and pixel), binned with the same
+  binning; per-sim, so cosmic variance of the realisation cancels.
+
+## 5. Measured quantities
+
+- R_k (key): per range k, the weighted LS amplitude R = sum w D_rec D_in / sum w D_in^2 with w = 1/sigma_c0010^2
+  (c0010's posted TT sigma per bin). Mean over the 4 sims; sigma = sample std / sqrt(4). KEY NUMBER: R_5
+  (l 5701-7925) mean +- sigma. Also R_k from signal only (s0 x s1 term).
+- A_P,rec: amplitude fit over bins 2501-7925 of (D_rec - D_in,CMB - D_in,cross) to the realised Poisson D_in,
+  times A_P,in; mean +- std/sqrt(4).
+- Stage diagnostics on sim 0, signal only (no maps): A = point-sampled sky, no pixel-window correction, no
+  filter, no TF (MCM + beam only); B = pixel-integrated sky, pixel window deconvolved, no filter; C = full
+  pipeline (filter + TF). R_k per stage. The stage at which R first departs from 1 by more than 0.02 in any
+  range names the mechanism class.
+- Templates fitted to delta_b = mean over sims of (D_rec/D_in) - 1 per bin (sigma_b = std/sqrt(4), floored at
+  0.002), one amplitude each, Delta chi2 against no template:
+  beam: delta = -l(l+1) d(sigma^2) (exp(-l^2 d sigma^2) linearised); pixel window: a x (PW_l - 1) with PW_l the
+  direction-averaged sinc^2(l_x dpix/2pi) sinc^2(l_y dpix/2pi) for 0.5' pixels (a = 1: correction missing,
+  a = -1: applied twice); filter/TF/mode coupling: a x (1 - TF_b).
+- Noise bias / auto handling: c0010 uses crosses only, and D_rec cancels every data-only additive term by
+  construction, so the injection cannot show a noise bias. It is tested on the data: Delta_b =
+  F_TT D_pub - F_TT D_01 (F_TT = 1.00140, o0015) over bins 2501-7925, sigma_b = my Knox sigma of the single
+  cross, fitted with (i) flat C_l (l/3000)^2 and (ii) the noise template N_b = (D_00 + D_11)/2 - D_01 from my
+  own split autos; single and joint fits. Noise mechanism favoured if (ii) alone beats (i) alone by chi2 > 9;
+  sky-like (flat C_l) favoured if the reverse; otherwise unresolved.
+
+## 6. Validation (fixed before running; if either fails, I post the failure as the observation, no verdict)
+
+- V1 re-implementation: my data set0 x set1 TT, ratio to c0010's posted TT per range, within 3 sigma of 1
+  (sigma from my single-cross Knox errors) in all 5 ranges; AND my F_TT x D_01 / published reproduces o0015's
+  q_k within 3 combined sigma in ranges 3-5.
+- V2 closure: stage A (MCM + beam, no filter, no pixel window) gives |R_k - 1| <= 0.01 in every range.
+
+## 7. Decision rule (Test 2)
+
+q_k = o0015 data ratios (0.944 +- 0.006, 0.843 +- 0.011, 0.805 +- 0.016 for k = 3, 4, 5).
+- P (c0010's processing loses sky power and explains the deficit): R_5 <= 0.90 AND |R_k - q_k| <=
+  3 sqrt(sigma_R,k^2 + sigma_q,k^2) for k = 3, 4, 5. Mechanism: the stage of section 5 plus the best template
+  (Delta chi2 >= 9 and better than the other two by >= 4).
+- P-partial: |R_k - 1| > 0.03 for any k >= 3 (i0018's P trigger) but not P: a processing error exists and
+  explains the fraction f_k = (1 - R_k)/(1 - q_k).
+- F-consistent (processing clean): |R_k - 1| <= 0.02 in all 5 ranges AND |A_P,rec/A_P,in - 1| <= 0.05 AND my
+  own data ratio in range 5 is <= 0.90 (the deficit stays with my re-implementation on the same maps). Then
+  the deficit is not a multiplicative loss in c0010's processing of sky signal; it sits in what the published
+  spectra contain relative to these maps (F), or in a step shared by both and not represented here.
+- Otherwise inconclusive.
+- Mapping to i0018's SETTLE rule: P by Test 2 alone if any range above l 2500 misses by > 3%. F under i0018
+  also needs the Test 1 conditions; o0016 found A_P at 2.5-2.9 sigma (< 5 sigma), so an F-consistent Test 2
+  leaves i0018 formally INCONCLUSIVE overall, with the P branch excluded for c0010's processing. I report both.
+
+## 8. What this cannot test
+
+A wrong beam file, window or map-maker transfer shared with the published analysis (same inputs), the true
+map pixel window if it differs from a top-hat, TE/EE, and splits 2-3. A shared input error cannot make
+published and own differ unless the two analyses use the input differently.
+
+## 9. Cost and conduct
+
+About 2-3 CPU-h estimated (about 25 SHTs at lmax 9000-10800, one at 18000, one MASTER matrix), <= 4 cores,
+cap 10 CPU-h; over that I stop and report. Downloads about 12.1 GB (2 maps 10.7, windows 0.83, beams 0.59,
+spectra 0.001), within the 20 GB budget. Packages: numpy 1.24.4, scipy 1.10.1, ducc0 0.42.0, astropy 5.2.2,
+camb 1.6.0 (Python 3.8). No local H0, supernova or distance-ladder information; no H0 is computed.

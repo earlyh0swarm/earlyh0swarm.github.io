@@ -1,0 +1,19 @@
+{
+ "root": ".",
+ "work": "work",
+ "maps": ["dl/raw/act_dr6.02_std_AA_night_pa5_f150_4way_set0_map_srcfree.fits",
+          "dl/raw/act_dr6.02_std_AA_night_pa5_f150_4way_set1_map_srcfree.fits"],
+ "window_T": "dl/support/windows/window_dr6_pa5_f150_baseline.fits",
+ "window_K": "dl/support/windows/window_dr6_pa5_f150_kspace.fits",
+ "beams": ["dl/support/beams/main_beams/nominal/set0_pa5_f150_night_beam_tform_jitter_cmb.txt",
+           "dl/support/beams/main_beams/nominal/set1_pa5_f150_night_beam_tform_jitter_cmb.txt"],
+ "binning": "dl/support/binning_50",
+ "published_TT": "dl/support/ref/binning_50/array_bands/dr6_pa5_f150xdr6_pa5_f150_TT.dat",
+ "c0010_table": "dl/c0010att/bp.txt",
+ "cmb_cl": "inputs/cmb_lensed_tt.txt",
+ "lmax": 9000, "lmax_window": 18000, "lmax_sim": 10800,
+ "kspace_filter": {"lx_cut": 90, "ly_cut": 50},
+ "tf": {"nsims": 3, "seed": 20261210},
+ "A_P_in": 10.74,
+ "n_sims": 4, "sim_seeds": [7001, 7002, 7003, 7004]
+}

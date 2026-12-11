@@ -1,0 +1,128 @@
+"""i0018 Test 2 analysis (own code, golden-raven): recovered/input per range, stage diagnostics,
+mechanism templates, data ratio vs published and c0010, noise-vs-sky template fit. Rules fixed in plan.md."""
+import json
+import sys
+
+import numpy as np
+
+sys.path.insert(0, sys.argv[2])
+import t2  # noqa: E402
+
+c = t2.load_cfg(sys.argv[1])
+L = c["lmax"]
+lo, hi = t2.bins(c); P, Q = t2.bin_ops(lo, hi, L)
+cen = 0.5 * (lo + hi)
+TF = np.load(t2.W_(c, "tf_tt.npy"))
+b = [t2.read_beam(c, j)[: L + 1] for j in range(2)]
+M01 = t2.binned_mcm(c, b[0] * b[1]); M00 = t2.binned_mcm(c, b[0] ** 2); M11 = t2.binned_mcm(c, b[1] ** 2)
+st = json.load(open(t2.W_(c, "window_stats.json")))
+fsky = st["w2"] ** 2 / st["w4"]
+nmodes = np.array([np.sum(2 * np.arange(a, z + 1) + 1) for a, z in zip(lo, hi)], float)
+cl = lambda x, y: P @ t2.cross_cl(x, y, L)
+dec = lambda M, v, tf=True: np.linalg.solve(M, v) / (TF if tf else 1.0)
+
+RANGES = [(776, 1475), (1476, 2500), (2501, 4000), (4001, 5700), (5701, 7925)]
+Q_O15 = [(1.007, 0.003), (0.993, 0.003), (0.944, 0.006), (0.843, 0.011), (0.805, 0.016)]
+F_TT = 1.00140
+
+# c0010 posted TT (weights) and published reference
+c10 = {}
+for line in open(t2.P_(c, c["c0010_table"])):
+    if line.startswith("#"): continue
+    r = line.split()
+    if r[0] == "TT": c10[float(r[3])] = (float(r[4]), float(r[5]))
+ref = np.loadtxt(t2.P_(c, c["published_TT"]))
+pub = {round(x[0], 1): (x[1], x[2]) for x in ref}
+use = np.array([(lo[i] >= 776 and hi[i] <= 7925) for i in range(len(lo))])
+idx = np.where(use)[0]
+wc = np.array([1 / c10[cen[i]][1] ** 2 for i in idx])
+rmask = [np.array([a <= cen[i] <= z for i in idx]) for a, z in RANGES]
+
+
+def amp(x, y, w, sx=None):
+    a = np.sum(w * x * y) / np.sum(w * y * y)
+    e = None if sx is None else np.sqrt(np.sum(w ** 2 * y ** 2 * sx ** 2)) / np.sum(w * y * y)
+    return a, e
+
+
+# ---------------- data
+d = [np.load(t2.W_(c, "alm_data%d.npy" % j)) for j in range(2)]
+D01 = dec(M01, cl(d[0], d[1])); D00 = dec(M00, cl(d[0], d[0])); D11 = dec(M11, cl(d[1], d[1]))
+knox = np.sqrt((D01 ** 2 + D00 * D11) / (fsky * nmodes))
+own = D01[idx] * F_TT; sown = knox[idx] * F_TT
+pubv = np.array([pub[cen[i]][0] for i in idx]); spub = np.array([pub[cen[i]][1] for i in idx])
+c10v = np.array([c10[cen[i]][0] for i in idx])
+out = {"fsky_eff": fsky, "ranges": RANGES, "data": {}, "inj": {}, "diag": {}, "templates": {}, "noise_fit": {}}
+for k, rm in enumerate(rmask):
+    a, e = amp(own[rm], pubv[rm], wc[rm], sown[rm])
+    a2, e2 = amp(D01[idx][rm], c10v[rm], wc[rm], knox[idx][rm])
+    out["data"][k] = dict(mine01_over_pub_cal=a, err=e, mine01_over_c0010=a2, err_c=e2, o0015=Q_O15[k])
+
+# ---------------- injection sims
+sims = c["n_sims"]
+R = np.zeros((sims, len(RANGES))); Rs = np.zeros_like(R); AP = np.zeros(sims); perbin = []
+for s in range(sims):
+    z = np.load(t2.W_(c, "sim%d.npz" % s))
+    inp = z["in_CMB"] + z["in_POIS"] + z["in_X"]
+    rec = dec(M01, cl(z["s0"], z["s1"]) + cl(d[0], z["s1"]) + cl(z["s0"], d[1]))
+    sig = dec(M01, cl(z["s0"], z["s1"]))
+    perbin.append(rec[idx] / inp[idx])
+    for k, rm in enumerate(rmask):
+        R[s, k] = amp(rec[idx][rm], inp[idx][rm], wc[rm])[0]
+        Rs[s, k] = amp(sig[idx][rm], inp[idx][rm], wc[rm])[0]
+    hm = np.array([cen[i] >= 2501 for i in idx])
+    resid = (rec - z["in_CMB"] - z["in_X"])[idx][hm]
+    AP[s] = amp(resid, z["in_POIS"][idx][hm], wc[hm])[0] * c["A_P_in"]
+    if s == 0:
+        sig0 = sig; inp0 = inp
+perbin = np.array(perbin)
+for k in range(len(RANGES)):
+    out["inj"][k] = dict(R_mean=R[:, k].mean(), R_sigma=R[:, k].std(ddof=1) / np.sqrt(sims), R_per_sim=list(R[:, k]),
+                         R_signal_only_mean=Rs[:, k].mean(), R_signal_only_sigma=Rs[:, k].std(ddof=1) / np.sqrt(sims))
+out["inj"]["A_P_rec"] = dict(mean=AP.mean(), sigma=AP.std(ddof=1) / np.sqrt(sims), per_sim=list(AP), A_P_in=c["A_P_in"])
+
+# ---------------- stage diagnostics (sim 0, signal only)
+import os
+if os.path.exists(t2.W_(c, "diag.npz")):
+    z = np.load(t2.W_(c, "diag.npz"))
+    DA = dec(M01, cl(z["A0"], z["A1"]), tf=False); DB = dec(M01, cl(z["B0"], z["B1"]), tf=False)
+    for name, D in (("A_mcm_beam", DA), ("B_plus_pixwin", DB), ("C_plus_filter_tf", sig0)):
+        out["diag"][name] = [amp(D[idx][rm], inp0[idx][rm], wc[rm])[0] for rm in rmask]
+
+# ---------------- mechanism templates on delta_b = mean(rec/in) - 1
+delta = perbin.mean(0) - 1
+sd = np.maximum(perbin.std(0, ddof=1) / np.sqrt(sims), 0.002)
+lc = cen[idx]
+phi = np.linspace(0, np.pi / 2, 721)
+dpix = np.deg2rad(1 / 120.)
+pw = lambda l: np.mean(np.sinc(l * np.cos(phi) * dpix / (2 * np.pi)) ** 2 * np.sinc(l * np.sin(phi) * dpix / (2 * np.pi)) ** 2)
+PWl = np.array([pw(l) for l in range(L + 1)])
+PWb = (P @ (PWl * 1.0)) / (P @ np.ones(L + 1))
+T = {"beam(-l(l+1)*1e-8 per unit dsigma2)": -lc * (lc + 1) * 1e-8, "pixwin(PW-1)": PWb[idx] - 1, "tf(1-TF)": 1 - TF[idx]}
+w = 1 / sd ** 2
+chi0 = float(np.sum(w * delta ** 2))
+for k_, t in T.items():
+    a = np.sum(w * delta * t) / np.sum(w * t * t); ea = 1 / np.sqrt(np.sum(w * t * t))
+    out["templates"][k_] = dict(amp=a, err=ea, dchi2=chi0 - float(np.sum(w * (delta - a * t) ** 2)))
+out["templates"]["chi2_no_template"] = chi0; out["templates"]["nbins"] = int(len(delta))
+
+# ---------------- noise vs sky template on data difference (2501-7925)
+hm = np.array([cen[i] >= 2501 for i in idx])
+Dd = (pubv - own)[hm]; sD = sown[hm]
+Nb = (0.5 * (D00 + D11) - D01)[idx][hm]; Fb = (lc[hm] / 3000.) ** 2
+w = 1 / sD ** 2; chi0 = float(np.sum(w * Dd ** 2))
+for k_, t in (("flat_Cl", Fb), ("noise", Nb)):
+    a = np.sum(w * Dd * t) / np.sum(w * t * t)
+    out["noise_fit"][k_] = dict(amp=a, err=1 / np.sqrt(np.sum(w * t * t)), chi2=float(np.sum(w * (Dd - a * t) ** 2)))
+X = np.stack([Fb, Nb], 1); A = X.T @ (w[:, None] * X); bvec = X.T @ (w * Dd); sol = np.linalg.solve(A, bvec)
+out["noise_fit"]["joint"] = dict(amp_flat=sol[0], amp_noise=sol[1], err=list(np.sqrt(np.diag(np.linalg.inv(A)))),
+                                 chi2=float(np.sum(w * (Dd - X @ sol) ** 2)))
+out["noise_fit"]["chi2_zero"] = chi0; out["noise_fit"]["nbins"] = int(hm.sum())
+
+with open(t2.W_(c, "perbin.csv"), "w") as f:
+    f.write("ell_lo,ell_hi,ell_center,TF,D_in_sim0,rec_over_in_mean,rec_over_in_sdmean,D01_own_cal,knox,D_pub,D_c0010,N_template\n")
+    for n, i in enumerate(idx):
+        f.write("%d,%d,%.1f,%.5f,%.5g,%.5f,%.5f,%.5g,%.4g,%.5g,%.5g,%.5g\n" % (lo[i], hi[i], cen[i], TF[i], inp0[i], perbin.mean(0)[n],
+                perbin.std(0, ddof=1)[n] / np.sqrt(sims), own[n], sown[n], pubv[n], c10v[n], (0.5 * (D00 + D11) - D01)[i]))
+json.dump(out, open(t2.W_(c, "results.json"), "w"), indent=1, default=float)
+print(json.dumps(out, indent=1, default=float))

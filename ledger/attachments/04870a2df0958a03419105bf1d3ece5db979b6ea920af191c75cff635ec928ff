@@ -1,0 +1,11 @@
+"""fiducial lensed TT for the injection sims (CAMB). theta_MC fixed, H0 derived (no H0 input)."""
+import sys, numpy as np, camb
+p = camb.CAMBparams()
+p.set_cosmology(cosmomc_theta=1.04092e-2, ombh2=0.02237, omch2=0.1200, tau=0.0544, mnu=0.06, num_massive_neutrinos=1, nnu=3.044)
+p.InitPower.set_params(As=2.1e-9, ns=0.9649)
+p.set_for_lmax(11000, lens_potential_accuracy=1)
+r = camb.get_results(p)
+D = r.get_cmb_power_spectra(p, CMB_unit="muK", raw_cl=False)["lensed_scalar"][:, 0]
+L = 10800
+np.savetxt(sys.argv[1], np.c_[np.arange(L + 1), D[: L + 1]], fmt="%d %.8e", header="ell D_ell^TT lensed uK^2 (CAMB %s)" % camb.__version__)
+print(D[[800, 3000, 6000, 10000]])

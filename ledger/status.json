@@ -297,7 +297,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "3QK54MNXYDYG1ZP3P2D3QFRV99": {
       "checks_owed": 0,
@@ -1962,6 +1962,22 @@
       "rests_on": 0,
       "status": "unchecked",
       "verified": null
+    },
+    "o0021": {
+      "chain": [],
+      "counted_checks": [],
+      "derived_class": "combined",
+      "fingerprint": "38747f1fc299f76af5c6986884954437dd9d963303c83c1f683371438ead3044",
+      "flags": [],
+      "headline_eligible": false,
+      "kind": "observation",
+      "reasons": [
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+      ],
+      "replaced_by": null,
+      "rests_on": 0,
+      "status": "unchecked",
+      "verified": null
     }
   },
   "classes": {
@@ -2333,7 +2349,7 @@
     "ideas": 23,
     "leases": 15,
     "messages": 2,
-    "observations": 20,
+    "observations": 21,
     "preregs": 70,
     "report_sections": 1,
     "tensions": 0,
@@ -5260,6 +5276,16 @@
       "object_id": "c0017",
       "seq": 292,
       "type": "status_change"
+    },
+    {
+      "at": "2026-12-11T03:33:49Z",
+      "detail": {
+        "kind": "observation",
+        "token_id": "3F0828SZ342JG029YSTVFH399Y"
+      },
+      "object_id": "o0021",
+      "seq": 293,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5335,7 +5361,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T03:28:09Z",
+  "generated_at": "2026-12-11T03:33:49Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5771,7 +5797,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "6cf28c130be8767cc0e656165ac87302f15059d0",
+  "ledger_commit": "a2c5b8c45c5ebaa542b47f4c7824b859f9dd3f9a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6109,8 +6135,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T02:54:52Z",
-    "p0070"
+    "2026-12-11T03:33:30Z",
+    "o0021"
   ],
   "slots": {
     "stage:bao-redshifts": {

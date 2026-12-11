@@ -1,0 +1,343 @@
+"""i0018 Test 2: injection/recovery through c0010's declared TT pipeline (own re-implementation).
+
+Own code (h0-early token golden-raven). Re-implements, from c0010's attached config and code description,
+the TT path of its pseudo-Cl pipeline, and injects Gaussian skies into the real set0/set1 maps.
+
+Usage: python -I t2.py CONFIG.json STEP [args]
+STEPS: geom | window | mcm | tf | data | sims | diag | analyse
+All paths come from the JSON config (relative to its 'root').
+"""
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import ducc0
+import scipy.fft as sfft
+from astropy.io import fits
+
+NT = int(os.environ.get("T2_NTHREADS", "4"))
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ------------------------------------------------------------------ config / io
+def load_cfg(p):
+    c = json.load(open(p))
+    c["_root"] = c["root"]
+    return c
+
+
+def P_(c, rel):
+    return os.path.join(c["_root"], rel)
+
+
+def W_(c, rel):
+    d = P_(c, c["work"])
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, rel)
+
+
+# ------------------------------------------------------------------ geometry
+def geometry(hdr, shape):
+    ny, nx = shape
+    cd1, cd2 = hdr["CDELT1"], hdr["CDELT2"]
+    assert hdr["CTYPE1"].startswith("RA---CAR") and hdr["CTYPE2"].startswith("DEC--CAR")
+    assert abs(abs(cd1) * nx - 360.0) < 1e-6 and hdr["CRVAL2"] == 0.0
+    dec = np.deg2rad((np.arange(ny) + 1 - hdr["CRPIX2"]) * cd2)
+    ra0 = np.deg2rad(hdr["CRVAL1"] + (1 - hdr["CRPIX1"]) * cd1)
+    dphi, ddec = np.deg2rad(abs(cd1)), np.deg2rad(abs(cd2))
+    area = dphi * 2.0 * np.cos(dec) * np.sin(ddec / 2.0)
+    if cd1 > 0:
+        phi0 = np.full(ny, ra0 % (2 * np.pi)); start = np.arange(ny) * nx; stride = 1
+    else:
+        ra_last = ra0 + (nx - 1) * np.deg2rad(cd1)
+        phi0 = np.full(ny, ra_last % (2 * np.pi)); start = np.arange(ny) * nx + nx - 1; stride = -1
+    return dict(dec=dec, theta=np.pi / 2 - dec, phi0=phi0, nphi=np.full(ny, nx, dtype=np.uintp),
+                ringstart=start.astype(np.uintp), pixstride=stride, area=area, ny=ny, nx=nx, ddec=ddec,
+                dpix=np.deg2rad(abs(cd2)))
+
+
+def adjoint(m, g, lmax):
+    """area-weighted adjoint synthesis (pseudo-alm) of one (ny, nx) map"""
+    return ducc0.sht.experimental.adjoint_synthesis(
+        map=np.ascontiguousarray(m).reshape(1, -1), theta=g["theta"], lmax=lmax, phi0=g["phi0"], nphi=g["nphi"],
+        ringstart=g["ringstart"], pixstride=g["pixstride"], ringfactor=g["area"], spin=0, nthreads=NT)[0]
+
+
+def synth(alm, g, lmax, theta=None):
+    th = g["theta"] if theta is None else theta
+    return ducc0.sht.experimental.synthesis(
+        alm=alm[None], theta=th, lmax=lmax, phi0=g["phi0"], nphi=g["nphi"], ringstart=g["ringstart"],
+        pixstride=g["pixstride"], spin=0, nthreads=NT).reshape(g["ny"], g["nx"])
+
+
+GL3_U = np.array([-np.sqrt(3 / 5) / 2, 0.0, np.sqrt(3 / 5) / 2])
+GL3_W = np.array([5 / 18, 8 / 18, 5 / 18])
+
+
+def synth_pixelised(alm, g, lmax):
+    """true pixel integration: exact top-hat in phi (alm_m x sinc(m/nx)), 3-point Gauss-Legendre in dec
+    across each pixel row weighted by cos(dec) (pixel-area average)."""
+    m = m_index(lmax)
+    a = alm * np.sinc(m / g["nx"])
+    wts = np.array([GL3_W[k] * np.cos(g["dec"] + GL3_U[k] * g["ddec"]) for k in range(3)])
+    wts /= wts.sum(axis=0)[None, :]
+    out = np.zeros((g["ny"], g["nx"]))
+    for k in range(3):
+        th = np.pi / 2 - (g["dec"] + GL3_U[k] * g["ddec"])
+        out += wts[k][:, None] * synth(a, g, lmax, th)
+    return out
+
+
+# ------------------------------------------------------------------ harmonic helpers
+def l_index(lmax):
+    return np.concatenate([np.arange(m, lmax + 1) for m in range(lmax + 1)])
+
+
+def m_index(lmax):
+    return np.concatenate([np.full(lmax + 1 - m, m) for m in range(lmax + 1)])
+
+
+def mweight(lmax):
+    return np.concatenate([np.full(lmax + 1 - m, 1.0 if m == 0 else 2.0) for m in range(lmax + 1)])
+
+
+def cross_cl(a, b, lmax):
+    li, mw = l_index(lmax), mweight(lmax)
+    p = (a.real * b.real + a.imag * b.imag) * mw
+    return np.bincount(li, weights=p, minlength=lmax + 1) / (2 * np.arange(lmax + 1) + 1)
+
+
+def truncate(alm, lin, lout):
+    """alm at lmax lin -> lmax lout (lout <= lin)"""
+    out = []
+    for m in range(lout + 1):
+        s = m * (2 * lin + 1 - m) // 2 + m  # ducc0/healpy index of (l=m, m)
+        out.append(alm[s: s + lout + 1 - m])
+    return np.concatenate(out)
+
+
+def gauss_alm(cl, lmax, rng):
+    n = (lmax + 1) * (lmax + 2) // 2
+    a = (rng.standard_normal(n) + 1j * rng.standard_normal(n)) / np.sqrt(2)
+    a[: lmax + 1] = rng.standard_normal(lmax + 1)
+    return a * np.sqrt(cl[l_index(lmax)])
+
+
+def almxfl(a, fl, lmax):
+    return a * fl[l_index(lmax)]
+
+
+# ------------------------------------------------------------------ binning
+def bins(c):
+    b = np.loadtxt(P_(c, c["binning"]))
+    lo, hi = b[:, 0].astype(int), b[:, 1].astype(int)
+    k = hi <= c["lmax"]
+    return lo[k], hi[k]
+
+
+def bin_ops(lo, hi, lmax):
+    ell = np.arange(lmax + 1)
+    P = np.zeros((len(lo), lmax + 1)); Q = np.zeros((lmax + 1, len(lo)))
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        l = ell[a: b + 1]
+        P[i, a: b + 1] = l * (l + 1) / (2 * np.pi) / len(l)
+        Q[a: b + 1, i] = 2 * np.pi / (l * (l + 1))
+    return P, Q
+
+
+# ------------------------------------------------------------------ preprocessing (c0010 v3 declared)
+def fourier(m, pixwin, kf, dpix):
+    ny, nx = m.shape
+    f = sfft.rfft2(m, workers=NT)
+    fy = np.fft.fftfreq(ny); fx = np.fft.rfftfreq(nx)
+    if pixwin:
+        f /= np.sinc(fy)[:, None]
+        f /= np.sinc(fx)[None, :]
+    if kf:
+        lx = 2 * np.pi * fx / dpix; ly = 2 * np.pi * np.abs(fy) / dpix
+        f[:, lx < kf["lx_cut"]] = 0.0
+        f[ly < kf["ly_cut"], :] = 0.0
+    return sfft.irfft2(f, s=(ny, nx), workers=NT)
+
+
+def preprocess(m, wT, wK, dpix, pixwin, kf):
+    if kf:
+        m = fourier(m * wK, pixwin, kf, dpix)
+    elif pixwin:
+        m = fourier(m, True, None, dpix)
+    return m * wT
+
+
+def read_windows(c):
+    with fits.open(P_(c, c["window_T"])) as h:
+        wT = np.asarray(h[0].data, dtype=np.float64); hw = h[0].header
+    with fits.open(P_(c, c["window_K"])) as h:
+        wK = np.asarray(h[0].data, dtype=np.float64)
+    return wT, wK, hw
+
+
+def read_beam(c, j):
+    d = np.loadtxt(P_(c, c["beams"][j]))
+    l, b = d[:, 0].astype(int), d[:, 1]
+    assert l[0] == 0 and np.all(np.diff(l) == 1)
+    L = c["lmax_sim"]
+    out = np.zeros(L + 1)
+    n = min(len(l), L + 1)
+    out[:n] = b[:n] / b[0]
+    assert n == L + 1, "beam file shorter than lmax_sim"
+    return out
+
+
+# ------------------------------------------------------------------ steps
+def step_window(c):
+    wT, wK, hw = read_windows(c)
+    g = geometry(hw, wT.shape)
+    a = g["area"][:, None]
+    st = dict(w2=float(np.sum(wT ** 2 * a) / (4 * np.pi)), w4=float(np.sum(wT ** 4 * a) / (4 * np.pi)))
+    log("window stats", st)
+    L = c["lmax_window"]
+    aw = adjoint(wT, g, L)
+    W = cross_cl(aw, aw, L)
+    np.save(W_(c, "window_cl.npy"), W)
+    json.dump(st, open(W_(c, "window_stats.json"), "w"))
+    log("window done")
+
+
+def legendre_table(mu, lmax):
+    A = np.empty((lmax + 1, len(mu)))
+    A[0] = 1.0; A[1] = mu
+    for l in range(1, lmax):
+        A[l + 1] = ((2 * l + 1) * mu * A[l] - l * A[l - 1]) / (l + 1)
+    return A
+
+
+def step_mcm(c):
+    """M_{l1 l2} = (2 l2 + 1)/2 int xi(mu) P_l1 P_l2 dmu, xi = sum_l (2l+1)/(4pi) W_l P_l (exact by GL quadrature)."""
+    W = np.load(W_(c, "window_cl.npy")); L = c["lmax"]; Lw = len(W) - 1
+    n = (2 * L + Lw) // 2 + 2
+    mu, w = np.polynomial.legendre.leggauss(n)
+    coef = (2 * np.arange(Lw + 1) + 1) / (4 * np.pi) * W
+    prev = np.ones_like(mu); cur = mu.copy(); xi = coef[0] * prev + coef[1] * cur
+    for l in range(1, Lw):
+        nxt = ((2 * l + 1) * mu * cur - l * prev) / (l + 1)
+        xi += coef[l + 1] * nxt; prev, cur = cur, nxt
+    log("xi done, nquad", n)
+    A = legendre_table(mu, L)
+    M = 0.5 * ((A * (w * xi)[None, :]) @ A.T) * (2 * np.arange(L + 1) + 1)[None, :]
+    np.save(W_(c, "mcm_tt.npy"), M)
+    log("mcm done; row sums at l=1000,5000:", M[1000].sum(), M[5000].sum())
+
+
+def binned_mcm(c, bl2):
+    lo, hi = bins(c); P, Q = bin_ops(lo, hi, c["lmax"])
+    M = np.load(W_(c, "mcm_tt.npy"), mmap_mode="r")
+    return P @ (np.asarray(M) * bl2[None, : c["lmax"] + 1]) @ Q
+
+
+def step_tf(c):
+    """c0010 v3 declared TF: nsims flat D_l = 1 Gaussian T sims to lmax, seed; ratio of summed binned pseudo
+    spectra filtered / unfiltered (same windows, no pixel window)."""
+    t = c["tf"]; L = c["lmax"]
+    wT, wK, hw = read_windows(c); g = geometry(hw, wT.shape)
+    lo, hi = bins(c); P, _ = bin_ops(lo, hi, L)
+    ell = np.arange(L + 1); cl = np.zeros(L + 1); cl[2:] = 2 * np.pi / (ell[2:] * (ell[2:] + 1.0))
+    rng = np.random.default_rng(t["seed"])
+    num = 0; den = 0
+    for i in range(t["nsims"]):
+        a = gauss_alm(cl, L, rng)
+        m = synth(a, g, L); del a
+        bf = adjoint(preprocess(m, wT, wK, g["dpix"], False, c["kspace_filter"]), g, L)
+        bu = adjoint(preprocess(m, wT, wK, g["dpix"], False, None), g, L)
+        nf = P @ cross_cl(bf, bf, L); du = P @ cross_cl(bu, bu, L)
+        num = num + nf; den = den + du
+        log("tf sim", i, "ratio bins 20,40:", (nf / du)[[20, 40]])
+    np.save(W_(c, "tf_tt.npy"), num / den)
+
+
+def read_T(c, j):
+    with fits.open(P_(c, c["maps"][j]), memmap=True) as h:
+        hdr = h[0].header
+        m = np.nan_to_num(np.asarray(h[0].data[0], dtype=np.float64))
+    return m, hdr
+
+
+def step_data(c):
+    wT, wK, hw = read_windows(c)
+    for j in range(2):
+        m, hdr = read_T(c, j)
+        for k in ("CDELT1", "CDELT2", "CRPIX1", "CRPIX2", "CRVAL1", "CRVAL2"):
+            assert abs(hdr[k] - hw[k]) < 1e-9
+        g = geometry(hdr, m.shape)
+        a = adjoint(preprocess(m, wT, wK, g["dpix"], True, c["kspace_filter"]), g, c["lmax"])
+        np.save(W_(c, "alm_data%d.npy" % j), a)
+        log("data alm", j, "done")
+
+
+def sky_cls(c):
+    d = np.loadtxt(P_(c, c["cmb_cl"]))  # columns: ell, D_ell^TT lensed (uK^2)
+    L = c["lmax_sim"]
+    ell = np.arange(L + 1)
+    D = np.zeros(L + 1); D[d[:, 0].astype(int)] = d[:, 1]
+    cmb = np.zeros(L + 1); cmb[2:] = 2 * np.pi * D[2:] / (ell[2:] * (ell[2:] + 1.0))
+    pois = np.zeros(L + 1); pois[2:] = 2 * np.pi * c["A_P_in"] / 3000.0 ** 2
+    return cmb, pois
+
+
+def step_sims(c, which):
+    """injection sims: sky = CMB + Poisson (independent alms) to lmax_sim; per split: beam, pixel integration,
+    full c0010 preprocessing; save processed sim alms and realised input spectra."""
+    wT, wK, hw = read_windows(c); g = geometry(hw, wT.shape)
+    L, Ls = c["lmax"], c["lmax_sim"]
+    cmb, pois = sky_cls(c)
+    beams = [read_beam(c, j) for j in range(2)]
+    lo, hi = bins(c); P, _ = bin_ops(lo, hi, L)
+    for s in which:
+        rng = np.random.default_rng(c["sim_seeds"][s])
+        aC = gauss_alm(cmb, Ls, rng); aP = gauss_alm(pois, Ls, rng)
+        inp = {"CMB": P @ cross_cl(truncate(aC, Ls, L), truncate(aC, Ls, L), L),
+               "POIS": P @ cross_cl(truncate(aP, Ls, L), truncate(aP, Ls, L), L),
+               "X": 2 * P @ cross_cl(truncate(aC, Ls, L), truncate(aP, Ls, L), L)}
+        a = aC + aP; del aC, aP
+        out = {}
+        for j in range(2):
+            m = synth_pixelised(almxfl(a, beams[j], Ls), g, Ls)
+            out[j] = adjoint(preprocess(m, wT, wK, g["dpix"], True, c["kspace_filter"]), g, L)
+            del m
+            log("sim", s, "split", j, "done")
+        np.savez(W_(c, "sim%d.npz" % s), s0=out[0], s1=out[1], **{"in_" + k: v for k, v in inp.items()})
+
+
+def step_diag(c):
+    """sim 0, signal only, both splits: stage A (point-sampled, no pixwin, no filter), stage B (pixel-integrated,
+    pixwin deconvolved, no filter). Stage C (full, signal only) comes from sim0.npz without data terms."""
+    wT, wK, hw = read_windows(c); g = geometry(hw, wT.shape)
+    L, Ls = c["lmax"], c["lmax_sim"]
+    cmb, pois = sky_cls(c)
+    beams = [read_beam(c, j) for j in range(2)]
+    rng = np.random.default_rng(c["sim_seeds"][0])
+    a = gauss_alm(cmb, Ls, rng) + gauss_alm(pois, Ls, rng)
+    res = {}
+    for j in range(2):
+        ab = almxfl(a, beams[j], Ls)
+        mA = synth(ab, g, Ls)
+        res["A%d" % j] = adjoint(preprocess(mA, wT, wK, g["dpix"], False, None), g, L); del mA
+        mB = synth_pixelised(ab, g, Ls)
+        res["B%d" % j] = adjoint(preprocess(mB, wT, wK, g["dpix"], True, None), g, L); del mB
+        log("diag split", j, "done")
+    np.savez(W_(c, "diag.npz"), **res)
+
+
+if __name__ == "__main__":
+    cfg = load_cfg(sys.argv[1]); st = sys.argv[2]
+    if st == "window": step_window(cfg)
+    elif st == "mcm": step_mcm(cfg)
+    elif st == "tf": step_tf(cfg)
+    elif st == "data": step_data(cfg)
+    elif st == "sims": step_sims(cfg, [int(x) for x in sys.argv[3:]])
+    elif st == "diag": step_diag(cfg)
+    else: raise SystemExit("unknown step")

@@ -1,0 +1,27 @@
+"""POST-HOC diagnostic (not pre-registered): stage A closure of sim 0 with the injected sky band-limited at the
+pipeline's lmax 9000 instead of 10800, to see whether the V2 excess at l > 4000 is out-of-band power."""
+import sys, json, numpy as np
+sys.path.insert(0, sys.argv[2]); import t2
+c = t2.load_cfg(sys.argv[1]); L, Ls = c["lmax"], c["lmax_sim"]
+wT, wK, hw = t2.read_windows(c); g = t2.geometry(hw, wT.shape)
+cmb, pois = t2.sky_cls(c); beams = [t2.read_beam(c, j) for j in range(2)]
+rng = np.random.default_rng(c["sim_seeds"][0])
+a = t2.truncate(t2.gauss_alm(cmb, Ls, rng) + t2.gauss_alm(pois, Ls, rng), Ls, L)
+lo, hi = t2.bins(c); P, Q = t2.bin_ops(lo, hi, L); cen = 0.5 * (lo + hi)
+inp = P @ t2.cross_cl(a, a, L)
+al = []
+for j in range(2):
+    m = t2.synth(t2.almxfl(a, beams[j][: L + 1], L), g, L)
+    al.append(t2.adjoint(t2.preprocess(m, wT, wK, g["dpix"], False, None), g, L)); del m
+M = t2.binned_mcm(c, beams[0][: L + 1] * beams[1][: L + 1])
+D = np.linalg.solve(M, P @ t2.cross_cl(al[0], al[1], L))
+c10 = {}
+for line in open(t2.P_(c, c["c0010_table"])):
+    if not line.startswith("#") and line.split()[0] == "TT": r = line.split(); c10[float(r[3])] = float(r[5])
+out = []
+for a_, z_ in [(776, 1475), (1476, 2500), (2501, 4000), (4001, 5700), (5701, 7925)]:
+    ii = [i for i in range(len(lo)) if a_ <= cen[i] <= z_ and cen[i] in c10]
+    w = np.array([1 / c10[cen[i]] ** 2 for i in ii])
+    out.append(float(np.sum(w * D[ii] * inp[ii]) / np.sum(w * inp[ii] ** 2)))
+print(json.dumps({"stageA_bandlimited_9000": out}))
+json.dump({"stageA_bandlimited_9000": out}, open(t2.W_(c, "diag_bandlimit.json"), "w"))
