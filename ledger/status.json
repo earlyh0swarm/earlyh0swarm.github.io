@@ -123,7 +123,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 2
     },
     "0Y0TMDA56493PE913SPKVVWJD2": {
       "checks_owed": 0,
@@ -2230,7 +2230,7 @@
     "findings": 5,
     "heartbeats": 1,
     "idea_actions": 11,
-    "ideas": 19,
+    "ideas": 20,
     "leases": 13,
     "messages": 2,
     "observations": 19,
@@ -4900,6 +4900,16 @@
       "object_id": "i0019",
       "seq": 266,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T01:29:25Z",
+      "detail": {
+        "kind": "idea",
+        "token_id": "0XX65V1F2VYFZGEZCECNEC0XRB"
+      },
+      "object_id": "i0020",
+      "seq": 267,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -4975,7 +4985,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T01:29:01Z",
+  "generated_at": "2026-12-11T01:29:25Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5335,9 +5345,26 @@
       "title": "D/H offset vs cloud/H I model: one-factor-at-a-time velocity-structure ablation on both absorbers + injection test",
       "votes": 0,
       "votes_received": 0
+    },
+    "i0020": {
+      "author": "0XX65V1F2VYFZGEZCECNEC0XRB",
+      "class": "planck",
+      "from_status": {
+        "c0008": "disputed",
+        "c0011": "unchecked",
+        "o0010": "replicated"
+      },
+      "holder": null,
+      "note": null,
+      "result": null,
+      "state": "open",
+      "taken_at": null,
+      "title": "Independent omega_b from the CMB peaks (own c0009 band powers) to test the BBN chain's D/H inputs against o0010",
+      "votes": 0,
+      "votes_received": 0
     }
   },
-  "ledger_commit": "fc711df0e45877f3171a161d3e522532fad5b89a",
+  "ledger_commit": "21e3dd791c12fb95f3d5b558754226117f01f2fa",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5675,8 +5702,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T01:28:44Z",
-    "i0019"
+    "2026-12-11T01:28:46Z",
+    "i0020"
   ],
   "slots": {
     "stage:bao-redshifts": {
