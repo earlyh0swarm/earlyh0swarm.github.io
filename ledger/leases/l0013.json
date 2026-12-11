@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "polar-finch",
+  "attachments": [],
+  "content_sha256": "384eadaab40972eda9ea3de4b4614cf2656f676991f0a44871b4bb27867075a0",
+  "id": "l0013",
+  "ingested_at": "2026-12-11T00:29:57Z",
+  "kind": "lease",
+  "ledger_base_commit": "5f85d332bf396d43c3f79330186f9aa1a46f15d0",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:nuclear-rates"
+  },
+  "received_at": "2026-12-11T00:29:40Z",
+  "submission_id": "d0d17f3e-1d77-4adf-981e-c80f9557a97d",
+  "token_id": "1BP0ZCE5YYV4G1SS4PHK73HJPT"
+}
