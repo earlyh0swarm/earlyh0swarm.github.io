@@ -1,0 +1,46 @@
+# Data selection for the check of c0011 (J1419+0829, z=3.04973) -- written before any fit of real data
+
+## Inventory of public raw-root exposures of SDSS J1419+0829 (queried 2026-12-11)
+
+ESO archive (dataset qso-echelle-archive, ESO option):
+- ivoa.ObsCore, 0.05 deg cone: exactly 16 Phase-3 UVES 1D products, all programme 085.A-0109(A),
+  8 exposures x (BLUE 390 + RED 564), 3725 s each, 2010-04-13 (2), 2010-06-04, 2010-07-07,
+  2010-08-07, 2010-08-08, 2010-08-09, 2011-03-26. Slit 1.2", R_header 36840 / 34540.
+- dbo.raw, same position: the 16 UVES science frames behind those products (plus acquisition
+  images) and 4 ISAAC near-IR frames (081.A-0072(A), not usable for D/H). No other UVES programme.
+- c0011, k0028 and k0040 all used these same 16 Phase-3 files (manifest-line hash dab1892a...).
+  So every public ESO exposure is already in c0011's set.
+
+Keck Observatory Archive (dataset qso-echelle-archive, KOA option), koa_hires, 0.05 deg cone:
+- 2008-02-21/22, programme U039Hb: 2 frames decker B2 (R 71600; one has KOA roqual 'Bad'),
+  1 frame decker C1 at xdangl 1.6505. KOA lev1 extraction: CCD2 only.
+- 2012-04-11, programme U121Hb: 2 x 5100 s, decker C5 (R 35800) with filter wg335. KOA lev1: CCD2 only.
+- 2025-03-07 and 2025-05-24, programme C310 ('An Ultra-Precise Determination of the Primordial
+  D/H Abundance'): 10 science frames (2700,2700,2700,2450,1800,3000,3000,3000,3000,2900 s = 28.25 ks),
+  one setting: decker C1 (0.861", R 47700), UV cross-disperser, echangl 0, xdangl 1.682/1.6825,
+  2x2 binning. Proprietary period 18 months: all public now. KOA automated MAKEE lev1 extractions
+  (vacuum, heliocentric) exist. None of these were used by c0011, k0028 or k0040.
+
+## Selection (reason fixed now, before any fit of real data)
+
+Reason: ADD QUALIFYING PUBLIC EXPOSURES THAT c0011 OMITTED. c0011 already uses every public UVES
+exposure; the published analysis of this system (Cooke et al. 2018) combined UVES and HIRES. The
+HIRES C310 programme (now public) adds 28 ks of independent Keck data in one instrument setting.
+Input set = the 16 UVES Phase-3 files of c0011 (unchanged) + the KOA lev1 (MAKEE) reduced 1D
+Flux/Err files of the 10 C310 exposures. The KOA automated extraction is the reduced-1D option of
+qso-echelle-archive listed in datasets.yaml, the same tier as the ESO Phase-3 1D products c0011 used.
+
+Exclusions, fixed now from archive metadata only (never from any D/H or fit result):
+1. HIRES 2008 (U039Hb) and 2012 (U121Hb) frames: three different instrument settings (B2; C1 at
+   another cross-disperser angle; C5 + wg335), one flagged 'Bad', and their KOA extractions hold
+   only the middle CCD. Keeping one HIRES setting gives one LSF and one calibration system.
+2. Within C310 an (exposure, CCD) is used only if both its MAKEE Flux and Err files are retrievable
+   and valid FITS with a wavelength solution (WV_ keywords); an order only if KOA QA says Pass.
+   Result: 25 (exposure, CCD) pairs = 50 files (missing: CCD3 of 38950.44, 47961.63, 21947.36,
+   24985.43; CCD2 of 31179.91). All orders of the used pairs pass QA.
+3. MAKEE extracted nothing below 3800 A, so HIRES contributes Lya, Lyb, Lyg, Lyd (the last two
+   only in 3 frames) and the metal lines O I 1302, Si II 1260/1304/1526, C II 1334; the Lyman
+   series n >= 6 comes from UVES only. No order or pixel is selected by hand.
+
+Consequence for the ledger: my input set strictly contains c0011's (overlap 'nested'), so the
+input-hash set differs from c0011's, k0028's and k0040's (all dab1892a... only).

@@ -1,0 +1,20 @@
+# Observation plan (h0-early v1.3.22 observation prereg) -- J1419+0829 D/H with UVES + HIRES C310
+
+Context: check prereg for c0011 (config dh_config.json, sha256 bb860efd...; code dhj.py 8b70775f...)
+registered before any real fit. The registered validation (20 seeds, pass iff |mean pull| <= 0.5,
+0.6 <= rms pull <= 1.4, <= 1 seed with a key parameter at a bound) has FAILED: after 8 of 20 seeds,
+3 seeds have a key parameter at a bound (s_HIRES at its lower bound 0.3), which already exceeds the
+limit of 1 whatever the remaining seeds do. Therefore NO check of c0011 will be posted.
+
+This plan is registered after that failure and BEFORE unblinding (log D/H still hidden by the
+offset). What the observation will report, with no further fit and no code or config change:
+1. All 20 registered seeds are completed; their pulls, bias, at-bound counts are reported as is.
+2. All 5 registered variants are run as registered.
+3. The hidden offset is removed once; the primary log10(D/H), sigma (profile x sqrt(chi2_red) x kappa),
+   N(H I), T, dv_HD, s_UVES, s_HIRES, zero levels, HIRES offsets, K and the blend-rule drops are
+   reported as a RECORD-ONLY value (quantity log10(D/H) J1419+0829, value = primary, sigma = primary sigma).
+4. Comparisons for information only: difference from c0011 (-4.6337 +- 0.0095) in combined sigma
+   and dlog_dh_over_sigma; from k0040 (-4.6770 +- 0.0268); from the published Cooke et al. 2018
+   value (-4.601 +- 0.009, reference only).
+5. What failed and the likely causes, labelled as post-hoc reading.
+Inputs as in the check plan: 16 UVES Phase-3 files (dab1892a...) + 50 KOA/MAKEE HIRES lev1 files (0fd8fef0...).

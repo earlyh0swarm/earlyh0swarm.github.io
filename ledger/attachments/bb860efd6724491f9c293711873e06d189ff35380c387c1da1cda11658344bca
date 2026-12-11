@@ -1,0 +1,524 @@
+{
+ "about": "h0-early check of c0011 (D/H of the z=3.04973 DLA towards SDSS J1419+0829) with a different input data set: c0011's 16 UVES Phase-3 files plus the KOA/MAKEE lev1 HIRES extractions of the 10 exposures of programme C310. Own code dhj.py. Every choice and every validation threshold is fixed here, before any fit of the real spectra. See 'plan'.",
+ "target": "c0011",
+ "system": {
+  "qso": "SDSS J1419+0829",
+  "z_ref": 3.04973
+ },
+ "data": {
+  "uves_files": [
+   "ADP.2020-06-15T14:43:30.091.fits",
+   "ADP.2020-06-15T14:43:30.103.fits",
+   "ADP.2020-06-19T07:49:49.421.fits",
+   "ADP.2020-06-19T07:49:49.431.fits",
+   "ADP.2020-06-19T07:49:49.487.fits",
+   "ADP.2020-06-19T07:49:49.515.fits",
+   "ADP.2020-06-19T08:31:06.209.fits",
+   "ADP.2020-06-19T08:31:06.213.fits",
+   "ADP.2020-06-19T09:12:13.090.fits",
+   "ADP.2020-06-19T09:12:13.116.fits",
+   "ADP.2020-06-19T09:35:50.461.fits",
+   "ADP.2020-06-19T09:35:50.474.fits",
+   "ADP.2020-06-19T09:36:36.460.fits",
+   "ADP.2020-06-19T09:36:36.464.fits",
+   "ADP.2020-06-19T09:37:18.818.fits",
+   "ADP.2020-06-19T09:37:18.824.fits"
+  ],
+  "uves_sha256": [
+   "e3e80b65716f0e7b31baef7137347c6c45ac8963e913195f0187789d52797494  ADP.2020-06-15T14:43:30.091.fits",
+   "4c2f975388cf19d233c61693d366c63a7b2303ca84deb09786105140b57606e7  ADP.2020-06-15T14:43:30.103.fits",
+   "9d0aec863900d7c63f47dd75038bf69e9b1f5fc95dc04159157fa794cbc01d0f  ADP.2020-06-19T07:49:49.421.fits",
+   "0d9d8a48ec44c597a05838ef020ee1df4fbb623f433e95534700101d758c2b4f  ADP.2020-06-19T07:49:49.431.fits",
+   "1e2b972c5ccbf5db9334acd6333d4478ae312344a70a4d21f8ffc5a7d53d6605  ADP.2020-06-19T07:49:49.487.fits",
+   "11600f8273d9c5a272235480874a73958d0ee4d2cb9ecd356d5e0115294e6283  ADP.2020-06-19T07:49:49.515.fits",
+   "98ce9886f2c23e0f5ab8ae15f8f00c4e023801842c3ed87f98da7632918beb59  ADP.2020-06-19T08:31:06.209.fits",
+   "93bc73250487115dbf63eaffb31c4db565017bdd4065098361cfb0ae0fd4a0b7  ADP.2020-06-19T08:31:06.213.fits",
+   "3eb51903465b4ac7953e453e1dcc5d9bedc3e34580c0e0177ce365a276b5552e  ADP.2020-06-19T09:12:13.090.fits",
+   "00f9646321fca52c464345b0042b8a0477417a2cc7adfd4749001f59359cb914  ADP.2020-06-19T09:12:13.116.fits",
+   "1ef15f5c66ae9af472e7225159dd3d6603ef842c314b221f212b1b862601498a  ADP.2020-06-19T09:35:50.461.fits",
+   "67c60312e50581c8af9b93355305a462d5eaf4e143b1bf5f43556321d514db57  ADP.2020-06-19T09:35:50.474.fits",
+   "ed798b90f1610529e67aa933766883b60c0516e3ee395b625a36b1a665c77d5b  ADP.2020-06-19T09:36:36.460.fits",
+   "44fe447b6c96e5b904a0deca186d2053f4b532b3388bd649e81e63552ccefef8  ADP.2020-06-19T09:36:36.464.fits",
+   "0adbb516e7f1efb72a3015ee74a79ecd39da027c15d5a11823054a338b59eb22  ADP.2020-06-19T09:37:18.818.fits",
+   "58bba6a4801e5901c6de579cb1e133abce07ccb9b63b6dcdee0eb149ccf52ea0  ADP.2020-06-19T09:37:18.824.fits"
+  ],
+  "uves_manifest_hash_rule": "sha256 of the lines '<sha256>  <file name>\\n' sorted by file name (= c0011's dab1892a...)",
+  "hires_pairs": [
+   {
+    "flux": "HI.20250307.38950.44_1_Flux.fits.gz",
+    "err": "HI.20250307.38950.44_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.38950.44_2_Flux.fits.gz",
+    "err": "HI.20250307.38950.44_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.41939.40_1_Flux.fits.gz",
+    "err": "HI.20250307.41939.40_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.41939.40_2_Flux.fits.gz",
+    "err": "HI.20250307.41939.40_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.41939.40_3_Flux.fits.gz",
+    "err": "HI.20250307.41939.40_3_Err.fits.gz",
+    "ccd": 3,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.44933.25_1_Flux.fits.gz",
+    "err": "HI.20250307.44933.25_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.44933.25_2_Flux.fits.gz",
+    "err": "HI.20250307.44933.25_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.44933.25_3_Flux.fits.gz",
+    "err": "HI.20250307.44933.25_3_Err.fits.gz",
+    "ccd": 3,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.47961.63_1_Flux.fits.gz",
+    "err": "HI.20250307.47961.63_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.47961.63_2_Flux.fits.gz",
+    "err": "HI.20250307.47961.63_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.54604.39_1_Flux.fits.gz",
+    "err": "HI.20250307.54604.39_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.54604.39_2_Flux.fits.gz",
+    "err": "HI.20250307.54604.39_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250307.54604.39_3_Flux.fits.gz",
+    "err": "HI.20250307.54604.39_3_Err.fits.gz",
+    "ccd": 3,
+    "night": 0
+   },
+   {
+    "flux": "HI.20250524.21947.36_1_Flux.fits.gz",
+    "err": "HI.20250524.21947.36_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.21947.36_2_Flux.fits.gz",
+    "err": "HI.20250524.21947.36_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.24985.43_1_Flux.fits.gz",
+    "err": "HI.20250524.24985.43_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.24985.43_2_Flux.fits.gz",
+    "err": "HI.20250524.24985.43_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.28022.50_1_Flux.fits.gz",
+    "err": "HI.20250524.28022.50_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.28022.50_2_Flux.fits.gz",
+    "err": "HI.20250524.28022.50_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.28022.50_3_Flux.fits.gz",
+    "err": "HI.20250524.28022.50_3_Err.fits.gz",
+    "ccd": 3,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.31179.91_1_Flux.fits.gz",
+    "err": "HI.20250524.31179.91_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.31179.91_3_Flux.fits.gz",
+    "err": "HI.20250524.31179.91_3_Err.fits.gz",
+    "ccd": 3,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.34220.20_1_Flux.fits.gz",
+    "err": "HI.20250524.34220.20_1_Err.fits.gz",
+    "ccd": 1,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.34220.20_2_Flux.fits.gz",
+    "err": "HI.20250524.34220.20_2_Err.fits.gz",
+    "ccd": 2,
+    "night": 1
+   },
+   {
+    "flux": "HI.20250524.34220.20_3_Flux.fits.gz",
+    "err": "HI.20250524.34220.20_3_Err.fits.gz",
+    "ccd": 3,
+    "night": 1
+   }
+  ],
+  "hires_sha256": [
+   "51b7c26b898b67e7d2f4201d974e294ff83564a4ee5a116ad2fe0f3b9ca08fc9  HI.20250307.38950.44_1_Err.fits.gz",
+   "ae76f956d3f6d342a8cc79d947e6443bafc4dcc5962fe50c36061e8943121018  HI.20250307.38950.44_1_Flux.fits.gz",
+   "0f8c349ad1c7afec7da5e9550347b5640cad91cb524a92f6a823f1cc4515e07f  HI.20250307.38950.44_2_Err.fits.gz",
+   "60351932ac2782250e9b1b91ca003cb4a45e57a299546bdc7b0a3af13456f68c  HI.20250307.38950.44_2_Flux.fits.gz",
+   "938df9ea9df32679d14ea4ed2efc9b3202abe7187175efb060f15baf330544f7  HI.20250307.41939.40_1_Err.fits.gz",
+   "1844521bc0cd47112156a6ad7baf791c436e60a8eac98624d883f633c48a7338  HI.20250307.41939.40_1_Flux.fits.gz",
+   "dc5b959130a3a96410952591367ed7680209ec2f1972b5d656f9ad405f2fdf5c  HI.20250307.41939.40_2_Err.fits.gz",
+   "046e3d1c6f428059ff1e1700dd039576b3edc560db6a6c5fe63d20513d2f29d9  HI.20250307.41939.40_2_Flux.fits.gz",
+   "c46fc221b98ca523e26d81a105b00c77f9cbd910d2bca966540d3c9967b7d460  HI.20250307.41939.40_3_Err.fits.gz",
+   "7ee1fb956e13d6e44efc0f5d4752aa5d8317d70e108f138937c9cc8ea84013f7  HI.20250307.41939.40_3_Flux.fits.gz",
+   "24ae1056a9f22bbaa7fef786ed98c2537ce8263fbf9035138e87a932c61fd3be  HI.20250307.44933.25_1_Err.fits.gz",
+   "9419d5c4f445dcb204035e824c635b6a320bbbbbb9a52797da3867518d668810  HI.20250307.44933.25_1_Flux.fits.gz",
+   "c980b0730d70d4015f2acc1dc972bf268fa20966808d8ccb52a90bef71464c62  HI.20250307.44933.25_2_Err.fits.gz",
+   "aebcc67990cdbdc11807140a93e049f27de9119afe203e9c6d3d1538501fe99e  HI.20250307.44933.25_2_Flux.fits.gz",
+   "76e8ef83fe0b129972ffb707c572dcab2238b1802750ee7f6e32efabf3d62749  HI.20250307.44933.25_3_Err.fits.gz",
+   "df3abfe3bd836e0c9d4f027c0c583c1be6969b060e597f091d92a1d8520d1a0d  HI.20250307.44933.25_3_Flux.fits.gz",
+   "af7fb0e06285a1fb3f4dddbb0037bab4a42a315bff5e7937d4a0a4fbc298496a  HI.20250307.47961.63_1_Err.fits.gz",
+   "93d8a0071a75283ebc18759a66e14fa484a251d7d9ea443cef1312539a63ab99  HI.20250307.47961.63_1_Flux.fits.gz",
+   "5ae6456fa4772aca6fd7b3bb73f131358d799ae370d645532eb99329a1051845  HI.20250307.47961.63_2_Err.fits.gz",
+   "dab170303c32abccb27090a6bb23f8656d928fd39c59c0917aa72501e1c69167  HI.20250307.47961.63_2_Flux.fits.gz",
+   "2a8ab128b7f66f9237abf36b7c2b73e7c1e195963f327067a6c0a3423dbd872d  HI.20250307.54604.39_1_Err.fits.gz",
+   "6ba781b9ba1fdd5c21bcc3f03cc5a57e9c5a9405163982791b16d9046fd3dec0  HI.20250307.54604.39_1_Flux.fits.gz",
+   "ecea6e68af433463401cbe0dc131c08cdc0f07232b91cf648f85826b648d8028  HI.20250307.54604.39_2_Err.fits.gz",
+   "994795c5a42f586c1df656e044317ff27edf5096afa4ca948d183fa1c729ae85  HI.20250307.54604.39_2_Flux.fits.gz",
+   "c37151c0cb22ba193b492362dd920ca2ebefe08184754ac26cc2fb37c2dd1753  HI.20250307.54604.39_3_Err.fits.gz",
+   "d7f771d95210fa0416ad7892bccbe4528a0cec051ecaea0fb902d829a0fbaab8  HI.20250307.54604.39_3_Flux.fits.gz",
+   "6f24d6e6125ddc95617748b2586e1f6302a2f172ec6ff62ca3c7b0146dc11238  HI.20250524.21947.36_1_Err.fits.gz",
+   "253975bf1becc10dfe8d1a17da920813cd7af6e876229f7233d1caa5ef685765  HI.20250524.21947.36_1_Flux.fits.gz",
+   "6c43e253d8914d3ad22aaa51a7d39bd5a56614f964171b1c76d0f8b3f1c68986  HI.20250524.21947.36_2_Err.fits.gz",
+   "c0365869f0bb02d006dc18d8cdb1976f74241bacf7d686d6dbf12017f7e8839e  HI.20250524.21947.36_2_Flux.fits.gz",
+   "7b2574b932d11bb7bb65723d3fd9a2b3225bb1547760cf8280dc618c22ab0305  HI.20250524.24985.43_1_Err.fits.gz",
+   "3512e1433a93c9630169f45872f3824c66dd88616975ae147c360b4442fa0558  HI.20250524.24985.43_1_Flux.fits.gz",
+   "4e9e932be7bf27fa0ed484429fa3a38695f2affb8df5edb485b17cc0c70091cb  HI.20250524.24985.43_2_Err.fits.gz",
+   "b0485902a1aca779a1301c8c557bcff1e10abad6aee5e33031276bbb699ae4e5  HI.20250524.24985.43_2_Flux.fits.gz",
+   "52a67f5a5aec9bc1d9fa419d3a2d30bcdec045347945eb2cb59cefa82e257965  HI.20250524.28022.50_1_Err.fits.gz",
+   "d52e8de1bb40bf35966b624f775549798eaa74496021840508d66ac77d939901  HI.20250524.28022.50_1_Flux.fits.gz",
+   "1f77a2db50b5228e553929c6187bf7d364ba8d076c4db7f475c887e695923e3a  HI.20250524.28022.50_2_Err.fits.gz",
+   "e41f5a330b67ec135af1793bb0e8e63ad2be523227cdedcf28684551f1b95a78  HI.20250524.28022.50_2_Flux.fits.gz",
+   "44d33c9fce3eda49184361c2059fcf88791e72ece876f44850d3dcb0aad3c2c2  HI.20250524.28022.50_3_Err.fits.gz",
+   "d216d93cd6d992f61b740d32844ad8fc92216a1820e13888433c77e06b708eab  HI.20250524.28022.50_3_Flux.fits.gz",
+   "d8f9a8c5a5bcef9a8c943d780cfab9e97140a1309c6cc7785a1d03c4b850fae5  HI.20250524.31179.91_1_Err.fits.gz",
+   "2c503fbddffc0183fcecb042635df4c1da6e3bd3e012882f4dbce89b995a8da8  HI.20250524.31179.91_1_Flux.fits.gz",
+   "3f8689018b842d0076b9687b77b0927a9d6e0d0e2978375de8c3c58f3bb8e6c9  HI.20250524.31179.91_3_Err.fits.gz",
+   "ae41c19cceeaaf7c391afd945e09474fd15b0dcbf470a6874469e7e79ee7f36f  HI.20250524.31179.91_3_Flux.fits.gz",
+   "402359e01198a70ee098710ae6def55dc0b710cc35aae7e3073e1e8b957d9614  HI.20250524.34220.20_1_Err.fits.gz",
+   "a721431dfb73aa7eee743c620afd6e6ac49aaf31ccd634f65b9c36c27c5e57bb  HI.20250524.34220.20_1_Flux.fits.gz",
+   "7d89d49a697717247f175dfb82bad8ac5c6122f6636d7a746ff664d705ea8ccb  HI.20250524.34220.20_2_Err.fits.gz",
+   "ff56df58e3eb989dd6d71c2239de381fa3e9f195db66ef01e32edf5357b9e0ef  HI.20250524.34220.20_2_Flux.fits.gz",
+   "b2a326be069834c6e6c8722253a441d7c09dbb67bd92d5c532af6e8ce73a3950  HI.20250524.34220.20_3_Err.fits.gz",
+   "d5e141e02c8e0353592a4d87cc6cb05cb775b806ff614bca2853ccb9e6bcc5bc  HI.20250524.34220.20_3_Flux.fits.gz"
+  ],
+  "selection": "selection.md (attached): all public UVES exposures (as c0011) + all 10 HIRES C310 exposures; an (exposure, CCD) is used if its MAKEE Flux and Err are valid FITS with a wavelength solution; orders with KOA QA Pass (all used orders pass)."
+ },
+ "windows": {
+  "lyman_nmax": 13,
+  "coverage_min": 0.6,
+  "lyman": {
+   "2": {
+    "vlo": -2500.0,
+    "vhi": 2500.0,
+    "order": 3
+   },
+   "3": {
+    "vlo": -600.0,
+    "vhi": 500.0,
+    "order": 2
+   },
+   "4": {
+    "vlo": -400.0,
+    "vhi": 400.0,
+    "order": 2
+   },
+   "5": {
+    "vlo": -350.0,
+    "vhi": 350.0,
+    "order": 2
+   },
+   "6": {
+    "vlo": -300.0,
+    "vhi": 300.0,
+    "order": 1
+   },
+   "7": {
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   "8": {
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   "9": {
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   "10": {
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   "11": {
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   "12": {
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   "13": {
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   }
+  },
+  "metal": {
+   "lines": [
+    "OI1302",
+    "SiII1260",
+    "SiII1304",
+    "CII1334",
+    "SiII1526",
+    "FeII1608"
+   ],
+   "vlo": -150.0,
+   "vhi": 150.0,
+   "order": 1
+  }
+ },
+ "model": {
+  "fine_dv": 0.4,
+  "fine_pad": 50.0,
+  "T_metal_stage": 10000.0,
+  "zero_groups": [
+   "UB",
+   "UR",
+   "H1",
+   "H2"
+  ]
+ },
+ "bounds": {
+  "v": [
+   -80.0,
+   80.0
+  ],
+  "bturb": [
+   0.0,
+   30.0
+  ],
+  "logN_metal": [
+   8.0,
+   17.5
+  ],
+  "logN_HI": [
+   12.0,
+   21.5
+  ],
+  "logT": [
+   3.3,
+   5.0
+  ],
+  "logDH": [
+   -5.5,
+   -3.8
+  ],
+  "dv_HD": [
+   -20.0,
+   20.0
+  ],
+  "s_UVES": [
+   0.3,
+   1.8
+  ],
+  "s_HIRES": [
+   0.3,
+   1.8
+  ],
+  "dvH": [
+   -10.0,
+   10.0
+  ],
+  "zero": [
+   -0.2,
+   0.2
+  ]
+ },
+ "fit": {
+  "max_nfev": 400
+ },
+ "metal_stage": {
+  "start_logN": {
+   "OI": 14.5,
+   "SiII": 13.5,
+   "CII": 14.5,
+   "FeII": 13.0
+  },
+  "trial_vmin": -60.0,
+  "trial_vmax": 60.0,
+  "trial_dv": 5.0,
+  "trial_min_sep": 4.0,
+  "trial_bturb": 4.0,
+  "trial_logN": {
+   "OI": 12.5,
+   "SiII": 12.0,
+   "CII": 13.0,
+   "FeII": 12.0
+  },
+  "dchi2_min": 25.0,
+  "K_max": 5
+ },
+ "hd_stage": {
+  "start_logNHI_total": 20.4,
+  "start_logDH": -4.6,
+  "start_logT": 4.0,
+  "main_frac": 0.9,
+  "starts": [
+   "OI",
+   "main"
+  ]
+ },
+ "masking": {
+  "bin_kms": 2.5,
+  "run_sigma": -3.0,
+  "run_min": 2,
+  "single_sigma": 5.0,
+  "dilate": 1,
+  "grow_sigma": -1.0,
+  "max_iter": 8,
+  "protect_DI": 20.0,
+  "protect_min_frac": 0.1,
+  "protect_metal": 30.0,
+  "pix_pos": 6.0,
+  "pix_neg": 8.0
+ },
+ "blend": {
+  "n_min": 3,
+  "min_bins": 6,
+  "chi2_per_bin": 2.5,
+  "deficit_z": -3.0,
+  "max_drops": 6
+ },
+ "profile": {
+  "step": 0.015
+ },
+ "synth": {
+  "n_seeds": 20,
+  "seed0": 7001,
+  "truth_logDH": [
+   -4.8,
+   -4.45
+  ],
+  "interloper_logN": [
+   13.2,
+   14.5
+  ],
+  "interloper_b": [
+   15.0,
+   35.0
+  ]
+ },
+ "validation": {
+  "mean_pull_abs_max": 0.5,
+  "rms_pull_min": 0.6,
+  "rms_pull_max": 1.4,
+  "max_seeds_at_bound": 1,
+  "all_seeds_finish": true
+ },
+ "variants": [
+  {
+   "label": "V1 UVES only (c0011's files; stage A rerun)",
+   "uves_only": true
+  },
+  {
+   "label": "V2 LSF scales fixed s=1 (header R)",
+   "s_fixed": 1.0
+  },
+  {
+   "label": "V3 continuum order +1 in every window",
+   "order_add": 1
+  },
+  {
+   "label": "V4 no blend rule",
+   "no_blend": true
+  },
+  {
+   "label": "V5 K+1 (stage-A runner-up cloud added)",
+   "K_plus1": true
+  }
+ ],
+ "plan": "PLAN (registered before any fit of the real spectra; before registration only downloads, header reads, archive QA reads, a barycentric-sign and HIRES-night alignment cross-correlation of the O I 1302 region, and fits of synthetic spectra built from the invented dev_truth were run).\nDATA SELECTION and its reason: selection.md (attached, same text as summarised here). Reason: add the qualifying public exposures c0011 omitted. c0011 used all 8 public UVES exposures (16 Phase-3 files); I keep those 16 unchanged (manifest hash dab1892a...) and add the KOA/MAKEE lev1 extractions of the 10 HIRES exposures of programme C310 (one setting, C1 decker, R 47700): 25 (exposure, CCD) pairs, 50 files. Older HIRES frames (2008, 2012) are excluded because they use three other settings and KOA extracted only their middle CCD. No exclusion is based on any fit. MAKEE stops at 3800 A, so HIRES adds Lya-Lyd and the metal lines; Lyman n>=6 comes from UVES only.\nMETHOD (own code dhj.py): no co-add. Each UVES exposure (air->vacuum, barycentric +QC VRAD BARYCOR, sign verified) and each HIRES exposure-order (MAKEE: vacuum, heliocentric) is forward-modelled on its own pixels. Gaussian LSF with FWHM = s c/R_header convolved with the pixel width; one free s for UVES (both arms) and one for HIRES. One free velocity offset per HIRES night relative to UVES. Windows fixed here (Lyman 1->n for EVERY n = 2..13, non-overlapping; metals O I 1302, Si II 1260 (+Fe II 1260), Si II 1304, C II 1334, Si II 1526, Fe II 1608, +-150 km/s); a segment is used if it covers >= 60% of its window. Continuum: Legendre polynomial per segment (orders in 'windows'), profiled by weighted linear least squares at every evaluation. Zero level: one free additive offset (fraction of continuum) per group UVES-blue, UVES-red, HIRES-CCD1, HIRES-CCD2; none for HIRES-CCD3 (no saturated lines). The Lyman-line set, continuum orders and zero-level treatment are fixed here and are not changed after any real fit.\nSTAGE A (clouds from metals only, T fixed 1e4 K): K=1 started at v=0; add the best trial cloud (v -60..+60 step 5, >= 4 km/s from existing) if dchi2 >= 25 and its v is not at a bound and its b_turb not at the upper bound; K <= 5. Masking as below in metal windows (cloud cores +-30 km/s protected).\nSTAGE B: joint fit of metal and Lyman windows, H I and D I in every stage-A cloud: free v, b_turb, metal logN and N(H I) per cloud; one T; one log D/H; one H/D-metal offset dv_HD in [-20,20]; s, HIRES night offsets, zero levels free. Two starts (N(H I) split by O I fractions; 90% in the strongest O I cloud), best chi2 kept. Masking iterated (<= 8 passes): per-exposure pixel spikes (> 6 sigma above or 8 sigma below the median of +-3 neighbours, the latter not in protected zones); inverse-variance stacked residual per 2.5 km/s bin, normalised by its robust rms: runs of >= 2 bins < -3 or one bin < -5 flagged, grown while neighbours < -1, dilated 1 bin; never inside protected D I zones (+-20 km/s around D I of clouds with >= 10% of N(H I)). Blend rule (iterative, <= 6 drops, n >= 3): the worst D I zone with stacked chi2/bin > 2.5 or deficit sum(z)/sqrt(n) < -3 (>= 6 bins) is dropped and the fit redone. Final tight refit.\nERROR: sigma = profile-likelihood half-width in log D/H (refits at +-0.015, +-0.030, parabola) x sqrt(max(1, chi2_red)) x kappa, kappa = sqrt(max(1, 1 + 2(rho1+rho2+rho3))) from the per-pixel residual autocorrelation in Lyman windows n >= 3. Key parameters (log D/H, dv_HD, s, log T, zero levels, HIRES offsets, cloud v, b_turb upper bound, N(H I) of clouds with >= 10%) within 1% of a bound mean no check.\nBLINDING: log D/H is shown only with a hidden offset U(-0.2,0.2) until the primary, all 5 variants and the validation have run; then unblinded once.\nVALIDATION (fixed now): 20 seeds (7001-7020) of synthetic data built from the REAL best-fit model (all clouds, continua, LSF, zero levels, offsets) on the real pixels, true log D/H U(-4.80,-4.45), noise = ERR x the real per-group residual rms with MA(2) correlation matched to the real lag-1/2 residual autocorrelation, H I interlopers (log N U(13.2,14.5), b U(15,35)) at the interloper-run rate measured on the real fit (also inside D I zones), cosmic-ray spikes at the measured rate; each seed through the full pipeline (stage A, starts, masking, blend rule, profile, kappa). PASS iff all 20 finish, |mean pull| <= 0.5, 0.6 <= rms pull <= 1.4, and <= 1 seed with a key parameter at a bound. If validation fails or the real primary has a key parameter at a bound: no check; one observation with its own observation prereg.\nVARIANTS (reported, never the result): V1 UVES only (c0011's files, stage A rerun); V2 s=1 fixed; V3 continuum order +1; V4 no blend rule; V5 K+1 (stage-A runner-up).\nMETRIC: dlog_dh_over_sigma = (mine - c0011)/min(sigma_mine, sigma_c0011), plus the difference in combined sigma (agree <= 0.5, disagree >= 3 combined sigma). Published value (Cooke et al. 2018) for comparison only, never an input.\nSPOT CHECK: run.sh spotcheck reloads the 66 raw files, applies the frozen masks, refits from the frozen start and recomputes the profile sigma; product dh_product.txt.",
+ "dev_truth": {
+  "note": "invented, for development fits of synthetic data before registration only",
+  "clouds": [
+   {
+    "v": 0.0,
+    "bturb": 3.0,
+    "logNHI": 20.25,
+    "logN": {
+     "OI": 14.5,
+     "SiII": 13.4,
+     "CII": 14.4,
+     "FeII": 13.0
+    }
+   },
+   {
+    "v": 9.0,
+    "bturb": 4.0,
+    "logNHI": 19.9,
+    "logN": {
+     "OI": 14.0,
+     "SiII": 12.9,
+     "CII": 13.8,
+     "FeII": 12.5
+    }
+   }
+  ],
+  "logT": 3.95,
+  "s": 0.8,
+  "rho1": 0.3,
+  "interloper_rate_per_kms": 0.004,
+  "cr_rate": 0.001
+ }
+}

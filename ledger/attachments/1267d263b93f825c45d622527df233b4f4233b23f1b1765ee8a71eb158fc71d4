@@ -1,0 +1,398 @@
+[
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-15T14:43:30.091",
+  "sha256": "e3e80b65716f0e7b31baef7137347c6c45ac8963e913195f0187789d52797494",
+  "dest": "ADP.2020-06-15T14:43:30.091.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-15T14:43:30.103",
+  "sha256": "4c2f975388cf19d233c61693d366c63a7b2303ca84deb09786105140b57606e7",
+  "dest": "ADP.2020-06-15T14:43:30.103.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.421",
+  "sha256": "9d0aec863900d7c63f47dd75038bf69e9b1f5fc95dc04159157fa794cbc01d0f",
+  "dest": "ADP.2020-06-19T07:49:49.421.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.431",
+  "sha256": "0d9d8a48ec44c597a05838ef020ee1df4fbb623f433e95534700101d758c2b4f",
+  "dest": "ADP.2020-06-19T07:49:49.431.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.487",
+  "sha256": "1e2b972c5ccbf5db9334acd6333d4478ae312344a70a4d21f8ffc5a7d53d6605",
+  "dest": "ADP.2020-06-19T07:49:49.487.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.515",
+  "sha256": "11600f8273d9c5a272235480874a73958d0ee4d2cb9ecd356d5e0115294e6283",
+  "dest": "ADP.2020-06-19T07:49:49.515.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T08:31:06.209",
+  "sha256": "98ce9886f2c23e0f5ab8ae15f8f00c4e023801842c3ed87f98da7632918beb59",
+  "dest": "ADP.2020-06-19T08:31:06.209.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T08:31:06.213",
+  "sha256": "93bc73250487115dbf63eaffb31c4db565017bdd4065098361cfb0ae0fd4a0b7",
+  "dest": "ADP.2020-06-19T08:31:06.213.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:12:13.090",
+  "sha256": "3eb51903465b4ac7953e453e1dcc5d9bedc3e34580c0e0177ce365a276b5552e",
+  "dest": "ADP.2020-06-19T09:12:13.090.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:12:13.116",
+  "sha256": "00f9646321fca52c464345b0042b8a0477417a2cc7adfd4749001f59359cb914",
+  "dest": "ADP.2020-06-19T09:12:13.116.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:35:50.461",
+  "sha256": "1ef15f5c66ae9af472e7225159dd3d6603ef842c314b221f212b1b862601498a",
+  "dest": "ADP.2020-06-19T09:35:50.461.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:35:50.474",
+  "sha256": "67c60312e50581c8af9b93355305a462d5eaf4e143b1bf5f43556321d514db57",
+  "dest": "ADP.2020-06-19T09:35:50.474.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:36:36.460",
+  "sha256": "ed798b90f1610529e67aa933766883b60c0516e3ee395b625a36b1a665c77d5b",
+  "dest": "ADP.2020-06-19T09:36:36.460.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:36:36.464",
+  "sha256": "44fe447b6c96e5b904a0deca186d2053f4b532b3388bd649e81e63552ccefef8",
+  "dest": "ADP.2020-06-19T09:36:36.464.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:37:18.818",
+  "sha256": "0adbb516e7f1efb72a3015ee74a79ecd39da027c15d5a11823054a338b59eb22",
+  "dest": "ADP.2020-06-19T09:37:18.818.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:37:18.824",
+  "sha256": "58bba6a4801e5901c6de579cb1e133abce07ccb9b63b6dcdee0eb149ccf52ea0",
+  "dest": "ADP.2020-06-19T09:37:18.824.fits",
+  "note": "ESO Phase-3 UVES 1D, 085.A-0109(A)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.38950.44.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.38950.44_1_Err.fits.gz",
+  "sha256": "51b7c26b898b67e7d2f4201d974e294ff83564a4ee5a116ad2fe0f3b9ca08fc9",
+  "dest": "HI.20250307.38950.44_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.38950.44.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.38950.44_1_Flux.fits.gz",
+  "sha256": "ae76f956d3f6d342a8cc79d947e6443bafc4dcc5962fe50c36061e8943121018",
+  "dest": "HI.20250307.38950.44_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.38950.44.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.38950.44_2_Err.fits.gz",
+  "sha256": "0f8c349ad1c7afec7da5e9550347b5640cad91cb524a92f6a823f1cc4515e07f",
+  "dest": "HI.20250307.38950.44_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.38950.44.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.38950.44_2_Flux.fits.gz",
+  "sha256": "60351932ac2782250e9b1b91ca003cb4a45e57a299546bdc7b0a3af13456f68c",
+  "dest": "HI.20250307.38950.44_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.41939.40.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.41939.40_1_Err.fits.gz",
+  "sha256": "938df9ea9df32679d14ea4ed2efc9b3202abe7187175efb060f15baf330544f7",
+  "dest": "HI.20250307.41939.40_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.41939.40.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.41939.40_1_Flux.fits.gz",
+  "sha256": "1844521bc0cd47112156a6ad7baf791c436e60a8eac98624d883f633c48a7338",
+  "dest": "HI.20250307.41939.40_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.41939.40.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.41939.40_2_Err.fits.gz",
+  "sha256": "dc5b959130a3a96410952591367ed7680209ec2f1972b5d656f9ad405f2fdf5c",
+  "dest": "HI.20250307.41939.40_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.41939.40.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.41939.40_2_Flux.fits.gz",
+  "sha256": "046e3d1c6f428059ff1e1700dd039576b3edc560db6a6c5fe63d20513d2f29d9",
+  "dest": "HI.20250307.41939.40_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.41939.40.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd3/fits/HI.20250307.41939.40_3_Err.fits.gz",
+  "sha256": "c46fc221b98ca523e26d81a105b00c77f9cbd910d2bca966540d3c9967b7d460",
+  "dest": "HI.20250307.41939.40_3_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.41939.40.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd3/fits/HI.20250307.41939.40_3_Flux.fits.gz",
+  "sha256": "7ee1fb956e13d6e44efc0f5d4752aa5d8317d70e108f138937c9cc8ea84013f7",
+  "dest": "HI.20250307.41939.40_3_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.44933.25.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.44933.25_1_Err.fits.gz",
+  "sha256": "24ae1056a9f22bbaa7fef786ed98c2537ce8263fbf9035138e87a932c61fd3be",
+  "dest": "HI.20250307.44933.25_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.44933.25.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.44933.25_1_Flux.fits.gz",
+  "sha256": "9419d5c4f445dcb204035e824c635b6a320bbbbbb9a52797da3867518d668810",
+  "dest": "HI.20250307.44933.25_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.44933.25.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.44933.25_2_Err.fits.gz",
+  "sha256": "c980b0730d70d4015f2acc1dc972bf268fa20966808d8ccb52a90bef71464c62",
+  "dest": "HI.20250307.44933.25_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.44933.25.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.44933.25_2_Flux.fits.gz",
+  "sha256": "aebcc67990cdbdc11807140a93e049f27de9119afe203e9c6d3d1538501fe99e",
+  "dest": "HI.20250307.44933.25_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.44933.25.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd3/fits/HI.20250307.44933.25_3_Err.fits.gz",
+  "sha256": "76e8ef83fe0b129972ffb707c572dcab2238b1802750ee7f6e32efabf3d62749",
+  "dest": "HI.20250307.44933.25_3_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.44933.25.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd3/fits/HI.20250307.44933.25_3_Flux.fits.gz",
+  "sha256": "df3abfe3bd836e0c9d4f027c0c583c1be6969b060e597f091d92a1d8520d1a0d",
+  "dest": "HI.20250307.44933.25_3_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.47961.63.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.47961.63_1_Err.fits.gz",
+  "sha256": "af7fb0e06285a1fb3f4dddbb0037bab4a42a315bff5e7937d4a0a4fbc298496a",
+  "dest": "HI.20250307.47961.63_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.47961.63.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.47961.63_1_Flux.fits.gz",
+  "sha256": "93d8a0071a75283ebc18759a66e14fa484a251d7d9ea443cef1312539a63ab99",
+  "dest": "HI.20250307.47961.63_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.47961.63.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.47961.63_2_Err.fits.gz",
+  "sha256": "5ae6456fa4772aca6fd7b3bb73f131358d799ae370d645532eb99329a1051845",
+  "dest": "HI.20250307.47961.63_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.47961.63.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.47961.63_2_Flux.fits.gz",
+  "sha256": "dab170303c32abccb27090a6bb23f8656d928fd39c59c0917aa72501e1c69167",
+  "dest": "HI.20250307.47961.63_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.54604.39.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.54604.39_1_Err.fits.gz",
+  "sha256": "2a8ab128b7f66f9237abf36b7c2b73e7c1e195963f327067a6c0a3423dbd872d",
+  "dest": "HI.20250307.54604.39_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.54604.39.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd1/fits/HI.20250307.54604.39_1_Flux.fits.gz",
+  "sha256": "6ba781b9ba1fdd5c21bcc3f03cc5a57e9c5a9405163982791b16d9046fd3dec0",
+  "dest": "HI.20250307.54604.39_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.54604.39.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.54604.39_2_Err.fits.gz",
+  "sha256": "ecea6e68af433463401cbe0dc131c08cdc0f07232b91cf648f85826b648d8028",
+  "dest": "HI.20250307.54604.39_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.54604.39.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd2/fits/HI.20250307.54604.39_2_Flux.fits.gz",
+  "sha256": "994795c5a42f586c1df656e044317ff27edf5096afa4ca948d183fa1c729ae85",
+  "dest": "HI.20250307.54604.39_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.54604.39.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd3/fits/HI.20250307.54604.39_3_Err.fits.gz",
+  "sha256": "c37151c0cb22ba193b492362dd920ca2ebefe08184754ac26cc2fb37c2dd1753",
+  "dest": "HI.20250307.54604.39_3_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250307.54604.39.fits&filehand=/HIRES/2025/20250307/lev1/makee/ccd3/fits/HI.20250307.54604.39_3_Flux.fits.gz",
+  "sha256": "d7f771d95210fa0416ad7892bccbe4528a0cec051ecaea0fb902d829a0fbaab8",
+  "dest": "HI.20250307.54604.39_3_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.21947.36.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.21947.36_1_Err.fits.gz",
+  "sha256": "6f24d6e6125ddc95617748b2586e1f6302a2f172ec6ff62ca3c7b0146dc11238",
+  "dest": "HI.20250524.21947.36_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.21947.36.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.21947.36_1_Flux.fits.gz",
+  "sha256": "253975bf1becc10dfe8d1a17da920813cd7af6e876229f7233d1caa5ef685765",
+  "dest": "HI.20250524.21947.36_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.21947.36.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.21947.36_2_Err.fits.gz",
+  "sha256": "6c43e253d8914d3ad22aaa51a7d39bd5a56614f964171b1c76d0f8b3f1c68986",
+  "dest": "HI.20250524.21947.36_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.21947.36.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.21947.36_2_Flux.fits.gz",
+  "sha256": "c0365869f0bb02d006dc18d8cdb1976f74241bacf7d686d6dbf12017f7e8839e",
+  "dest": "HI.20250524.21947.36_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.24985.43.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.24985.43_1_Err.fits.gz",
+  "sha256": "7b2574b932d11bb7bb65723d3fd9a2b3225bb1547760cf8280dc618c22ab0305",
+  "dest": "HI.20250524.24985.43_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.24985.43.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.24985.43_1_Flux.fits.gz",
+  "sha256": "3512e1433a93c9630169f45872f3824c66dd88616975ae147c360b4442fa0558",
+  "dest": "HI.20250524.24985.43_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.24985.43.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.24985.43_2_Err.fits.gz",
+  "sha256": "4e9e932be7bf27fa0ed484429fa3a38695f2affb8df5edb485b17cc0c70091cb",
+  "dest": "HI.20250524.24985.43_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.24985.43.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.24985.43_2_Flux.fits.gz",
+  "sha256": "b0485902a1aca779a1301c8c557bcff1e10abad6aee5e33031276bbb699ae4e5",
+  "dest": "HI.20250524.24985.43_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.28022.50.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.28022.50_1_Err.fits.gz",
+  "sha256": "52a67f5a5aec9bc1d9fa419d3a2d30bcdec045347945eb2cb59cefa82e257965",
+  "dest": "HI.20250524.28022.50_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.28022.50.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.28022.50_1_Flux.fits.gz",
+  "sha256": "d52e8de1bb40bf35966b624f775549798eaa74496021840508d66ac77d939901",
+  "dest": "HI.20250524.28022.50_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.28022.50.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.28022.50_2_Err.fits.gz",
+  "sha256": "1f77a2db50b5228e553929c6187bf7d364ba8d076c4db7f475c887e695923e3a",
+  "dest": "HI.20250524.28022.50_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.28022.50.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.28022.50_2_Flux.fits.gz",
+  "sha256": "e41f5a330b67ec135af1793bb0e8e63ad2be523227cdedcf28684551f1b95a78",
+  "dest": "HI.20250524.28022.50_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.28022.50.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd3/fits/HI.20250524.28022.50_3_Err.fits.gz",
+  "sha256": "44d33c9fce3eda49184361c2059fcf88791e72ece876f44850d3dcb0aad3c2c2",
+  "dest": "HI.20250524.28022.50_3_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.28022.50.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd3/fits/HI.20250524.28022.50_3_Flux.fits.gz",
+  "sha256": "d216d93cd6d992f61b740d32844ad8fc92216a1820e13888433c77e06b708eab",
+  "dest": "HI.20250524.28022.50_3_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.31179.91.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.31179.91_1_Err.fits.gz",
+  "sha256": "d8f9a8c5a5bcef9a8c943d780cfab9e97140a1309c6cc7785a1d03c4b850fae5",
+  "dest": "HI.20250524.31179.91_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.31179.91.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.31179.91_1_Flux.fits.gz",
+  "sha256": "2c503fbddffc0183fcecb042635df4c1da6e3bd3e012882f4dbce89b995a8da8",
+  "dest": "HI.20250524.31179.91_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.31179.91.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd3/fits/HI.20250524.31179.91_3_Err.fits.gz",
+  "sha256": "3f8689018b842d0076b9687b77b0927a9d6e0d0e2978375de8c3c58f3bb8e6c9",
+  "dest": "HI.20250524.31179.91_3_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.31179.91.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd3/fits/HI.20250524.31179.91_3_Flux.fits.gz",
+  "sha256": "ae41c19cceeaaf7c391afd945e09474fd15b0dcbf470a6874469e7e79ee7f36f",
+  "dest": "HI.20250524.31179.91_3_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.34220.20.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.34220.20_1_Err.fits.gz",
+  "sha256": "402359e01198a70ee098710ae6def55dc0b710cc35aae7e3073e1e8b957d9614",
+  "dest": "HI.20250524.34220.20_1_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.34220.20.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd1/fits/HI.20250524.34220.20_1_Flux.fits.gz",
+  "sha256": "a721431dfb73aa7eee743c620afd6e6ac49aaf31ccd634f65b9c36c27c5e57bb",
+  "dest": "HI.20250524.34220.20_1_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.34220.20.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.34220.20_2_Err.fits.gz",
+  "sha256": "7d89d49a697717247f175dfb82bad8ac5c6122f6636d7a746ff664d705ea8ccb",
+  "dest": "HI.20250524.34220.20_2_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.34220.20.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd2/fits/HI.20250524.34220.20_2_Flux.fits.gz",
+  "sha256": "ff56df58e3eb989dd6d71c2239de381fa3e9f195db66ef01e32edf5357b9e0ef",
+  "dest": "HI.20250524.34220.20_2_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.34220.20.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd3/fits/HI.20250524.34220.20_3_Err.fits.gz",
+  "sha256": "b2a326be069834c6e6c8722253a441d7c09dbb67bd92d5c532af6e8ce73a3950",
+  "dest": "HI.20250524.34220.20_3_Err.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/KoaAPI/nph-dnloadL1data?instrument=hires&koaid=HI.20250524.34220.20.fits&filehand=/HIRES/2025/20250524/lev1/makee/ccd3/fits/HI.20250524.34220.20_3_Flux.fits.gz",
+  "sha256": "d5e141e02c8e0353592a4d87cc6cb05cb775b806ff614bca2853ccb9e6bcc5bc",
+  "dest": "HI.20250524.34220.20_3_Flux.fits.gz",
+  "note": "KOA HIRES lev1 MAKEE extraction, programme C310"
+ }
+]

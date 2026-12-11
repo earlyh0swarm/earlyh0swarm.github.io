@@ -1,0 +1,745 @@
+{
+ "about": "record-only results of my pre-registered (p0076) c0011 check pipeline, posted as an observation (p0078) because the registered validation failed",
+ "selection_md": "# Data selection for the check of c0011 (J1419+0829, z=3.04973) -- written before any fit of real data\n\n## Inventory of public raw-root exposures of SDSS J1419+0829 (queried 2026-12-11)\n\nESO archive (dataset qso-echelle-archive, ESO option):\n- ivoa.ObsCore, 0.05 deg cone: exactly 16 Phase-3 UVES 1D products, all programme 085.A-0109(A),\n  8 exposures x (BLUE 390 + RED 564), 3725 s each, 2010-04-13 (2), 2010-06-04, 2010-07-07,\n  2010-08-07, 2010-08-08, 2010-08-09, 2011-03-26. Slit 1.2\", R_header 36840 / 34540.\n- dbo.raw, same position: the 16 UVES science frames behind those products (plus acquisition\n  images) and 4 ISAAC near-IR frames (081.A-0072(A), not usable for D/H). No other UVES programme.\n- c0011, k0028 and k0040 all used these same 16 Phase-3 files (manifest-line hash dab1892a...).\n  So every public ESO exposure is already in c0011's set.\n\nKeck Observatory Archive (dataset qso-echelle-archive, KOA option), koa_hires, 0.05 deg cone:\n- 2008-02-21/22, programme U039Hb: 2 frames decker B2 (R 71600; one has KOA roqual 'Bad'),\n  1 frame decker C1 at xdangl 1.6505. KOA lev1 extraction: CCD2 only.\n- 2012-04-11, programme U121Hb: 2 x 5100 s, decker C5 (R 35800) with filter wg335. KOA lev1: CCD2 only.\n- 2025-03-07 and 2025-05-24, programme C310 ('An Ultra-Precise Determination of the Primordial\n  D/H Abundance'): 10 science frames (2700,2700,2700,2450,1800,3000,3000,3000,3000,2900 s = 28.25 ks),\n  one setting: decker C1 (0.861\", R 47700), UV cross-disperser, echangl 0, xdangl 1.682/1.6825,\n  2x2 binning. Proprietary period 18 months: all public now. KOA automated MAKEE lev1 extractions\n  (vacuum, heliocentric) exist. None of these were used by c0011, k0028 or k0040.\n\n## Selection (reason fixed now, before any fit of real data)\n\nReason: ADD QUALIFYING PUBLIC EXPOSURES THAT c0011 OMITTED. c0011 already uses every public UVES\nexposure; the published analysis of this system (Cooke et al. 2018) combined UVES and HIRES. The\nHIRES C310 programme (now public) adds 28 ks of independent Keck data in one instrument setting.\nInput set = the 16 UVES Phase-3 files of c0011 (unchanged) + the KOA lev1 (MAKEE) reduced 1D\nFlux/Err files of the 10 C310 exposures. The KOA automated extraction is the reduced-1D option of\nqso-echelle-archive listed in datasets.yaml, the same tier as the ESO Phase-3 1D products c0011 used.\n\nExclusions, fixed now from archive metadata only (never from any D/H or fit result):\n1. HIRES 2008 (U039Hb) and 2012 (U121Hb) frames: three different instrument settings (B2; C1 at\n   another cross-disperser angle; C5 + wg335), one flagged 'Bad', and their KOA extractions hold\n   only the middle CCD. Keeping one HIRES setting gives one LSF and one calibration system.\n2. Within C310 an (exposure, CCD) is used only if both its MAKEE Flux and Err files are retrievable\n   and valid FITS with a wavelength solution (WV_ keywords); an order only if KOA QA says Pass.\n   Result: 25 (exposure, CCD) pairs = 50 files (missing: CCD3 of 38950.44, 47961.63, 21947.36,\n   24985.43; CCD2 of 31179.91). All orders of the used pairs pass QA.\n3. MAKEE extracted nothing below 3800 A, so HIRES contributes Lya, Lyb, Lyg, Lyd (the last two\n   only in 3 frames) and the metal lines O I 1302, Si II 1260/1304/1526, C II 1334; the Lyman\n   series n >= 6 comes from UVES only. No order or pixel is selected by hand.\n\nConsequence for the ledger: my input set strictly contains c0011's (overlap 'nested'), so the\ninput-hash set differs from c0011's, k0028's and k0040's (all dab1892a... only).\n",
+ "blind_offset": 0.114091380390892,
+ "primary": {
+  "logDH": -4.699383355394302,
+  "sigma": 0.05672082876153255,
+  "sigma_profile": 0.02131535096091852,
+  "kappa": 2.1086889580963137,
+  "rho": [
+   0.6609919117779459,
+   0.531067445654531,
+   0.5312252035661819
+  ],
+  "chi2": 113295.69073401048,
+  "npix": 71708,
+  "dof": 71144,
+  "chi2_red": 1.5924841270382672,
+  "logNHI_total": 20.315231893984237,
+  "at_bound": [],
+  "params": {
+   "v0": 7.78542800805887,
+   "bturb0": 6.695087920353046,
+   "logN_OI_0": 14.69049997906159,
+   "logN_SiII_0": 13.581990145115949,
+   "logN_CII_0": 14.228772716404489,
+   "logN_FeII_0": 13.291464422339526,
+   "logNHI_0": 17.391069627045077,
+   "v1": -5.368358229242209,
+   "bturb1": 3.1351149584563753,
+   "logN_OI_1": 14.658572057287808,
+   "logN_SiII_1": 13.435881828007973,
+   "logN_CII_1": 14.056537984378142,
+   "logN_FeII_1": 13.196853523763949,
+   "logNHI_1": 20.31458855231569,
+   "v2": 15.601228054949303,
+   "bturb2": 19.257445158000415,
+   "logN_OI_2": 8.000000000000002,
+   "logN_SiII_2": 12.193711276553245,
+   "logN_CII_2": 13.461508611193834,
+   "logN_FeII_2": 8.000000000000002,
+   "logNHI_2": 16.776813364919995,
+   "logT": 4.126483784044641,
+   "logDH": -4.699383355394302,
+   "dv_HD": 6.4392239650835705,
+   "s_UVES": 0.6806558617436559,
+   "s_HIRES": 0.35692267543174494,
+   "dvH_0": 0.5165819227588935,
+   "dvH_1": 0.42765011230694977,
+   "z_H1": 0.07809709695057102,
+   "z_H2": 0.10647458498457606,
+   "z_UB": -0.013600579957160434,
+   "z_UR": -0.005960166014953418
+  },
+  "blend_drops": [
+   {
+    "window": "Ly8",
+    "zone": [
+     -99.6929244516025,
+     -59.692924451602494
+    ],
+    "chi2_per_bin": 8.849752058668827,
+    "deficit": 9.418841213417302
+   },
+   {
+    "window": "Ly7",
+    "zone": [
+     -99.63390835682968,
+     -59.63390835682968
+    ],
+    "chi2_per_bin": 6.5605363227479225,
+    "deficit": -5.800624891022228
+   },
+   {
+    "window": "Ly10",
+    "zone": [
+     -99.31601779458566,
+     -59.31601779458566
+    ],
+    "chi2_per_bin": 5.0404262718017865,
+    "deficit": 7.959109521946306
+   },
+   {
+    "window": "Ly6",
+    "zone": [
+     -99.35451775593062,
+     -59.354517755930615
+    ],
+    "chi2_per_bin": 2.831506052025688,
+    "deficit": -3.9564823848394077
+   },
+   {
+    "window": "Ly5",
+    "zone": [
+     -99.85178433780055,
+     -59.85178433780055
+    ],
+    "chi2_per_bin": 2.491897504089716,
+    "deficit": -3.1803671113286938
+   }
+  ],
+  "stageA": {
+   "K": 3,
+   "clouds": [
+    {
+     "v": 7.956060117298895,
+     "bturb": 6.538340624354598,
+     "logN": {
+      "OI": 14.70867435256264,
+      "SiII": 13.588241129421112,
+      "CII": 14.294429879132794,
+      "FeII": 13.330197060581533
+     }
+    },
+    {
+     "v": -5.3899714226180295,
+     "bturb": 3.345514032477593,
+     "logN": {
+      "OI": 14.711904629035716,
+      "SiII": 13.450196700747153,
+      "CII": 14.12531046241723,
+      "FeII": 13.180469282802166
+     }
+    },
+    {
+     "v": 24.335167403574083,
+     "bturb": 1.3936222025199241e-09,
+     "logN": {
+      "OI": 8.000000001189246,
+      "SiII": 11.688836588118752,
+      "CII": 12.925768143302353,
+      "FeII": 8.000000000047164
+     }
+    }
+   ],
+   "shared": {
+    "s_UVES": 0.6677195262520519,
+    "s_HIRES": 0.7494253897881734,
+    "dvH_0": 0.3077437307255776,
+    "dvH_1": 0.4821186833491407,
+    "z_H2": 0.008805168557617616,
+    "z_UR": 0.003634801150864665
+   },
+   "history": [
+    {
+     "K": 1,
+     "chi2": 12774.620056074371,
+     "v": [
+      3.355264457828912
+     ]
+    },
+    {
+     "K": 2,
+     "chi2": 11893.476291251469,
+     "dchi2": 881.1437648229021,
+     "trial_v": -10.0,
+     "bound": []
+    },
+    {
+     "K": 3,
+     "chi2": 11692.742468504202,
+     "dchi2": 200.73382274726646,
+     "trial_v": 45.0,
+     "bound": []
+    },
+    {
+     "K": 4,
+     "chi2": 11670.156881744919,
+     "dchi2": 22.585586759283615,
+     "trial_v": -55.0,
+     "bound": []
+    }
+   ],
+   "runner_up_v": -55.0
+  },
+  "noise_model": {
+   "groups": {
+    "UR": {
+     "rms": 0.730475475868905,
+     "rho1": 0.43620620364387686,
+     "rho2": 0.05508890327054902
+    },
+    "UB": {
+     "rms": 1.3225283791832239,
+     "rho1": 0.7327698982709968,
+     "rho2": 0.5498755963093803
+    },
+    "H1": {
+     "rms": 1.6042149609946526,
+     "rho1": 0.5218168105346815,
+     "rho2": 0.4946997981131578
+    },
+    "H2": {
+     "rms": 1.6814959087782662,
+     "rho1": 0.5044190770062232,
+     "rho2": 0.44134038190630437
+    },
+    "H3": {
+     "rms": 1.2623032291796463,
+     "rho1": 0.026018355601728143,
+     "rho2": -0.0421600615917859
+    }
+   },
+   "interloper_rate_per_kms": 0.0015438279516460322,
+   "cr_rate": 0.0015037220226925324
+  }
+ },
+ "variants": [
+  {
+   "label": "V1 UVES only (c0011's files; stage A rerun)",
+   "sigma": 0.04126774978919735,
+   "chi2": 50892.14823309453,
+   "chi2_red": 1.0295385222749338,
+   "K": 3,
+   "at_bound": [],
+   "drops": [
+    "Ly8",
+    "Ly4",
+    "Ly10",
+    "Ly6",
+    "Ly7"
+   ],
+   "logNHI_total": 20.3779365704553,
+   "s_UVES": 0.6587466516668062,
+   "s_HIRES": null,
+   "cpu_s": 205.84346294403076,
+   "logDH": -4.747012191120813
+  },
+  {
+   "label": "V2 LSF scales fixed s=1 (header R)",
+   "status": "NOT COMPLETED: stopped at the compute cap after its first start (109 CPU-min; first-start chi2 114341.47 before the blend rule); no log D/H"
+  },
+  {
+   "label": "V3 continuum order +1 in every window",
+   "sigma": 0.05492940749585745,
+   "chi2": 103955.1152400642,
+   "chi2_red": 1.4905882513881963,
+   "K": 3,
+   "at_bound": [],
+   "drops": [
+    "Ly8",
+    "Ly4",
+    "Ly10",
+    "Ly11",
+    "Ly9",
+    "Ly7"
+   ],
+   "logNHI_total": 20.34511767306438,
+   "s_UVES": 0.68051613948159,
+   "s_HIRES": 0.8281159096974487,
+   "cpu_s": 1153.2242732048035,
+   "logDH": -4.664446073461473
+  },
+  {
+   "label": "V4 no blend rule",
+   "sigma": 0.03444477074616526,
+   "chi2": 114438.63237826637,
+   "chi2_red": 1.5899996162262258,
+   "K": 3,
+   "at_bound": [
+    "s_HIRES"
+   ],
+   "drops": [],
+   "logNHI_total": 20.31521509216393,
+   "s_UVES": 0.6745935907014362,
+   "s_HIRES": 0.30394549054176756,
+   "cpu_s": 847.3538901805878,
+   "logDH": -4.588970590061486
+  },
+  {
+   "label": "V5 K+1 (stage-A runner-up cloud added)",
+   "sigma": 0.05522742535915857,
+   "chi2": 112210.75359613869,
+   "chi2_red": 1.5925680693188762,
+   "K": 4,
+   "at_bound": [],
+   "drops": [
+    "Ly4",
+    "Ly8",
+    "Ly10",
+    "Ly6",
+    "Ly5",
+    "Ly7"
+   ],
+   "logNHI_total": 20.31451933360156,
+   "s_UVES": 0.6664584064802778,
+   "s_HIRES": 0.3819438537726834,
+   "cpu_s": 1274.1782047748566,
+   "logDH": -4.669530675221244
+  }
+ ],
+ "validation": {
+  "seeds": [
+   {
+    "seed": 7001,
+    "truth": -4.530000447999169,
+    "fit": -4.444637060967596,
+    "sigma": 0.031426241861867335,
+    "pull": 2.716309109017365,
+    "K": 4,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.5301378436428106,
+    "kappa": 1.7143466939241918,
+    "sigma_profile": 0.014819328194008679,
+    "drops": [
+     "Ly6"
+    ],
+    "n_interlopers": 16,
+    "cpu_s": 2699.8766882419586
+   },
+   {
+    "seed": 7002,
+    "truth": -4.618630373196324,
+    "fit": -4.659360618731718,
+    "sigma": 0.03180137980908675,
+    "pull": -1.2807697584164477,
+    "K": 4,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5553668992312364,
+    "kappa": 1.7013393731367479,
+    "sigma_profile": 0.01498782400890509,
+    "drops": [
+     "Ly11",
+     "Ly13",
+     "Ly12",
+     "Ly8"
+    ],
+    "n_interlopers": 24,
+    "cpu_s": 2878.915920972824
+   },
+   {
+    "seed": 7003,
+    "truth": -4.620345070475278,
+    "fit": -4.574735669808949,
+    "sigma": 0.0429644020165161,
+    "pull": 1.0615625616945945,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5250999350177674,
+    "kappa": 1.7053353021082318,
+    "sigma_profile": 0.02040092399470645,
+    "drops": [
+     "Ly6",
+     "Ly11",
+     "Ly8",
+     "Ly12",
+     "Ly7",
+     "Ly4"
+    ],
+    "n_interlopers": 11,
+    "cpu_s": 2568.6160221099854
+   },
+   {
+    "seed": 7004,
+    "truth": -4.553483393638269,
+    "fit": -4.579350454056353,
+    "sigma": 0.03241235753902414,
+    "pull": -0.798061677153257,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.5305307070621592,
+    "kappa": 1.6807408707150442,
+    "sigma_profile": 0.015587943979032914,
+    "drops": [
+     "Ly3",
+     "Ly11",
+     "Ly9"
+    ],
+    "n_interlopers": 19,
+    "cpu_s": 236.77768397331238
+   },
+   {
+    "seed": 7005,
+    "truth": -4.735689493057644,
+    "fit": -4.66649819585729,
+    "sigma": 0.032623903848050105,
+    "pull": 2.120877302809044,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.5726821059416336,
+    "kappa": 1.6893474476640322,
+    "sigma_profile": 0.0153991402980712,
+    "drops": [
+     "Ly7",
+     "Ly3",
+     "Ly10"
+    ],
+    "n_interlopers": 17,
+    "cpu_s": 225.76655197143555
+   },
+   {
+    "seed": 7006,
+    "truth": -4.681107968219151,
+    "fit": -4.612474085143846,
+    "sigma": 0.03800894014113357,
+    "pull": 1.8057299893250243,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5368824717641147,
+    "kappa": 1.7423742837137555,
+    "sigma_profile": 0.017596406184635083,
+    "drops": [
+     "Ly10",
+     "Ly13",
+     "Ly5",
+     "Ly7",
+     "Ly8"
+    ],
+    "n_interlopers": 11,
+    "cpu_s": 296.9685637950897
+   },
+   {
+    "seed": 7007,
+    "truth": -4.759729953487777,
+    "fit": -4.763021764482214,
+    "sigma": 0.030163082109746348,
+    "pull": -0.10913377427611141,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5849280546129878,
+    "kappa": 1.7118231040289176,
+    "sigma_profile": 0.013996261764624311,
+    "drops": [
+     "Ly12",
+     "Ly10",
+     "Ly6"
+    ],
+    "n_interlopers": 25,
+    "cpu_s": 242.41916489601135
+   },
+   {
+    "seed": 7008,
+    "truth": -4.493208801190395,
+    "fit": -4.473955176240469,
+    "sigma": 0.029471447800067,
+    "pull": 0.6532975604233012,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5386448395149137,
+    "kappa": 1.6805481072294897,
+    "sigma_profile": 0.014137783603647803,
+    "drops": [
+     "Ly5",
+     "Ly10",
+     "Ly3"
+    ],
+    "n_interlopers": 12,
+    "cpu_s": 256.0828866958618
+   },
+   {
+    "seed": 7009,
+    "truth": -4.636530368885159,
+    "fit": -4.550521469650865,
+    "sigma": 0.03859445155746016,
+    "pull": 2.228530158182011,
+    "K": 4,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.5381114963217015,
+    "kappa": 1.6917299971484772,
+    "sigma_profile": 0.018395005184517466,
+    "drops": [
+     "Ly11",
+     "Ly8",
+     "Ly7"
+    ],
+    "n_interlopers": 15,
+    "cpu_s": 570.1089098453522
+   },
+   {
+    "seed": 7010,
+    "truth": -4.733754581453499,
+    "fit": -4.758865652267597,
+    "sigma": 0.03086153080734661,
+    "pull": -0.8136689968768742,
+    "K": 5,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5439085605901577,
+    "kappa": 1.6974255921447947,
+    "sigma_profile": 0.01463241233706141,
+    "drops": [
+     "Ly9",
+     "Ly8",
+     "Ly4"
+    ],
+    "n_interlopers": 20,
+    "cpu_s": 681.2881247997284
+   },
+   {
+    "seed": 7011,
+    "truth": -4.4940647905448925,
+    "fit": -4.700882859211886,
+    "sigma": 0.15885753770045555,
+    "pull": -1.301909066833031,
+    "K": 4,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5311704383111746,
+    "kappa": 1.693097995916249,
+    "sigma_profile": 0.07582526960189119,
+    "drops": [
+     "Ly9",
+     "Ly7",
+     "Ly12",
+     "Ly11",
+     "Ly4",
+     "Ly5"
+    ],
+    "n_interlopers": 20,
+    "cpu_s": 1367.7537009716034
+   },
+   {
+    "seed": 7012,
+    "truth": -4.604193558712143,
+    "fit": -4.600744417025808,
+    "sigma": 0.04337755188381875,
+    "pull": 0.07951443861037998,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.5498147148377042,
+    "kappa": 1.6798067063493523,
+    "sigma_profile": 0.020742726312269026,
+    "drops": [
+     "Ly10",
+     "Ly9",
+     "Ly6",
+     "Ly5",
+     "Ly12",
+     "Ly11"
+    ],
+    "n_interlopers": 21,
+    "cpu_s": 302.06325602531433
+   },
+   {
+    "seed": 7013,
+    "truth": -4.595942349031979,
+    "fit": -4.627834904590769,
+    "sigma": 0.034078449729358015,
+    "pull": -0.9358569950239025,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5656850063376746,
+    "kappa": 1.6972358656570607,
+    "sigma_profile": 0.016046688902941246,
+    "drops": [
+     "Ly13",
+     "Ly10",
+     "Ly11",
+     "Ly9",
+     "Ly3",
+     "Ly4"
+    ],
+    "n_interlopers": 12,
+    "cpu_s": 214.77781105041504
+   },
+   {
+    "seed": 7014,
+    "truth": -4.610156141677377,
+    "fit": -4.686953016206597,
+    "sigma": 0.03079085753701158,
+    "pull": -2.494145362366323,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5343031639593823,
+    "kappa": 1.6908953466350007,
+    "sigma_profile": 0.014701087587454267,
+    "drops": [
+     "Ly13",
+     "Ly3",
+     "Ly9",
+     "Ly12",
+     "Ly8"
+    ],
+    "n_interlopers": 18,
+    "cpu_s": 277.5348470211029
+   },
+   {
+    "seed": 7015,
+    "truth": -4.724824329719577,
+    "fit": -4.7621611227243665,
+    "sigma": 0.028233081125734992,
+    "pull": -1.3224484015227247,
+    "K": 4,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.5624455170607494,
+    "kappa": 1.6925310860565417,
+    "sigma_profile": 0.013345018523795873,
+    "drops": [
+     "Ly12",
+     "Ly5"
+    ],
+    "n_interlopers": 16,
+    "cpu_s": 982.2708086967468
+   },
+   {
+    "seed": 7016,
+    "truth": -4.600918308609561,
+    "fit": -4.6408339827168685,
+    "sigma": 0.028717824913378143,
+    "pull": -1.3899267868546972,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.5410317552237827,
+    "kappa": 1.697796738043213,
+    "sigma_profile": 0.013625738644945267,
+    "drops": [
+     "Ly12",
+     "Ly3",
+     "Ly11",
+     "Ly4"
+    ],
+    "n_interlopers": 14,
+    "cpu_s": 272.93380308151245
+   },
+   {
+    "seed": 7017,
+    "truth": -4.642925973587979,
+    "fit": -4.683253014450854,
+    "sigma": 0.03030957577123246,
+    "pull": -1.330504958804163,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.56507249407114,
+    "kappa": 1.7190597078064707,
+    "sigma_profile": 0.01409359110233803,
+    "drops": [
+     "Ly9",
+     "Ly11",
+     "Ly8"
+    ],
+    "n_interlopers": 16,
+    "cpu_s": 335.24970388412476
+   },
+   {
+    "seed": 7018,
+    "truth": -4.495984384299621,
+    "fit": -4.493865789441215,
+    "sigma": 0.04011805911185096,
+    "pull": 0.05280900684900128,
+    "K": 5,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES"
+    ],
+    "chi2_red": 1.6135125453266055,
+    "kappa": 1.7382872010891324,
+    "sigma_profile": 0.0181690495042212,
+    "drops": [
+     "Ly9",
+     "Ly10",
+     "Ly11",
+     "Ly8"
+    ],
+    "n_interlopers": 23,
+    "cpu_s": 592.1987180709839
+   },
+   {
+    "seed": 7019,
+    "truth": -4.716952450121562,
+    "fit": -4.76981105114835,
+    "sigma": 0.028615619829257408,
+    "pull": -1.8471939920289218,
+    "K": 4,
+    "K_true": 3,
+    "at_bound": [
+     "s_HIRES",
+     "bturb3"
+    ],
+    "chi2_red": 1.539392043384815,
+    "kappa": 1.6978747674783459,
+    "sigma_profile": 0.013583850225105156,
+    "drops": [
+     "Ly9",
+     "Ly13",
+     "Ly3",
+     "Ly11"
+    ],
+    "n_interlopers": 17,
+    "cpu_s": 512.1798870563507
+   },
+   {
+    "seed": 7020,
+    "truth": -4.5578264336068255,
+    "fit": -4.621802108473818,
+    "sigma": 0.040699539172166545,
+    "pull": -1.5719017013033918,
+    "K": 3,
+    "K_true": 3,
+    "at_bound": [],
+    "chi2_red": 1.560638303874622,
+    "kappa": 1.7555696732440604,
+    "sigma_profile": 0.018557535112225017,
+    "drops": [
+     "Ly6",
+     "Ly10",
+     "Ly7",
+     "Ly3"
+    ],
+    "n_interlopers": 21,
+    "cpu_s": 324.65688705444336
+   }
+  ],
+  "mean_pull": -0.2238445672274562,
+  "rms_pull": 1.495712125227697,
+  "n_at_bound": 9,
+  "mean_bias": -0.013264662084162326,
+  "thresholds": {
+   "mean_pull_abs_max": 0.5,
+   "rms_pull_min": 0.6,
+   "rms_pull_max": 1.4,
+   "max_seeds_at_bound": 1,
+   "all_seeds_finish": true
+  },
+  "passed": false
+ }
+}
