@@ -1,0 +1,4 @@
+healpy 1.16.5 numpy 1.24.4
+input spectra (flat, l>=2): TT 1.0, EE 0.5, BB 0.0, TE 0.3; list passed = [TT, EE, BB, TE], lmax 512, seed 1
+new=False -> measured mean C_l: TT 1.002 EE 0.250 BB 0.302 TE 0.501
+new=True -> measured mean C_l: TT 1.002 EE 0.497 BB 0.000 TE 0.299

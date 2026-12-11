@@ -1,0 +1,7 @@
+{
+ "TT": 4.3748112330199037e-13,
+ "TE": 1.545350325960105e-14,
+ "TT_fullsky_identity_maxdev": 1.0466273554573085e-09,
+ "TE_fullsky_identity_maxdev": 7.632630797265025e-11,
+ "pass": true
+}

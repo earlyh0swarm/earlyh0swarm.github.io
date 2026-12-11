@@ -1,0 +1,767 @@
+#!/usr/bin/env python3
+"""Own-code TT and TE band powers of the Planck PR3 143 GHz half-mission cross.
+
+Written for an h0-early check of c0009 (product:cmb-bandpowers).  EE is not
+part of this product (declared analysis difference, see config.yaml).
+
+Method (all own code; healpy is used only for spherical-harmonic transforms,
+FITS map I/O, reordering and the pixel window):
+  * maps hm1, hm2 (I,Q,U, K_CMB -> muK); unseen pixels set to 0;
+  * T monopole + dipole fitted per half-mission by mask-weighted least squares
+    over the temperature mask and removed from I;
+  * T multiplied by the plik temperature mask of its half, Q/U by the plik
+    polarisation mask of its half; map2alm (lmax 2508, iter 3);
+  * pseudo spectra: TT = T1 x T2; TE: T1 x E2 and E1 x T2 decoupled separately
+    and then averaged;
+  * MASTER mode-coupling matrices from Gauss-Legendre quadrature of Wigner
+    small-d functions (d^l_00 for TT, d^l_20 for TE), mask cross-power to
+    L = 5016; full (unbinned) inversion over 2 <= l <= 2508;
+  * beam: QuickPol Wl_R3.01_plikmask_143hm1x143hm2, TT_2_TT for TT,
+    TE_2_TE for T(hm1)xE(hm2) and TE_2_ET for E(hm1)xT(hm2), each deconvolved
+    before the TE average, times the healpy pixel window (T, and T*P for TE);
+  * plik bins 30-1996 with plik l(l+1) weights (bin files from plik_lite);
+  * analytic per-bin sigma (Gaussian, half-mission cross estimators, data
+    signal and auto-minus-cross noise, f_sky from mask moments).
+
+Subcommands:
+  product   compute the product from the maps
+  selftest  V0: coupling kernels against sympy Wigner-3j sums (small lmax)
+  sim       V1: one simulated sky through the same pipeline
+  simsum    summarise V1 sims against pre-registered thresholds
+  compare   cross-producer metrics against a target product
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import sys
+import tarfile
+import gzip
+import zipfile
+import time
+
+import numpy as np
+
+LMAX = 2508          # SHT / decoupling lmax
+LMAX_MASK = 2 * LMAX  # mask cross-power for the coupling kernel
+NITER = 3
+NSIDE = 2048
+BIN_LMAX = 1996      # last plik bin edge used (TT and TE)
+NGL = 5100           # Gauss-Legendre nodes (exact up to degree 10199 >= 2*2508+5016)
+K2UK = 1.0e6
+
+FILES = {
+    "hm1": "HFI_SkyMap_143_2048_R3.01_halfmission-1.fits",
+    "hm2": "HFI_SkyMap_143_2048_R3.01_halfmission-2.fits",
+    "mT1": "COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits",
+    "mT2": "COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits",
+    "mP1": "COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits",
+    "mP2": "COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits",
+    "beams": "HFI_RIMO_BEAMS_R3.01.tar.gz",
+    "plik": "plik_lite_2018_AL.zip",
+}
+BEAM_MEMBER = "BeamWf_HFI_R3.01/Wl_R3.01_plikmask_143hm1x143hm2.fits"
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ----------------------------------------------------------------- inputs
+def read_map_fields(path, fields):
+    """Read named columns of a HEALPix FITS binary-table map as float64 RING arrays.
+    Reads the table in row chunks with plain file reads (no memory map), so only the
+    requested columns are held in memory."""
+    from astropy.io import fits
+    import healpy as hp
+    with fits.open(path, memmap=False, lazy_load_hdus=True) as h:
+        hdr = h[1].header
+        loc = h.fileinfo(1)["datLoc"]
+    nrow, ncol = int(hdr["NAXIS2"]), int(hdr["TFIELDS"])
+    names = [str(hdr["TTYPE%d" % (i + 1)]).strip() for i in range(ncol)]
+    forms = [str(hdr["TFORM%d" % (i + 1)]).strip() for i in range(ncol)]
+    code = {"E": ">f4", "D": ">f8", "J": ">i4", "K": ">i8", "I": ">i2"}
+    dt = []
+    reps = set()
+    for n, f in zip(names, forms):
+        rep = int(f[:-1]) if f[:-1] else 1
+        reps.add(rep)
+        dt.append((n, code[f[-1]], (rep,)) if rep > 1 else (n, code[f[-1]]))
+    if len(reps) != 1:
+        raise SystemExit("mixed column repeats")
+    rep = reps.pop()
+    dt = np.dtype(dt)
+    if dt.itemsize != int(hdr["NAXIS1"]):
+        raise SystemExit("row size mismatch")
+    out = {f: np.empty(nrow * rep, dtype=np.float64) for f in fields}
+    step = max(1, (1 << 20) // rep)
+    with open(path, "rb") as fh:
+        fh.seek(loc)
+        for a in range(0, nrow, step):
+            n = min(step, nrow - a)
+            rec = np.frombuffer(fh.read(n * dt.itemsize), dtype=dt, count=n)
+            for f in fields:
+                out[f][a * rep:(a + n) * rep] = rec[f].ravel()
+    order = str(hdr.get("ORDERING", "RING")).strip().upper()
+    if order.startswith("NEST"):
+        for f in fields:
+            out[f] = hp.reorder(out[f], n2r=True)
+    return out
+
+
+def read_mask(path):
+    from astropy.io import fits
+    with fits.open(path, memmap=False, lazy_load_hdus=True) as h:
+        name = str(h[1].header["TTYPE1"]).strip()
+    return read_map_fields(path, [name])[name].astype(np.float32)   # stored as float32
+
+
+def read_beam(tar_path):
+    """QuickPol window columns from the (doubly gzipped) RIMO beam tarball."""
+    from astropy.io import fits
+    raw = open(tar_path, "rb").read()
+    while raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as t:
+        names = t.getnames()
+        member = [n for n in names if n.lstrip("./") == BEAM_MEMBER]
+        if not member:
+            raise SystemExit("beam member not found")
+        data = t.extractfile(member[0]).read()
+    out = {}
+    with fits.open(io.BytesIO(data)) as h:
+        for hdu in h[1:]:
+            if hdu.data is None:
+                continue
+            for c in hdu.columns.names:
+                out[c] = np.asarray(hdu.data[c], dtype=np.float64).ravel()
+    return out
+
+
+def read_bins(zip_path):
+    with zipfile.ZipFile(zip_path) as z:
+        blmin = np.loadtxt(io.BytesIO(z.read("blmin.dat"))).astype(int) + 30
+        blmax = np.loadtxt(io.BytesIO(z.read("blmax.dat"))).astype(int) + 30
+        bw = np.loadtxt(io.BytesIO(z.read("bweight.dat")))
+    # TT block: first 215 bins, weights for l = 30..2508 at bw[l-30]
+    lo, hi = blmin[:215], blmax[:215]
+    keep = hi <= BIN_LMAX
+    lo, hi = lo[keep], hi[keep]
+    w = np.zeros((len(lo), LMAX + 1))
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        w[i, a:b + 1] = bw[a - 30:b - 30 + 1]
+    return lo, hi, w
+
+
+def windows(beam):
+    import healpy as hp
+    pT, pP = hp.pixwin(NSIDE, pol=True, lmax=LMAX)
+    tt = beam["TT_2_TT"][:LMAX + 1]
+    te = beam["TE_2_TE"][:LMAX + 1]   # T(hm1) x E(hm2)
+    et = beam["TE_2_ET"][:LMAX + 1]   # E(hm1) x T(hm2)
+    return {"TT": tt * pT * pT, "T1E2": te * pT * pP, "E1T2": et * pT * pP,
+            "TE": 0.5 * (te + et) * pT * pP}
+
+
+# ----------------------------------------------------- Wigner-d and coupling
+def gl_nodes(n=NGL):
+    x, w = np.polynomial.legendre.leggauss(n)
+    return x, w
+
+
+def wigner_d(lmax, m, mp, x):
+    """d^l_{m mp}(theta), x = cos(theta), l = 0..lmax (zero for l < max|m|).
+    Upward three-term recursion; d^l for m=2, mp=0 starts from sqrt(3/8) sin^2."""
+    d = np.zeros((lmax + 1, x.size))
+    if m == 0 and mp == 0:
+        d[0] = 1.0
+        if lmax >= 1:
+            d[1] = x
+        l0 = 1
+    elif m == 2 and mp == 0:
+        d[2] = np.sqrt(3.0 / 8.0) * (1.0 - x * x)
+        l0 = 2
+    else:
+        raise ValueError("only (0,0) and (2,0) are needed")
+    for l in range(l0, lmax):
+        a = (2 * l + 1) * (l * (l + 1) * x - m * mp)
+        b = (l + 1) * np.sqrt(float((l * l - m * m) * (l * l - mp * mp)))
+        c = l * np.sqrt(float(((l + 1) ** 2 - m * m) * ((l + 1) ** 2 - mp * mp)))
+        d[l + 1] = (a * d[l] - (b * d[l - 1] if l >= 1 else 0.0)) / c
+    return d
+
+
+def legendre_sum(coef, x):
+    """sum_L coef[L] P_L(x) by upward recursion (memory-light)."""
+    p0 = np.ones_like(x)
+    p1 = x.copy()
+    s = coef[0] * p0 + (coef[1] * p1 if coef.size > 1 else 0.0)
+    for L in range(1, coef.size - 1):
+        p2 = ((2 * L + 1) * x * p1 - L * p0) / (L + 1)
+        s += coef[L + 1] * p2
+        p0, p1 = p1, p2
+    return s
+
+
+def coupling(wl_mask, kind, lmax=LMAX, x=None, wq=None, dcache=None):
+    """MASTER M_{l1 l2} for TT (kind 'TT', spin 0 x 0) or TE (kind 'TE', 0 x 2).
+    M = (2 l2 + 1)/(8 pi) * int d^{l1} d^{l2} xi(x) dx,
+    xi(x) = sum_L (2L+1) W_L P_L(x)."""
+    if x is None:
+        x, wq = gl_nodes()
+    L = np.arange(wl_mask.size)
+    xi = legendre_sum((2 * L + 1) * wl_mask, x)
+    if dcache is not None and kind in dcache:
+        d = dcache[kind]
+    else:
+        d = wigner_d(lmax, 0, 0, x) if kind == "TT" else wigner_d(lmax, 2, 0, x)
+        if dcache is not None:
+            dcache[kind] = d
+    M = (d * (wq * xi)) @ d.T
+    M *= (2 * np.arange(lmax + 1) + 1)[None, :] / (8.0 * np.pi)
+    return M
+
+
+def decouple(M, pcl, lmin=2):
+    sl = slice(lmin, M.shape[0])
+    out = np.zeros_like(pcl)
+    out[sl] = np.linalg.solve(M[sl, sl], pcl[sl])
+    return out
+
+
+# ------------------------------------------------------------- map handling
+def _chunks(n, size=2 * 1024 * 1024):
+    for a in range(0, n, size):
+        yield a, min(a + size, n)
+
+
+def fit_monodipole(m, w):
+    """mask-weighted least squares of m on [1, x, y, z]; normal equations by chunks."""
+    import healpy as hp
+    AtA = np.zeros((4, 4))
+    Atb = np.zeros(4)
+    for a, b in _chunks(m.size):
+        ww = w[a:b]
+        sel = ww > 0
+        if not sel.any():
+            continue
+        idx = np.arange(a, b)[sel]
+        v = hp.pix2vec(NSIDE, idx)
+        A = np.vstack([np.ones(idx.size), v[0], v[1], v[2]]).T
+        wv = ww[sel]
+        AtA += A.T @ (A * wv[:, None])
+        Atb += A.T @ (wv * m[a:b][sel])
+    return np.linalg.solve(AtA, Atb)
+
+
+def remove_monodipole_inplace(m, coef):
+    import healpy as hp
+    for a, b in _chunks(m.size):
+        v = hp.pix2vec(NSIDE, np.arange(a, b))
+        m[a:b] -= coef[0] + coef[1] * v[0] + coef[2] * v[1] + coef[3] * v[2]
+
+
+def half_alms(I, Q, U, mT, mP, tag):
+    """Remove the T monopole/dipole, apply masks and transform. Modifies I, Q, U in place.
+    Inputs in muK with unseen pixels already 0."""
+    import healpy as hp
+    coef = fit_monodipole(I, mT)
+    log(tag, "T monopole/dipole (muK)", [round(c, 3) for c in coef])
+    remove_monodipole_inplace(I, coef)
+    I *= mT
+    Q *= mP
+    U *= mP
+    alm = hp.map2alm([I, Q, U], lmax=LMAX, iter=NITER, pol=True)
+    return alm, coef
+
+
+def mask_cross_power(m1, m2, cache=None):
+    import healpy as hp
+    a1 = hp.map2alm(m1, lmax=LMAX_MASK, iter=NITER) if cache is None or id(m1) not in cache else cache[id(m1)]
+    a2 = hp.map2alm(m2, lmax=LMAX_MASK, iter=NITER) if cache is None or id(m2) not in cache else cache[id(m2)]
+    if cache is not None:
+        cache[id(m1)] = a1
+        cache[id(m2)] = a2
+    return hp.alm2cl(a1, a2)
+
+
+# ------------------------------------------------------------ the estimator
+class Pipeline:
+    def __init__(self, masks, beam, bins):
+        import healpy as hp
+        self.mT1, self.mT2, self.mP1, self.mP2 = masks
+        self.win = windows(beam)
+        self.lo, self.hi, self.bw = bins
+        t0 = time.time()
+        cache = {}
+        self.W = {
+            "T1T2": mask_cross_power(self.mT1, self.mT2, cache),
+            "T1P2": mask_cross_power(self.mT1, self.mP2, cache),
+            "P1T2": mask_cross_power(self.mP1, self.mT2, cache),
+        }
+        del cache
+        log("mask spectra done (%.0f s)" % (time.time() - t0))
+        x, wq = gl_nodes()
+        t0 = time.time()
+        dc = {}
+        self.M = {
+            "TT": coupling(self.W["T1T2"], "TT", x=x, wq=wq, dcache=dc),
+            "T1E2": coupling(self.W["T1P2"], "TE", x=x, wq=wq, dcache=dc),
+            "E1T2": coupling(self.W["P1T2"], "TE", x=x, wq=wq, dcache=dc),
+        }
+        del dc
+        log("coupling matrices done (%.0f s)" % (time.time() - t0))
+        # mask moments (normalisations of the pseudo autos)
+        self.w2 = {"T1T2": np.mean(self.mT1 * self.mT2), "P1P2": np.mean(self.mP1 * self.mP2),
+                   "T1T1": np.mean(self.mT1 ** 2), "T2T2": np.mean(self.mT2 ** 2),
+                   "P1P1": np.mean(self.mP1 ** 2), "P2P2": np.mean(self.mP2 ** 2)}
+        self.ff = None
+
+    def set_noise(self, vT1, vP1, vT2, vP2):
+        """Effective sky fractions of the Gaussian variance terms for a cross estimator A x B
+        (masks mA, mB; white-noise variance maps vA, vB):
+          SS: <mA mB>^2 / <mA^2 mB^2>
+          SN (noise of A): <mA mB>^2 <mA^2 vA> / (<mA^2 mB^2 vA> <mA^2>)
+          NN: <mA mB>^2 <mA^2 vA> <mB^2 vB> / (<mA^2 mB^2 vA vB> <mA^2> <mB^2>)
+        The noise power N_A itself is measured as (auto - cross), normalised by <mA^2>."""
+        M = {"T1": (self.mT1, vT1), "T2": (self.mT2, vT2), "P1": (self.mP1, vP1), "P2": (self.mP2, vP2)}
+        ff = {}
+        for A, B in (("T1", "T2"), ("T1", "P2"), ("P1", "T2")):
+            mA, vA = M[A]
+            mB, vB = M[B]
+            mm2 = (mA * mB) ** 2
+            base = np.mean(mA * mB) ** 2
+            a2, b2 = np.mean(mA * mA), np.mean(mB * mB)
+            av, bv = np.mean(mA * mA * vA), np.mean(mB * mB * vB)
+            ff[A + B] = {"SS": base / np.mean(mm2),
+                         "SN_A": base * av / (np.mean(mm2 * vA) * a2),
+                         "SN_B": base * bv / (np.mean(mm2 * vB) * b2),
+                         "NN": base * av * bv / (np.mean(mm2 * vA * vB) * a2 * b2)}
+        # covariance of T1E2 and E1T2 (signal only): four-mask moment
+        ff["cov"] = np.mean(self.mT1 * self.mP2) * np.mean(self.mP1 * self.mT2) / np.mean(
+            self.mT1 * self.mT2 * self.mP1 * self.mP2)
+        self.ff = ff
+        log("effective f_sky", json.dumps({k: (round(float(v), 5) if not isinstance(v, dict)
+                                                else {kk: round(float(vv), 5) for kk, vv in v.items()})
+                                            for k, v in ff.items()}))
+
+    def spectra(self, alm1, alm2):
+        import healpy as hp
+        T1, E1 = alm1[0], alm1[1]
+        T2, E2 = alm2[0], alm2[1]
+        pTT = hp.alm2cl(T1, T2)
+        pT1E2 = hp.alm2cl(T1, E2)
+        pE1T2 = hp.alm2cl(E1, T2)
+        cTT = decouple(self.M["TT"], pTT)
+        c1 = decouple(self.M["T1E2"], pT1E2)
+        c2 = decouple(self.M["E1T2"], pE1T2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            cTT = np.where(self.win["TT"] > 0, cTT / self.win["TT"], 0.0)
+            c1 = np.where(self.win["T1E2"] > 0, c1 / self.win["T1E2"], 0.0)
+            c2 = np.where(self.win["E1T2"] > 0, c2 / self.win["E1T2"], 0.0)
+        cTE = 0.5 * (c1 + c2)
+        # quantities for sigma: pseudo autos/crosses, beam-deconvolved, / w2
+        bT2 = self.win["TT"]
+        bE2 = np.where(bT2 > 0, self.win["TE"] ** 2 / np.where(bT2 > 0, bT2, 1.0), 1.0)   # ~ B_E^2 p_P^2
+        bT2 = np.where(bT2 > 0, bT2, 1.0)
+        bE2 = np.where(bE2 > 0, bE2, 1.0)
+        aux = {
+            "TT_cross": cTT,
+            "TT_1": hp.alm2cl(T1) / self.w2["T1T1"] / bT2,
+            "TT_2": hp.alm2cl(T2) / self.w2["T2T2"] / bT2,
+            "EE_cross": hp.alm2cl(E1, E2) / self.w2["P1P2"] / bE2,
+            "EE_1": hp.alm2cl(E1) / self.w2["P1P1"] / bE2,
+            "EE_2": hp.alm2cl(E2) / self.w2["P2P2"] / bE2,
+        }
+        return cTT, cTE, aux
+
+    def binned(self, cl):
+        return self.bw @ cl
+
+    def sigma(self, cTT, cTE, aux):
+        """Gaussian sigma of binned C_b for TT (T1xT2) and TE ((T1E2+E1T2)/2).
+        Signal: bin values, flat in D_l within a bin. Noise: auto - cross per half (bin
+        values), shaped within a bin as 1/(beam x pixel window)^2. Effective sky fractions
+        from set_noise()."""
+        b = self.binned
+        CTT, CTE = b(aux["TT_cross"]), b(cTE)
+        CEE = b(aux["EE_cross"])
+        NT1, NT2 = b(aux["TT_1"]) - CTT, b(aux["TT_2"]) - CTT
+        NE1, NE2 = b(aux["EE_1"]) - CEE, b(aux["EE_2"]) - CEE
+        ff = self.ff
+        l = np.arange(LMAX + 1)
+        ell_eff = 0.5 * (self.lo + self.hi)
+        invT = 1.0 / np.where(self.win["TT"] > 0, self.win["TT"], np.inf)
+        wE = self.win["TE"] ** 2 / np.where(self.win["TT"] > 0, self.win["TT"], np.inf)
+        invE = 1.0 / np.where(wE > 0, wE, np.inf)
+        out = {}
+        for key in ("TT", "TE"):
+            var = np.zeros(len(self.lo))
+            for i in range(len(self.lo)):
+                sl = slice(self.lo[i], self.hi[i] + 1)
+                ls = l[sl]
+                wl = self.bw[i, sl]
+                shape = ell_eff[i] * (ell_eff[i] + 1) / (ls * (ls + 1.0))  # flat D in bin
+                nT = invT[sl] / np.sum(wl * invT[sl])
+                nE = invE[sl] / np.sum(wl * invE[sl])
+                tt, ee, te = CTT[i] * shape, CEE[i] * shape, CTE[i] * shape
+                nt1, nt2 = NT1[i] * nT, NT2[i] * nT
+                ne1, ne2 = NE1[i] * nE, NE2[i] * nE
+                nu = 2 * ls + 1.0
+                if key == "TT":
+                    f = ff["T1T2"]
+                    v = (2 * tt * tt / f["SS"] + tt * nt1 / f["SN_A"] + tt * nt2 / f["SN_B"]
+                         + nt1 * nt2 / f["NN"]) / nu
+                else:
+                    f1, f2 = ff["T1P2"], ff["P1T2"]
+                    v1 = (te * te + tt * ee) / f1["SS"] + nt1 * ee / f1["SN_A"] + tt * ne2 / f1["SN_B"] + nt1 * ne2 / f1["NN"]
+                    v2 = (te * te + tt * ee) / f2["SS"] + ne1 * tt / f2["SN_A"] + ee * nt2 / f2["SN_B"] + ne1 * nt2 / f2["NN"]
+                    cv = (te * te + tt * ee) / ff["cov"]
+                    v = 0.25 * (v1 + v2 + 2 * cv) / nu
+                var[i] = np.sum(wl * wl * v)
+            out[key] = np.sqrt(var)
+        return out
+
+
+def noise_var(path):
+    """Per-pixel white-noise variance (muK^2, float32) for T (II_COV) and for E ((QQ+UU)/2),
+    zero where the pixel is unseen or its polarisation unsolved (Q = U = 0)."""
+    f = read_map_fields(path, ["I_STOKES", "II_COV"])
+    bad = (f["I_STOKES"] < -1e30) | ~np.isfinite(f["I_STOKES"])
+    vT = np.clip(np.where(bad, 0.0, f["II_COV"]), 0.0, None).astype(np.float32) * np.float32(K2UK ** 2)
+    del f
+    f = read_map_fields(path, ["Q_STOKES", "U_STOKES"])
+    badp = (f["Q_STOKES"] < -1e30) | (f["U_STOKES"] < -1e30) | ((f["Q_STOKES"] == 0) & (f["U_STOKES"] == 0))
+    del f
+    v = read_map_fields(path, ["QQ_COV"])["QQ_COV"]
+    v += read_map_fields(path, ["UU_COV"])["UU_COV"]
+    vP = np.clip(np.where(badp, 0.0, 0.5 * v), 0.0, None).astype(np.float32) * np.float32(K2UK ** 2)
+    return vT, vP
+
+
+def load_inputs(data):
+    p = lambda k: os.path.join(data, FILES[k])
+    masks = [read_mask(p(k)) for k in ("mT1", "mT2", "mP1", "mP2")]
+    beam = read_beam(p("beams"))
+    bins = read_bins(p("plik"))
+    return masks, beam, bins
+
+
+def write_product(path, pipe, cTT, cTE, sig, header):
+    lo, hi = pipe.lo, pipe.hi
+    le = (lo + hi) // 2
+    lines = ["# " + h for h in header]
+    lines.append("# spectrum cross lmin lmax ell_eff C_b[muK^2] D_b[muK^2] sigma_C_b[muK^2]")
+    for name, cl in (("TT", cTT), ("TE", cTE)):
+        cb = pipe.binned(cl)
+        for i in range(len(lo)):
+            db = le[i] * (le[i] + 1) / (2 * np.pi) * cb[i]
+            lines.append("%s 143x143 %d %d %d %.10e %.8e %.6e" % (name, lo[i], hi[i], le[i], cb[i], db, sig[name][i]))
+    open(path, "w").write("\n".join(lines) + "\n")
+
+
+# ------------------------------------------------------------------ product
+def read_iqu(path):
+    """I, Q, U in muK (RING); unseen pixels 0; also the unseen / unsolved-polarisation flags."""
+    I = read_map_fields(path, ["I_STOKES"])["I_STOKES"]
+    bad = (I < -1e30) | ~np.isfinite(I)
+    I[bad] = 0.0
+    I *= K2UK
+    f = read_map_fields(path, ["Q_STOKES", "U_STOKES"])
+    Q, U = f["Q_STOKES"], f["U_STOKES"]
+    del f
+    badp = (Q < -1e30) | (U < -1e30) | ~np.isfinite(Q) | ~np.isfinite(U)
+    Q[badp] = 0.0
+    U[badp] = 0.0
+    polzero = (Q == 0) & (U == 0)
+    Q *= K2UK
+    U *= K2UK
+    return I, Q, U, bad, badp, polzero
+
+
+def cmd_product(args):
+    data, out = args.data, args.out
+    masks, beam, bins = load_inputs(data)
+    for name, m in zip(("T1", "T2", "P1", "P2"), masks):
+        log("mask", name, "min %.3g max %.3g mean %.4f" % (m.min(), m.max(), m.mean()))
+    pipe = Pipeline(masks, beam, bins)
+    nv = {}
+    for k in ("hm1", "hm2"):
+        nv[k] = noise_var(os.path.join(data, FILES[k]))
+    pipe.set_noise(nv["hm1"][0], nv["hm1"][1], nv["hm2"][0], nv["hm2"][1])
+    del nv
+    alms, hdr = [], []
+    for k, mT, mP in (("hm1", pipe.mT1, pipe.mP1), ("hm2", pipe.mT2, pipe.mP2)):
+        I, Q, U, bad, badp, polzero = read_iqu(os.path.join(data, FILES[k]))
+        log(k, "unseen T %d P %d; Q=U=0 %d (inside P mask %d); max mask weight on unseen T %.3g P %.3g"
+            % (bad.sum(), badp.sum(), polzero.sum(), np.sum(polzero & (mP > 0)),
+               mT[bad].max() if bad.any() else 0, mP[badp].max() if badp.any() else 0))
+        alm, coef = half_alms(I, Q, U, mT, mP, k)
+        hdr.append("%s: unseen T %d, P %d zeroed; T monopole/dipole removed (muK) %s"
+                   % (k, bad.sum(), badp.sum(), " ".join("%.3f" % c for c in coef)))
+        alms.append(alm)
+        del I, Q, U, bad, badp, polzero
+        log(k, "alm done")
+    cTT, cTE, aux = pipe.spectra(alms[0], alms[1])
+    sig = pipe.sigma(cTT, cTE, aux)
+    hdr.append("own code bp.py; lmax %d, n_iter %d, GL-quadrature MASTER, QuickPol TT_2_TT, TE_2_TE (T1E2), TE_2_ET (E1T2) x pixwin; plik bins 30-%d"
+               % (LMAX, NITER, BIN_LMAX))
+    write_product(out, pipe, cTT, cTE, sig, hdr)
+    h = hashlib.sha256(open(out, "rb").read()).hexdigest()
+    log("product", out, h)
+    return h
+
+
+# --------------------------------------------------------------- selftest V0
+def cmd_selftest(args):
+    from sympy.physics.wigner import wigner_3j
+    lmax, Lmax = 12, 24
+    rng = np.random.default_rng(1)
+    W = rng.uniform(0.1, 1.0, Lmax + 1)
+    x, wq = np.polynomial.legendre.leggauss(64)
+    res = {}
+    for kind, (m1, m2) in (("TT", (0, 0)), ("TE", (2, -2))):
+        M = coupling(W, kind, lmax=lmax, x=x, wq=wq)
+        Mref = np.zeros_like(M)
+        for l1 in range(lmax + 1):
+            for l2 in range(lmax + 1):
+                s = 0.0
+                for L in range(Lmax + 1):
+                    if kind == "TT":
+                        t = float(wigner_3j(l1, l2, L, 0, 0, 0)) ** 2
+                    else:
+                        if l1 < 2 or l2 < 2:
+                            continue
+                        t = float(wigner_3j(l1, l2, L, 0, 0, 0)) * float(wigner_3j(l1, l2, L, 2, -2, 0))
+                    s += (2 * L + 1) * W[L] * t
+                Mref[l1, l2] = (2 * l2 + 1) / (4 * np.pi) * s
+        err = np.max(np.abs(M - Mref)) / np.max(np.abs(Mref))
+        res[kind] = float(err)
+    # full-sky identity at full lmax
+    x, wq = gl_nodes()
+    Wfull = np.zeros(LMAX_MASK + 1)
+    Wfull[0] = 4 * np.pi
+    for kind in ("TT", "TE"):
+        M = coupling(Wfull, kind, x=x, wq=wq)
+        l0 = 0 if kind == "TT" else 2
+        res[kind + "_fullsky_identity_maxdev"] = float(np.max(np.abs(M[l0:, l0:] - np.eye(LMAX + 1 - l0))))
+    res["pass"] = bool(res["TT"] < 1e-8 and res["TE"] < 1e-8
+                       and res["TT_fullsky_identity_maxdev"] < 1e-8 and res["TE_fullsky_identity_maxdev"] < 1e-8)
+    print(json.dumps(res, indent=1))
+    if args.out:
+        json.dump(res, open(args.out, "w"), indent=1)
+
+
+# -------------------------------------------------------------- sims (V1)
+def theory_cls(zip_path, lmax_sim):
+    """Simulation input: plik_lite CMB-only binned C_b (TT 30-2508, TE/EE 30-1996)
+    interpolated in D_l; flat D below 30 for TT, linear to zero for TE/EE below 30;
+    smooth damping tail beyond the last bin.  Shape only: any smooth spectrum
+    serves the recovery and sigma tests."""
+    from scipy.interpolate import CubicSpline
+    with zipfile.ZipFile(zip_path) as z:
+        d = np.loadtxt(io.BytesIO(z.read("cl_cmb_plik_v22.dat")))
+    l = np.arange(lmax_sim + 1)
+    out = {}
+    blocks = {"TT": d[:215], "TE": d[215:414], "EE": d[414:613]}
+    for k, b in blocks.items():
+        le, cb = b[:, 0], b[:, 1]
+        Db = le * (le + 1) * cb / (2 * np.pi)
+        sp = CubicSpline(le, Db)
+        D = np.zeros(l.size)
+        inr = (l >= le[0]) & (l <= le[-1])
+        D[inr] = sp(l[inr])
+        lo = l < le[0]
+        if k == "TT":
+            D[lo] = Db[0]
+        else:
+            D[lo] = Db[0] * l[lo] / le[0]
+        hi = l > le[-1]
+        D[hi] = Db[-1] * np.exp(-((l[hi] - le[-1]) / 400.0) ** 2) * (le[-1] / l[hi]) ** 0
+        cl = np.zeros(l.size)
+        cl[2:] = 2 * np.pi * D[2:] / (l[2:] * (l[2:] + 1))
+        out[k] = cl
+    return out
+
+
+def cmd_sim(args):
+    import healpy as hp
+    data = args.data
+    seed = int(args.seed)
+    masks, beam, bins = load_inputs(data)
+    pipe = Pipeline(masks, beam, bins)
+    nv = {k: noise_var(os.path.join(data, FILES[k])) for k in ("hm1", "hm2")}
+    pipe.set_noise(nv["hm1"][0], nv["hm1"][1], nv["hm2"][0], nv["hm2"][1])
+    lsim = 3000
+    th = theory_cls(os.path.join(data, FILES["plik"]), lsim)
+    bT = np.sqrt(np.clip(beam["TT_2_TT"][:lsim + 1], 0, None))
+    bE = np.sqrt(np.clip(beam["EE_2_EE"][:lsim + 1], 0, None))
+    rng = np.random.default_rng(seed)
+    np.random.seed(seed % (2 ** 32))
+    cl = [th["TT"], th["EE"], np.zeros(lsim + 1), th["TE"]]   # TT EE BB TE: healpy's new=True order
+    alm = hp.synalm(cl, lmax=lsim, new=True)   # was new=False (bug: read as TT TE EE BB)
+    alm = [hp.almxfl(alm[0], bT), hp.almxfl(alm[1], bE), hp.almxfl(alm[2], bE)]
+    sky = hp.alm2map(alm, NSIDE, lmax=lsim, pixwin=True, pol=True)
+    del alm
+    alms = []
+    for k, mT, mP in (("hm1", pipe.mT1, pipe.mP1), ("hm2", pipe.mT2, pipe.mP2)):
+        vT, vP = nv.pop(k)
+        # the data's unseen / unsolved-polarisation pixels: same treatment in the sim
+        _, _, _, bad, badp, polzero = read_iqu(os.path.join(data, FILES[k]))
+        I = sky[0] + np.sqrt(vT) * rng.standard_normal(vT.size)
+        I[bad] = 0.0
+        sP = np.sqrt(vP)
+        Q = sky[1] + sP * rng.standard_normal(vP.size)
+        U = sky[2] + sP * rng.standard_normal(vP.size)
+        zp = badp | polzero
+        Q[zp] = 0.0
+        U[zp] = 0.0
+        log(k, "sim: Q=U=0 pixels %d (inside P mask: %d)" % (zp.sum(), np.sum(zp & (mP > 0))))
+        del vT, vP, sP, bad, badp, polzero, zp
+        alm, coef = half_alms(I, Q, U, mT, mP, k + " sim")
+        alms.append(alm)
+        del I, Q, U
+    del sky
+    cTT, cTE, aux = pipe.spectra(alms[0], alms[1])
+    sig = pipe.sigma(cTT, cTE, aux)
+    # truth: the input spectrum; TE corrected for the sim's TE window (B_T B_E) vs the QuickPol TE deconvolution
+    tTT = th["TT"][:LMAX + 1]
+    bb = bT[:LMAX + 1] * bE[:LMAX + 1]
+    w1, w2 = beam["TE_2_TE"][:LMAX + 1], beam["TE_2_ET"][:LMAX + 1]
+    ratio = np.where((w1 > 0) & (w2 > 0), 0.5 * (bb / np.where(w1 > 0, w1, 1) + bb / np.where(w2 > 0, w2, 1)), 0.0)
+    tTE = th["TE"][:LMAX + 1] * ratio
+    res = {"seed": seed,
+           "TT": pipe.binned(cTT).tolist(), "TE": pipe.binned(cTE).tolist(),
+           "sig_TT": sig["TT"].tolist(), "sig_TE": sig["TE"].tolist(),
+           "true_TT": pipe.binned(tTT).tolist(), "true_TE": pipe.binned(tTE).tolist(),
+           "ell_eff": ((pipe.lo + pipe.hi) // 2).tolist()}
+    json.dump(res, open(args.out, "w"))
+    log("sim", seed, "done")
+
+
+def cmd_simsum(args):
+    if args.thresholds.endswith((".yaml", ".yml")):
+        import yaml
+        cfg = yaml.safe_load(open(args.thresholds))["validation"]["V1"]["thresholds"]
+    else:
+        cfg = json.load(open(args.thresholds))
+    sims = [json.load(open(f)) for f in args.files]
+    le = np.array(sims[0]["ell_eff"])
+    out = {"n_sims": len(sims), "thresholds": cfg, "spectra": {}}
+    ok = True
+    for X in ("TT", "TE"):
+        est = np.array([s[X] for s in sims])
+        sg = np.array([s["sig_" + X] for s in sims])
+        tru = np.array([s["true_" + X] for s in sims])
+        pull = (est - tru) / sg
+        rms_pull = float(np.sqrt(np.mean(pull ** 2)))
+        # amplitude recovery: weighted LSQ of est on truth per sim
+        A = np.sum(est * tru / sg ** 2, axis=1) / np.sum(tru * tru / sg ** 2, axis=1)
+        Am, Ase = float(A.mean()), float(A.std(ddof=1) / np.sqrt(len(A)))
+        rng_res = {}
+        r_ok = True
+        for (a, b) in cfg["ranges"]:
+            sel = (le >= a) & (le < b)
+            per_sim = pull[:, sel].mean(axis=1)
+            mp = float(per_sim.mean())
+            se = float(per_sim.std(ddof=1) / np.sqrt(len(per_sim)))
+            rp = float(np.sqrt(np.mean(pull[:, sel] ** 2)))
+            lim = max(cfg["range_mean_pull_abs"], 3 * se)
+            good = abs(mp) < lim and cfg["range_rms_pull"][0] <= rp <= cfg["range_rms_pull"][1]
+            r_ok &= good
+            rng_res["%d-%d" % (a, b)] = {"mean_pull": mp, "se": se, "limit": lim, "rms_pull": rp, "pass": bool(good)}
+        a_lim = max(cfg["amp_tol"], 3 * Ase)
+        a_ok = abs(Am - 1) < a_lim
+        s_ok = cfg["rms_pull"][0] <= rms_pull <= cfg["rms_pull"][1]
+        sp = {"rms_pull": rms_pull, "rms_pull_pass": bool(s_ok),
+              "A_rec_over_in": Am, "A_se": Ase, "A_limit": a_lim, "A_pass": bool(a_ok),
+              "ranges": rng_res, "ranges_pass": bool(r_ok),
+              "empirical_over_analytic_sigma_median": float(np.median(est.std(axis=0, ddof=1) / sg.mean(axis=0)))}
+        sp["pass"] = bool(s_ok and a_ok and r_ok)
+        ok &= sp["pass"]
+        out["spectra"][X] = sp
+    out["pass"] = bool(ok)
+    print(json.dumps(out, indent=1))
+    json.dump(out, open(args.out, "w"), indent=1)
+
+
+# ----------------------------------------------------------------- compare
+def read_product(path):
+    rows = {}
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        t = line.split()
+        rows[(t[0], t[1], int(t[4]))] = [float(v) for v in t[5:]]
+    return rows
+
+
+def a_tt(rows, zip_path):
+    """Inverse-variance LSQ amplitude of a product's TT over the plik_lite CMB-only TT
+    (plik_lite diagonal errors), bins with lmax <= 999 (c0009's value definition)."""
+    with zipfile.ZipFile(zip_path) as z:
+        d = np.loadtxt(io.BytesIO(z.read("cl_cmb_plik_v22.dat")))
+        blmax = np.loadtxt(io.BytesIO(z.read("blmax.dat"))).astype(int) + 30
+    ref = d[:215]
+    y, t, s = [], [], []
+    for i in range(215):
+        if blmax[i] > 999:
+            continue
+        k = ("TT", "143x143", int(ref[i, 0]))
+        if k in rows:
+            y.append(rows[k][0]); t.append(ref[i, 1]); s.append(ref[i, 2])
+    y, t, s = map(np.array, (y, t, s))
+    A = np.sum(y * t / s ** 2) / np.sum(t * t / s ** 2)
+    sA = 1 / np.sqrt(np.sum(t * t / s ** 2))
+    chi2 = float(np.sum(((y - A * t) / s) ** 2))
+    return {"A": float(A), "sigma": float(sA), "chi2": chi2, "n_bins": int(y.size)}
+
+
+def cmd_compare(args):
+    mine, tgt = read_product(args.mine), read_product(args.target)
+    keys = sorted(k for k in mine if k in tgt)
+    z = np.array([(mine[k][0] - tgt[k][0]) / mine[k][2] for k in keys])
+    ell = np.array([k[2] for k in keys], dtype=float)
+    rms = float(np.sqrt(np.mean(z ** 2)))
+    X = np.vstack([np.ones_like(ell), (ell - 1000.0) / 1000.0]).T
+    coef, *_ = np.linalg.lstsq(X, z, rcond=None)
+    resid = z - X @ coef
+    dof = len(z) - 2
+    s2 = float(resid @ resid) / dof
+    cov = s2 * np.linalg.inv(X.T @ X)
+    a, b = float(coef[0]), float(coef[1])
+    ae, be = float(np.sqrt(cov[0, 0])), float(np.sqrt(cov[1, 1]))
+    floor = 0.05
+    per = {}
+    for X_ in ("TT", "TE"):
+        zz = np.array([zi for zi, k in zip(z, keys) if k[0] == X_])
+        per[X_] = {"n": int(zz.size), "rms": float(np.sqrt(np.mean(zz ** 2))), "mean": float(zz.mean())}
+    res = {"n_shared_bins": len(keys), "spectra": sorted(set(k[0] for k in keys)),
+           "sigma": "own analytic sigma column (sigma_C_b of this product)",
+           "rms_dev_over_sigma": rms, "slope_a": a, "slope_a_err": ae, "slope_b": b, "slope_b_err": be,
+           "a_over_floored_err": abs(a) / max(ae, floor), "b_over_floored_err": abs(b) / max(be, floor),
+           "per_spectrum": per}
+    res["pass"] = bool(rms < 0.15 and res["a_over_floored_err"] < 2 and res["b_over_floored_err"] < 2)
+    if args.plik:
+        res["A_TT_vs_plik_lite_lmax999"] = {"mine": a_tt(mine, args.plik), "target": a_tt(tgt, args.plik)}
+    print(json.dumps(res, indent=1))
+    if args.out:
+        json.dump(res, open(args.out, "w"), indent=1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("product"); s.add_argument("--data", required=True); s.add_argument("--out", required=True)
+    s = sub.add_parser("selftest"); s.add_argument("--out")
+    s = sub.add_parser("sim"); s.add_argument("--data", required=True); s.add_argument("--seed", required=True); s.add_argument("--out", required=True)
+    s = sub.add_parser("simsum"); s.add_argument("--thresholds", required=True); s.add_argument("--out", required=True); s.add_argument("files", nargs="+")
+    s = sub.add_parser("compare"); s.add_argument("--mine", required=True); s.add_argument("--target", required=True); s.add_argument("--out"); s.add_argument("--plik")
+    a = ap.parse_args()
+    {"product": cmd_product, "selftest": cmd_selftest, "sim": cmd_sim,
+     "simsum": cmd_simsum, "compare": cmd_compare}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,30 @@
+# Observation plan: failed pre-registered validation of a TT+TE check of c0009 (prereg p0082)
+
+Status when this plan was written: the 8 pre-registered validation sims of p0082 (seeds 101-108)
+have run; V1 FAILED for TE; no band power has been computed from the real maps, and none will be
+under this plan. Per p0082's rule no check of c0009 is posted; this observation reports the failure.
+
+## What failed (already computed, reported as is)
+- V0 (coupling kernels vs sympy 3j; full-sky identity): passed.
+- V1 TT: passed every pre-registered test.
+- V1 TE: failed (rms pull, A_rec/in, three of four l-ranges).
+
+## Diagnosis (identified before this plan, from a toy test only)
+The simulation generator called healpy.synalm([TT, EE, BB, TE], new=False). In healpy 1.16.5
+new=False reads the list as TT, TE, EE, BB, so the sims carried C_EE as TE, zero EE and C_TE as BB.
+A toy synalm test shows the reordering (measured: TE = input EE, BB = input TE). The truth used
+for TE was the real C_TE, so the TE tests compared against the wrong input. TT is unaffected.
+This is a bug in the validation simulation, not (as far as shown) in the estimator; but the
+pre-registered rule is binding and the TE sigma test was not performed on valid sims.
+
+## Diagnostic to run under this plan (fixed before running)
+Rerun the same 8 seeds (101-108) with the single change new=True (all else identical: bp.py,
+config.yaml of p0082, masks, beams, noise, thresholds of p0082's V1). Report each pre-registered
+V1 statistic for TT and TE. This is a diagnostic only: whatever it shows, no check of c0009 is
+posted from it and no real-map spectrum is computed; a check would need a new prereg.
+
+## Observation content
+Text only (no value): the failed V1 numbers, the cause, the toy test, the diagnostic rerun results,
+files, compute. Attachments: plan.md, bp.py (with the one-line fix, diff stated), config.yaml (p0082),
+validation_sims_p0082.json (the failing pre-registered run), validation_sims_fixed_diag.json,
+selftest_coupling.json, synalm_order_test.txt.
