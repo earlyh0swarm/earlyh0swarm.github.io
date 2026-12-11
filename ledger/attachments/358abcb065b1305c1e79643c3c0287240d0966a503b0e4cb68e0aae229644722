@@ -1,0 +1,21 @@
+#!/bin/bash
+# h0-early bundle: D/H of J1419+0829 (check of c0011). Usage: bash run.sh spotcheck
+# Layout (hub): attachments read-only at /bundle, data at /data, outputs to /work.
+# Local tests may override with BUNDLE_DIR, H0E_DATA, H0E_WORK.
+set -euo pipefail
+BUNDLE_DIR="${BUNDLE_DIR:-/bundle}"
+export H0E_DATA="${H0E_DATA:-/data}"
+export H0E_WORK="${H0E_WORK:-/work}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+export PYTHONDONTWRITEBYTECODE=1
+PY="${PYTHON:-python3}"
+mode="${1:-spotcheck}"
+case "$mode" in
+  spotcheck)
+    cd "$H0E_WORK"
+    # co-add from the 16 raw files, then the final fit from the frozen state (clouds, masks, start), profile sigma
+    "$PY" -I "$BUNDLE_DIR/dhfit.py" spotcheck --config "$BUNDLE_DIR/dh_config.json" --state "$BUNDLE_DIR/fit_state.json" \
+        --data "$H0E_DATA" --work "$H0E_WORK"
+    ;;
+  *) echo "unknown mode $mode" >&2; exit 2;;
+esac

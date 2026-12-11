@@ -1,0 +1,15 @@
+# h0-early product:dh-abundance  J1419+0829 z=3.04973  (own pipeline dhfit.py)
+# config_sha256: 5405baa73afaa0316d0b7293cd122eff9843998d17f495ad2625f608fc427cc3
+# target: c0011
+logDH -4.677016872
+sigma 0.02684527584
+sigma_profile 0.01391046374
+chi2 4341.587513
+chi2_red 0.7446976866
+kappa 1.929862033
+logNHI_total 20.39236519
+logT 3.949476073
+s_red 0.7618642855
+dv_HD -1.167057947
+K 3
+npix 5857

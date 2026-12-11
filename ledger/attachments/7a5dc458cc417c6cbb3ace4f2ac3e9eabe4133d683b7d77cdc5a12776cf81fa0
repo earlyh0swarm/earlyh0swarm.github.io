@@ -1,0 +1,966 @@
+{
+ "comparison": {
+  "c0011": [
+   -4.6337,
+   0.0095
+  ],
+  "cooke2018_reference_only": [
+   -4.601,
+   0.009
+  ]
+ },
+ "driver_file": "drive.py",
+ "driver_sha256": "bb4d7bf9050b8b63ec38071586a0095fd7715b9160dded0a54e8cc62e556811b",
+ "driver_source": "#!/usr/bin/env python3\n\"\"\"driver for dhfit.py: prep / debug / real / variants / validate / unblind\"\"\"\nimport sys, os, json, math, time, copy\nimport numpy as np\nsys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\nimport dhfit as D\n\nOUT = os.environ.get('DH_OUT')\nCFG = json.load(open(os.environ['DH_CFG']))\n\n\ndef load_npz():\n    z = np.load(os.path.join(OUT, 'coadd.npz'), allow_pickle=False)\n    spec = {}\n    for arm, R in (('BLUE', 36840.0), ('RED', 34540.0)):\n        lng = z[arm + '_lng']\n        spec[arm] = dict(lng=lng, d=float(lng[1] - lng[0]), flux=z[arm + '_flux'], err=z[arm + '_err'],\n                         nexp=z[arm + '_nexp'], R=R)\n    # use the exact grid step from config (avoid round-off)\n    for arm in spec:\n        spec[arm]['d'] = CFG['coadd'][arm]['dv'] / D.C_KMS\n    return spec\n\n\ndef cmd_prep(data):\n    spec = D.load_spec(data, CFG)\n    np.savez(os.path.join(OUT, 'coadd.npz'), **{a + '_' + k: np.asarray(spec[a][k]) for a in spec for k in ('lng', 'flux', 'err', 'nexp')})\n    for a in spec:\n        assert spec[a]['R'] == (36840.0 if a == 'BLUE' else 34540.0)\n    print('coadd saved')\n\n\ndef run_seed(args):\n    spec, template, truth, seed, noise = args\n    t0 = time.time()\n    sp, nint = D.synth_spectrum(spec, CFG, template, truth, seed, noise)\n    try:\n        res = D.full_pipeline(sp, CFG, verbose=False)\n        out = dict(seed=seed, truth=truth, fit=res['logDH'], sigma=res['sigma'], sigma_profile=res['sigma_profile'],\n                   pull=(res['logDH'] - truth) / res['sigma'], K=res['K'], at_bound=res['at_bound'],\n                   chi2_red=res['chi2_red'], kappa=res['kappa'], n_interlopers=nint, dropped=res['dropped'],\n                   logNHI_total=res['logNHI_total'], dv_HD=res['params']['dv_HD'], s_red=res['params']['s_red'],\n                   minutes=(time.time() - t0) / 60)\n    except Exception as e:\n        out = dict(seed=seed, truth=truth, error=repr(e), minutes=(time.time() - t0) / 60)\n    print(json.dumps(out), flush=True)\n    return out\n\n\ndef cmd_debug():\n    \"\"\"made-up template on a flat continuum (no real-data fit): checks the code end to end.\"\"\"\n    spec = load_npz()\n    flat = copy.deepcopy(spec)\n    for a in flat:\n        flat[a]['flux'] = np.where(np.isfinite(flat[a]['err']), 1.5, 0.0)\n    p = {'v0': -4.0, 'bturb0': 3.0, 'v1': 9.0, 'bturb1': 4.0, 'logT': 4.0, 's_red': 0.7, 'logDH': -4.6,\n         'dv_HD': 0.0, 'z_blue': 0.0, 'z_red': 0.0}\n    for k, (o, si, c, fe, h) in enumerate([(14.8, 13.5, 14.6, 13.2, 20.1), (15.2, 13.6, 14.5, 13.3, 20.1)]):\n        p.update({'logN_OI_%d' % k: o, 'logN_SiII_%d' % k: si, 'logN_CII_%d' % k: c, 'logN_FeII_%d' % k: fe,\n                  'logN_HI_%d' % k: h})\n    template = dict(params=p, K=2, masks={})\n    noise = dict(interloper_rate=float(sys.argv[3]) if len(sys.argv) > 3 else 0.002, ma={'BLUE': [0.4, 0.05], 'RED': [0.4, 0.05]},\n                 scale={'BLUE': 1.0, 'RED': 1.0})\n    seeds = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    for i in range(seeds):\n        truth = -4.6\n        t0 = time.time()\n        sp, nint = D.synth_spectrum(flat, CFG, template, truth, 5000 + i, noise)\n        print('interlopers', nint, flush=True)\n        res = D.full_pipeline(sp, CFG, verbose=True)\n        print('DEBUG seed', i, 'fit', res['logDH'], 'sigma', res['sigma'], 'sprof', res['sigma_profile'], 'pull',\n              (res['logDH'] - truth) / res['sigma'], 'K', res['K'], 'bound', res['at_bound'], 'chi2r', res['chi2_red'],\n              'kappa', res['kappa'], 'rho', res['rho'], 'NHI', res['logNHI_total'], 's', res['params']['s_red'],\n              'dv', res['params']['dv_HD'], 'min', (time.time() - t0) / 60, flush=True)\n\n\ndef blind_offset():\n    p = os.path.join(OUT, 'blind.json')\n    if not os.path.exists(p):\n        rng = np.random.default_rng(int.from_bytes(os.urandom(8), 'little'))\n        json.dump({'offset': float(rng.uniform(-0.2, 0.2))}, open(p, 'w'))\n    return json.load(open(p))['offset']\n\n\ndef fit_from(spec, clouds, variant, masks, pstart, metal):\n    fit = D.Fitter(spec, CFG, clouds, variant)\n    fit.set_masks(masks)\n    x0 = np.array([pstart[n] for n in fit.model.free])\n    x, chi2, _ = fit.model.fit(x0)\n    return D.finish(fit, x, chi2, metal, verbose=False), fit\n\n\ndef cmd_real():\n    off = blind_offset()\n    spec = load_npz()\n    metal = D.metal_stage(spec, CFG, verbose=True)\n    clouds = metal['clouds']\n    fit = D.Fitter(spec, CFG, clouds)\n    x, chi2 = fit.run(CFG['hd_stage']['start_logDH'], D.hd_starts(clouds, CFG), metal['logT'], metal['s'], verbose=True)\n    res = D.finish(fit, x, chi2, metal)\n    blend = {w.name: np.flatnonzero(getattr(w, 'blend_dropped', np.zeros(1, bool))).tolist() for w in fit.W}\n    noise = {'ma': {}, 'scale': {}}\n    for arm in ('BLUE', 'RED'):\n        rho, var = fit.residual_acf(x, arm=arm, lags=(1, 2), kinds=('lyman', 'metal'))\n        noise['ma'][arm] = D.ma2_from_acf(rho[1], rho[2])\n        noise['scale'][arm] = math.sqrt(var)\n        noise.setdefault('acf', {})[arm] = rho\n    noise['interloper_rate'] = res['interloper_runs'] / res['interloper_len_kms']\n    state = dict(clouds=clouds, masks=res['masks'], blend_masks=blend, params=res['params'], variant=None,\n                 runner_up=metal['runner_up'], metal_logT=metal['logT'], metal_s=metal['s'])\n    D.jdump(state, os.path.join(OUT, 'real_state.json'))   # contains the unblinded value: never printed\n    D.jdump(noise, os.path.join(OUT, 'noise.json'))\n    summ = D.blinded_summary(res, off)\n    D.jdump(summ, os.path.join(OUT, 'real_summary_blinded.json'))\n    print(json.dumps(summ, default=float)[:3000])\n    print('noise', json.dumps(noise))\n\n\ndef cmd_variants():\n    off = blind_offset()\n    spec = load_npz()\n    st = json.load(open(os.path.join(OUT, 'real_state.json')))\n    metal = dict(clouds=st['clouds'], history=[], runner_up=st['runner_up'])\n    out = []\n    for v in CFG['variants']:\n        variant = {k: val for k, val in v.items() if k != 'label'}\n        clouds = list(st['clouds'])\n        p = dict(st['params'])\n        masks = {k: list(val) for k, val in st['masks'].items()}\n        if variant.get('no_blend'):\n            for k, idx in st['blend_masks'].items():\n                masks[k] = sorted(set(masks.get(k, [])) - set(idx))\n        if variant.get('K_plus1'):\n            if st['runner_up'] is None:\n                out.append(dict(label=v['label'], skipped='no runner-up cloud')); continue\n            k = len(clouds); ru = st['runner_up']\n            clouds = clouds + [ru]\n            p['v%d' % k] = ru['v']; p['bturb%d' % k] = ru['bturb']; p['logN_HI_%d' % k] = 17.0\n            for ion in D.ION_ORDER:\n                p['logN_%s_%d' % (ion, k)] = ru['logN'][ion]\n        if variant.get('s_blue_free'):\n            p['s_blue'] = p['s_red']\n        t0 = time.time()\n        try:\n            res, fit = fit_from(spec, clouds, variant, masks, p, metal)\n            r = dict(label=v['label'], logDH_blinded=res['logDH'] + off, sigma=res['sigma'], chi2=res['chi2'],\n                     npix=res['npix'], at_bound=res['at_bound'], logNHI_total=res['logNHI_total'],\n                     delta_vs_primary=res['logDH'] - st['params']['logDH'], minutes=(time.time() - t0) / 60)\n        except Exception as e:\n            r = dict(label=v['label'], error=repr(e))\n        print(json.dumps(r), flush=True)\n        out.append(r)\n    D.jdump(out, os.path.join(OUT, 'variants_blinded.json'))\n\n\ndef cmd_validate():\n    from multiprocessing import Pool\n    spec = load_npz()\n    st = json.load(open(os.path.join(OUT, 'real_state.json')))\n    noise = json.load(open(os.path.join(OUT, 'noise.json')))\n    template = dict(params=st['params'], K=len(st['clouds']), masks=st['masks'])\n    sc = CFG['synth']\n    rng = np.random.default_rng(sc['seed0'])\n    truths = rng.uniform(*sc['truth_logDH'], size=sc['n_seeds'])\n    jobs = [(spec, template, float(truths[i]), sc['seed0'] + i, noise) for i in range(sc['n_seeds'])]\n    with Pool(3) as pool:\n        res = pool.map(run_seed, jobs, chunksize=1)\n    ok = [r for r in res if 'pull' in r]\n    pl = np.array([r['pull'] for r in ok])\n    vc = CFG['validation']\n    nb = sum(1 for r in ok if r['at_bound'])\n    summ = dict(n=len(ok), n_failed=len(res) - len(ok), mean_pull=float(pl.mean()), rms_pull=float(np.sqrt(np.mean(pl ** 2))),\n                sd_pull=float(pl.std(ddof=1)), mean_bias=float(np.mean([r['fit'] - r['truth'] for r in ok])),\n                n_at_bound=nb, K_recovered=sum(1 for r in ok if r['K'] == template['K']), K_true=template['K'])\n    summ['passed'] = bool(len(ok) == len(res) and abs(summ['mean_pull']) <= vc['mean_pull_abs_max'] and\n                          vc['rms_pull_min'] <= summ['rms_pull'] <= vc['rms_pull_max'] and nb <= vc['max_seeds_at_bound'])\n    D.jdump(dict(summary=summ, seeds=res), os.path.join(OUT, 'validation.json'))\n    print(json.dumps(summ))\n\n\ndef cmd_unblind():\n    st = json.load(open(os.path.join(OUT, 'real_state.json')))\n    print('UNBLINDED primary logDH', st['params']['logDH'], 'offset', blind_offset())\n\n\nif __name__ == '__main__':\n    c = sys.argv[1]\n    if c == 'prep':\n        cmd_prep(sys.argv[2])\n    elif c == 'debug':\n        cmd_debug()\n    else:\n        globals()['cmd_' + c]()\n",
+ "hidden_offset": -0.0034217924877815997,
+ "primary": {
+  "K": 3,
+  "at_bound": [],
+  "chi2": 4341.587512632432,
+  "chi2_red": 0.7446976865578785,
+  "dropped": [
+   [
+    "Ly8",
+    8.129,
+    3.33
+   ],
+   [
+    "Ly7",
+    0.671,
+    -3.31
+   ]
+  ],
+  "interloper_len_kms": 5286.000000234906,
+  "interloper_runs": 30,
+  "kappa": 1.9298620331121388,
+  "logDH": -4.677016872485006,
+  "logNHI_total": 20.392365190202586,
+  "metal": {
+   "K": 3,
+   "history": [
+    {
+     "K": 1,
+     "accepted": null,
+     "chi2": 1224.463024351639,
+     "dchi2": null
+    },
+    {
+     "K": 2,
+     "accepted": true,
+     "chi2": 598.0186670699602,
+     "dchi2": 626.4443572816788
+    },
+    {
+     "K": 3,
+     "accepted": true,
+     "chi2": 426.1065131376557,
+     "dchi2": 171.91215393230448
+    },
+    {
+     "K": 4,
+     "accepted": false,
+     "chi2": 416.6114915811358,
+     "dchi2": 9.49502155651993
+    }
+   ],
+   "v": [
+    7.900873853347444,
+    -5.279651816293784,
+    12.65882612514017
+   ]
+  },
+  "nfree": 27,
+  "npix": 5857,
+  "params_nonD": {
+   "bturb0": 7.253941490710949,
+   "bturb1": 2.698701298888965,
+   "bturb2": 24.230288741456913,
+   "dv_HD": -1.1670579469838986,
+   "logN_CII_0": 14.331514765871889,
+   "logN_CII_1": 14.049908430477295,
+   "logN_CII_2": 13.349646717947842,
+   "logN_FeII_0": 13.373686676139327,
+   "logN_FeII_1": 13.125889895931836,
+   "logN_FeII_2": 8.000000009,
+   "logN_HI_0": 20.27766897122623,
+   "logN_HI_1": 19.75709575224359,
+   "logN_HI_2": 17.09636981499781,
+   "logN_OI_0": 14.683930523658011,
+   "logN_OI_1": 14.772044395051722,
+   "logN_OI_2": 12.107315290828362,
+   "logN_SiII_0": 13.572144075980445,
+   "logN_SiII_1": 13.403105334031219,
+   "logN_SiII_2": 12.390534114433082,
+   "logT": 3.949476072998663,
+   "s_red": 0.761864285529605,
+   "v0": 7.523349020574301,
+   "v1": -5.786192910171118,
+   "v2": 16.481934105019374,
+   "z_blue": -0.0007157309029173894,
+   "z_red": -0.00046487961570326037
+  },
+  "rho": {
+   "1": 0.6871584678195516,
+   "2": 0.3791904708778111,
+   "3": 0.2958347947264964
+  },
+  "sigma": 0.026845275843833474,
+  "sigma_profile": 0.013910463744676183
+ },
+ "synth_noise_and_interloper_rate": {
+  "acf": {
+   "BLUE": {
+    "1": 0.6871584678195516,
+    "2": 0.3791904708778111
+   },
+   "RED": {
+    "1": 0.6454550334789304,
+    "2": 0.2790434845596615
+   }
+  },
+  "interloper_rate": 0.005675368898726225,
+  "ma": {
+   "BLUE": [
+    0.9499412506097793,
+    0.9899999999999999
+   ],
+   "RED": [
+    0.826283997883345,
+    0.555741180068718
+   ]
+  },
+  "scale": {
+   "BLUE": 1.0139165887021848,
+   "RED": 0.7704424016115716
+  }
+ },
+ "validation": {
+  "seeds": [
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.784926965761991,
+    "dropped": [
+     [
+      "Ly10",
+      7.597,
+      -12.21
+     ],
+     [
+      "Ly4",
+      2.751,
+      -6.0
+     ],
+     [
+      "Ly8",
+      1.879,
+      -3.62
+     ],
+     [
+      "Ly7",
+      2.958,
+      -2.78
+     ]
+    ],
+    "dv_HD": -1.1066643903677171,
+    "fit": -4.551866786273702,
+    "kappa": 1.7530443955369561,
+    "logNHI_total": 20.39018965403828,
+    "minutes": 3.794876197973887,
+    "n_interlopers": 58,
+    "pull": 1.234686318034281,
+    "s_red": 0.7425523845710692,
+    "seed": 1001,
+    "sigma": 0.027314620915625164,
+    "sigma_profile": 0.015581248817865058,
+    "truth": -4.585591775000517
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8231535701394946,
+    "dropped": [
+     [
+      "Ly12",
+      9.226,
+      -12.18
+     ],
+     [
+      "Ly10",
+      7.612,
+      -8.37
+     ],
+     [
+      "Ly6",
+      7.402,
+      -8.87
+     ],
+     [
+      "Ly5",
+      1.424,
+      -3.2
+     ],
+     [
+      "Ly7",
+      0.95,
+      -3.38
+     ],
+     [
+      "Ly8",
+      1.776,
+      -3.38
+     ]
+    ],
+    "dv_HD": -2.2740897128195545,
+    "fit": -4.893623777362924,
+    "kappa": 1.690317128257808,
+    "logNHI_total": 20.397094734813567,
+    "minutes": 3.769043231010437,
+    "n_interlopers": 55,
+    "pull": -2.5139933983050002,
+    "s_red": 0.7498673544979575,
+    "seed": 1002,
+    "sigma": 0.03942688996990563,
+    "sigma_profile": 0.023325143732373172,
+    "truth": -4.794504836262884
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8254285335585092,
+    "dropped": [
+     [
+      "Ly11",
+      12.886,
+      -16.07
+     ],
+     [
+      "Ly12",
+      10.107,
+      -11.78
+     ],
+     [
+      "Ly7",
+      6.293,
+      -7.18
+     ],
+     [
+      "Ly5",
+      2.987,
+      -5.9
+     ],
+     [
+      "Ly10",
+      3.473,
+      -2.96
+     ]
+    ],
+    "dv_HD": -3.693864082356845,
+    "fit": -4.670574939123366,
+    "kappa": 1.7677373318802432,
+    "logNHI_total": 20.39508767294802,
+    "minutes": 4.5073251843452455,
+    "n_interlopers": 52,
+    "pull": 1.699316497039744,
+    "s_red": 0.6834256483392812,
+    "seed": 1003,
+    "sigma": 0.03750549652109188,
+    "sigma_profile": 0.02121666824855669,
+    "truth": -4.734308648091324
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8007426438365259,
+    "dropped": [
+     [
+      "Ly7",
+      24.148,
+      -17.35
+     ],
+     [
+      "Ly6",
+      13.509,
+      -6.16
+     ],
+     [
+      "Ly11",
+      12.039,
+      -15.31
+     ],
+     [
+      "Ly8",
+      2.357,
+      -3.47
+     ]
+    ],
+    "dv_HD": 0.5695632619627964,
+    "fit": -4.5106943104740465,
+    "kappa": 1.7677415383198753,
+    "logNHI_total": 20.400944659104972,
+    "minutes": 5.094915080070495,
+    "n_interlopers": 47,
+    "pull": -0.3997208265883366,
+    "s_red": 0.7289496356537934,
+    "seed": 1004,
+    "sigma": 0.027408712117779305,
+    "sigma_profile": 0.015504931871335401,
+    "truth": -4.499738477410606
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8232642495786525,
+    "dropped": [
+     [
+      "Ly12",
+      17.919,
+      -13.43
+     ],
+     [
+      "Ly6",
+      7.282,
+      -8.03
+     ],
+     [
+      "Ly11",
+      1.807,
+      -4.39
+     ]
+    ],
+    "dv_HD": -0.4816937769950089,
+    "fit": -4.769301695782409,
+    "kappa": 1.7752325214756446,
+    "logNHI_total": 20.40783956354715,
+    "minutes": 1.913289451599121,
+    "n_interlopers": 59,
+    "pull": 0.16412106208840604,
+    "s_red": 0.757318597209924,
+    "seed": 1005,
+    "sigma": 0.024547624616791896,
+    "sigma_profile": 0.01382783625233889,
+    "truth": -4.773330478006264
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8117616773033314,
+    "dropped": [
+     [
+      "Ly10",
+      6.167,
+      -9.17
+     ]
+    ],
+    "dv_HD": -1.2942976955559644,
+    "fit": -4.760812792877326,
+    "kappa": 1.7271035750479395,
+    "logNHI_total": 20.39001992479571,
+    "minutes": 1.2670726339022318,
+    "n_interlopers": 51,
+    "pull": -1.5234643020938028,
+    "s_red": 0.65256726057046,
+    "seed": 1006,
+    "sigma": 0.02047594970906235,
+    "sigma_profile": 0.011855658227384536,
+    "truth": -4.729618414444102
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.825477656917028,
+    "dropped": [
+     [
+      "Ly7",
+      2.801,
+      -4.89
+     ],
+     [
+      "Ly10",
+      3.622,
+      -5.43
+     ],
+     [
+      "Ly12",
+      2.766,
+      4.98
+     ]
+    ],
+    "dv_HD": -0.49193285408270887,
+    "fit": -4.558946536722302,
+    "kappa": 1.808075583104011,
+    "logNHI_total": 20.394657526530313,
+    "minutes": 2.5028437972068787,
+    "n_interlopers": 51,
+    "pull": 0.7123472178259963,
+    "s_red": 0.7521377264101508,
+    "seed": 1007,
+    "sigma": 0.028803528649615003,
+    "sigma_profile": 0.015930489255414085,
+    "truth": -4.5794646502194265
+   },
+   {
+    "K": 2,
+    "at_bound": [],
+    "chi2_red": 0.836526780012948,
+    "dropped": [
+     [
+      "Ly11",
+      21.437,
+      -22.22
+     ],
+     [
+      "Ly6",
+      4.492,
+      -7.67
+     ],
+     [
+      "Ly5",
+      4.093,
+      0.89
+     ]
+    ],
+    "dv_HD": 4.888926455529301,
+    "fit": -4.787071207754942,
+    "kappa": 1.8123836178213222,
+    "logNHI_total": 20.399633850588796,
+    "minutes": 0.9082807501157125,
+    "n_interlopers": 66,
+    "pull": -0.750863765266372,
+    "s_red": 0.826244603616428,
+    "seed": 1008,
+    "sigma": 0.02872419137129594,
+    "sigma_profile": 0.01584884739017089,
+    "truth": -4.765503253267659
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8353809098753016,
+    "dropped": [
+     [
+      "Ly11",
+      11.851,
+      -13.84
+     ],
+     [
+      "Ly10",
+      11.407,
+      -7.16
+     ],
+     [
+      "Ly7",
+      8.632,
+      -11.28
+     ],
+     [
+      "Ly5",
+      4.773,
+      -7.87
+     ],
+     [
+      "Ly4",
+      2.582,
+      -3.83
+     ]
+    ],
+    "dv_HD": -1.398490913547691,
+    "fit": -4.778267712983012,
+    "kappa": 1.8036573476218154,
+    "logNHI_total": 20.415518078186086,
+    "minutes": 1.996467697620392,
+    "n_interlopers": 51,
+    "pull": -0.9844497758760364,
+    "s_red": 0.712238803515238,
+    "seed": 1009,
+    "sigma": 0.03203744399611518,
+    "sigma_profile": 0.017762489110449753,
+    "truth": -4.746728458421395
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8218813122850984,
+    "dropped": [
+     [
+      "Ly7",
+      12.831,
+      -14.69
+     ],
+     [
+      "Ly11",
+      6.061,
+      -6.78
+     ],
+     [
+      "Ly10",
+      2.245,
+      -6.88
+     ],
+     [
+      "Ly4",
+      1.186,
+      -3.96
+     ],
+     [
+      "Ly8",
+      2.601,
+      3.59
+     ]
+    ],
+    "dv_HD": -0.7689843250308034,
+    "fit": -4.7464419190506115,
+    "kappa": 1.7947711024903277,
+    "logNHI_total": 20.395481765106126,
+    "minutes": 1.921086597442627,
+    "n_interlopers": 53,
+    "pull": -0.3179460461974708,
+    "s_red": 0.7546662663382191,
+    "seed": 1010,
+    "sigma": 0.029966315854553453,
+    "sigma_profile": 0.016696455505091322,
+    "truth": -4.736914247405552
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.7963365327761563,
+    "dropped": [
+     [
+      "Ly10",
+      4.853,
+      -1.85
+     ],
+     [
+      "Ly12",
+      1.709,
+      -3.74
+     ],
+     [
+      "Ly6",
+      2.9,
+      -1.93
+     ],
+     [
+      "Ly9",
+      1.297,
+      -3.26
+     ],
+     [
+      "Ly8",
+      1.488,
+      -3.1
+     ]
+    ],
+    "dv_HD": -0.41556683390007904,
+    "fit": -4.790687047154875,
+    "kappa": 1.7162717608960407,
+    "logNHI_total": 20.393490466352038,
+    "minutes": 1.9059770345687865,
+    "n_interlopers": 53,
+    "pull": -1.325554046189124,
+    "s_red": 0.8261480924547626,
+    "seed": 1011,
+    "sigma": 0.02780873632964849,
+    "sigma_profile": 0.01620299125304605,
+    "truth": -4.753825064193703
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8427326595202094,
+    "dropped": [
+     [
+      "Ly7",
+      8.151,
+      -5.56
+     ],
+     [
+      "Ly11",
+      2.607,
+      -3.34
+     ],
+     [
+      "Ly6",
+      1.459,
+      -3.45
+     ],
+     [
+      "Ly4",
+      1.277,
+      -3.23
+     ]
+    ],
+    "dv_HD": -1.540428995517302,
+    "fit": -4.458838212062032,
+    "kappa": 1.8278388507425196,
+    "logNHI_total": 20.388448411295638,
+    "minutes": 1.9324434995651245,
+    "n_interlopers": 67,
+    "pull": -0.09674680672124406,
+    "s_red": 0.765896928253097,
+    "seed": 1012,
+    "sigma": 0.03389419281935419,
+    "sigma_profile": 0.018543315678833185,
+    "truth": -4.455559057140365
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.835704248193928,
+    "dropped": [
+     [
+      "Ly6",
+      14.517,
+      -10.79
+     ],
+     [
+      "Ly3",
+      2.009,
+      -4.4
+     ]
+    ],
+    "dv_HD": -1.6956729992312376,
+    "fit": -4.530245516200517,
+    "kappa": 1.7400046473567234,
+    "logNHI_total": 20.403823886541733,
+    "minutes": 3.2250060637791953,
+    "n_interlopers": 52,
+    "pull": 0.07763342561858604,
+    "s_red": 0.8635686904703911,
+    "seed": 1013,
+    "sigma": 0.025129122805153226,
+    "sigma_profile": 0.014441986027639287,
+    "truth": -4.532196376086671
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8267129989824429,
+    "dropped": [
+     [
+      "Ly5",
+      4.065,
+      -4.86
+     ]
+    ],
+    "dv_HD": -1.4180208144851907,
+    "fit": -4.746944895371752,
+    "kappa": 1.7756046666545389,
+    "logNHI_total": 20.408525650336095,
+    "minutes": 1.368024182319641,
+    "n_interlopers": 60,
+    "pull": -1.5403951709800938,
+    "s_red": 0.7287273132262023,
+    "seed": 1014,
+    "sigma": 0.023149037469557664,
+    "sigma_profile": 0.013037270009643163,
+    "truth": -4.711286229840808
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.7715015654057089,
+    "dropped": [
+     [
+      "Ly5",
+      10.673,
+      -7.77
+     ],
+     [
+      "Ly11",
+      5.928,
+      -6.4
+     ],
+     [
+      "Ly8",
+      3.411,
+      -5.69
+     ],
+     [
+      "Ly7",
+      2.422,
+      -4.02
+     ],
+     [
+      "Ly12",
+      2.555,
+      0.16
+     ]
+    ],
+    "dv_HD": -0.28299806141415046,
+    "fit": -4.662515526532136,
+    "kappa": 1.74794620135008,
+    "logNHI_total": 20.400320529487725,
+    "minutes": 1.4554478486378988,
+    "n_interlopers": 56,
+    "pull": -1.274957677382531,
+    "s_red": 0.7905129498861356,
+    "seed": 1015,
+    "sigma": 0.026850201748453206,
+    "sigma_profile": 0.015361000085537316,
+    "truth": -4.628282655673676
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8636756472458306,
+    "dropped": [
+     [
+      "Ly7",
+      5.529,
+      -4.73
+     ],
+     [
+      "Ly6",
+      2.192,
+      -5.02
+     ]
+    ],
+    "dv_HD": -0.8329546621628368,
+    "fit": -4.760437940341976,
+    "kappa": 1.8006935151310544,
+    "logNHI_total": 20.406609062458074,
+    "minutes": 1.1378300666809082,
+    "n_interlopers": 53,
+    "pull": -1.1512282016090327,
+    "s_red": 0.7096013600016282,
+    "seed": 1016,
+    "sigma": 0.02980894447811635,
+    "sigma_profile": 0.01655414662608304,
+    "truth": -4.726121042798571
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8524892350912856,
+    "dropped": [
+     [
+      "Ly12",
+      10.551,
+      -9.69
+     ],
+     [
+      "Ly6",
+      10.177,
+      -10.37
+     ],
+     [
+      "Ly8",
+      3.789,
+      -7.07
+     ]
+    ],
+    "dv_HD": -0.6791664841904094,
+    "fit": -4.6951229586668575,
+    "kappa": 1.7750965836893047,
+    "logNHI_total": 20.39503867802144,
+    "minutes": 2.0336077650388082,
+    "n_interlopers": 73,
+    "pull": -0.8482324231911426,
+    "s_red": 0.7645895904810714,
+    "seed": 1017,
+    "sigma": 0.025102632418611902,
+    "sigma_profile": 0.014141558633637492,
+    "truth": -4.673830091941942
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.7979118320597163,
+    "dropped": [
+     [
+      "Ly11",
+      19.941,
+      -20.88
+     ],
+     [
+      "Ly10",
+      19.115,
+      -18.96
+     ],
+     [
+      "Ly7",
+      11.885,
+      -9.69
+     ],
+     [
+      "Ly5",
+      6.146,
+      -5.46
+     ]
+    ],
+    "dv_HD": -0.9575666062321394,
+    "fit": -4.4937070307235105,
+    "kappa": 1.75123147481709,
+    "logNHI_total": 20.393171060660244,
+    "minutes": 1.836201286315918,
+    "n_interlopers": 66,
+    "pull": -0.4392792475176691,
+    "s_red": 0.7614297509454837,
+    "seed": 1018,
+    "sigma": 0.030278880628430618,
+    "sigma_profile": 0.01729005049523401,
+    "truth": -4.480406146825376
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.897143690938405,
+    "dropped": [
+     [
+      "Ly7",
+      15.749,
+      -13.97
+     ],
+     [
+      "Ly11",
+      12.707,
+      -15.04
+     ],
+     [
+      "Ly10",
+      9.867,
+      -10.88
+     ],
+     [
+      "Ly6",
+      1.413,
+      -3.61
+     ]
+    ],
+    "dv_HD": -1.2879000077366403,
+    "fit": -4.792741914620115,
+    "kappa": 1.898982621862349,
+    "logNHI_total": 20.399554482759328,
+    "minutes": 3.5753056685129803,
+    "n_interlopers": 56,
+    "pull": -0.4040758741348739,
+    "s_red": 0.7680170699121387,
+    "seed": 1019,
+    "sigma": 0.0364046979691836,
+    "sigma_profile": 0.01917063250082889,
+    "truth": -4.778031654465601
+   },
+   {
+    "K": 3,
+    "at_bound": [],
+    "chi2_red": 0.8116194812205688,
+    "dropped": [
+     [
+      "Ly6",
+      7.995,
+      -8.03
+     ],
+     [
+      "Ly5",
+      3.945,
+      -5.61
+     ],
+     [
+      "Ly11",
+      3.233,
+      -3.5
+     ],
+     [
+      "Ly4",
+      2.976,
+      -2.95
+     ]
+    ],
+    "dv_HD": 0.11323811081140547,
+    "fit": -4.664048951489493,
+    "kappa": 1.7594496514122002,
+    "logNHI_total": 20.384349360625368,
+    "minutes": 2.4122639973958333,
+    "n_interlopers": 67,
+    "pull": 2.554940458224234,
+    "s_red": 0.720974686476273,
+    "seed": 1020,
+    "sigma": 0.025650700170127272,
+    "sigma_profile": 0.014578820229120543,
+    "truth": -4.72958496313593
+   }
+  ],
+  "summary": {
+   "K_recovered": 19,
+   "K_true": 3,
+   "mean_bias": -0.0104032575467766,
+   "mean_pull": -0.35639312916107413,
+   "n": 20,
+   "n_at_bound": 0,
+   "n_failed": 0,
+   "passed": true,
+   "rms_pull": 1.2263974748631823,
+   "sd_pull": 1.2039560683703792
+  }
+ },
+ "variants": [
+  {
+   "at_bound": [],
+   "chi2": 4404.267835506078,
+   "delta_vs_primary": 0.008051065276985625,
+   "label": "V1 LSF scale fixed s=1 (header R)",
+   "logDH": -4.6689658072080205,
+   "logNHI_total": 20.392268707223277,
+   "minutes": 0.2647125641504923,
+   "npix": 5857,
+   "sigma": 0.02709656909591268
+  },
+  {
+   "at_bound": [],
+   "chi2": 4176.942206550619,
+   "delta_vs_primary": -0.004864181196760242,
+   "label": "V2 continuum order +1 in every window",
+   "logDH": -4.681881053681766,
+   "logNHI_total": 20.398232728534683,
+   "minutes": 0.2931422233581543,
+   "npix": 5857,
+   "sigma": 0.02706847011835561
+  },
+  {
+   "at_bound": [],
+   "chi2": 4576.639533328314,
+   "delta_vs_primary": 0.009136284236149983,
+   "label": "V3 no blend rule",
+   "logDH": -4.667880588248856,
+   "logNHI_total": 20.392470698964846,
+   "minutes": 0.2659711519877116,
+   "npix": 5909,
+   "sigma": 0.023636705723375017
+  },
+  {
+   "at_bound": [],
+   "chi2": 4277.02703472817,
+   "delta_vs_primary": 0.0038820525220648605,
+   "label": "V4 K+1 (metal-stage runner-up cloud added)",
+   "logDH": -4.673134819962941,
+   "logNHI_total": 20.392266760318204,
+   "minutes": 0.44521244764328005,
+   "npix": 5857,
+   "sigma": 0.027321604742704942
+  },
+  {
+   "at_bound": [],
+   "chi2": 3662.540574989178,
+   "delta_vs_primary": 0.07478889683485956,
+   "label": "V5 Lyman n<=8 only",
+   "logDH": -4.6022279756501465,
+   "logNHI_total": 20.392798676227105,
+   "minutes": 0.11696916818618774,
+   "npix": 5168,
+   "sigma": 0.10166277082157947
+  },
+  {
+   "at_bound": [],
+   "chi2": 4341.5268894568535,
+   "delta_vs_primary": 0.0005688681626550007,
+   "label": "V6 separate LSF scale for the blue arm",
+   "logDH": -4.676448004322351,
+   "logNHI_total": 20.39236207087074,
+   "minutes": 0.3139978011449178,
+   "npix": 5857,
+   "sigma": 0.027221439261350778
+  }
+ ]
+}

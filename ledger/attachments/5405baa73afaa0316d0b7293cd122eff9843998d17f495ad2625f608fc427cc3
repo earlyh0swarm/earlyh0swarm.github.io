@@ -1,0 +1,253 @@
+{
+ "about": "h0-early check of c0011 (J1419+0829 z=3.04973 D/H). Own code dhfit.py (sha256 in the prereg plan). All analysis choices and validation thresholds fixed here before any real-data fit; see 'plan'.",
+ "data": {
+  "files": [
+   "e3e80b65716f0e7b31baef7137347c6c45ac8963e913195f0187789d52797494  ADP.2020-06-15T14:43:30.091.fits",
+   "4c2f975388cf19d233c61693d366c63a7b2303ca84deb09786105140b57606e7  ADP.2020-06-15T14:43:30.103.fits",
+   "9d0aec863900d7c63f47dd75038bf69e9b1f5fc95dc04159157fa794cbc01d0f  ADP.2020-06-19T07:49:49.421.fits",
+   "0d9d8a48ec44c597a05838ef020ee1df4fbb623f433e95534700101d758c2b4f  ADP.2020-06-19T07:49:49.431.fits",
+   "1e2b972c5ccbf5db9334acd6333d4478ae312344a70a4d21f8ffc5a7d53d6605  ADP.2020-06-19T07:49:49.487.fits",
+   "11600f8273d9c5a272235480874a73958d0ee4d2cb9ecd356d5e0115294e6283  ADP.2020-06-19T07:49:49.515.fits",
+   "98ce9886f2c23e0f5ab8ae15f8f00c4e023801842c3ed87f98da7632918beb59  ADP.2020-06-19T08:31:06.209.fits",
+   "93bc73250487115dbf63eaffb31c4db565017bdd4065098361cfb0ae0fd4a0b7  ADP.2020-06-19T08:31:06.213.fits",
+   "3eb51903465b4ac7953e453e1dcc5d9bedc3e34580c0e0177ce365a276b5552e  ADP.2020-06-19T09:12:13.090.fits",
+   "00f9646321fca52c464345b0042b8a0477417a2cc7adfd4749001f59359cb914  ADP.2020-06-19T09:12:13.116.fits",
+   "1ef15f5c66ae9af472e7225159dd3d6603ef842c314b221f212b1b862601498a  ADP.2020-06-19T09:35:50.461.fits",
+   "67c60312e50581c8af9b93355305a462d5eaf4e143b1bf5f43556321d514db57  ADP.2020-06-19T09:35:50.474.fits",
+   "ed798b90f1610529e67aa933766883b60c0516e3ee395b625a36b1a665c77d5b  ADP.2020-06-19T09:36:36.460.fits",
+   "44fe447b6c96e5b904a0deca186d2053f4b532b3388bd649e81e63552ccefef8  ADP.2020-06-19T09:36:36.464.fits",
+   "0adbb516e7f1efb72a3015ee74a79ecd39da027c15d5a11823054a338b59eb22  ADP.2020-06-19T09:37:18.818.fits",
+   "58bba6a4801e5901c6de579cb1e133abce07ccb9b63b6dcdee0eb149ccf52ea0  ADP.2020-06-19T09:37:18.824.fits"
+  ]
+ },
+ "coadd": {
+  "bary_sign": 1.0,
+  "BLUE": {
+   "lmin": 3300.0,
+   "lmax": 4555.0,
+   "dv": 2.0,
+   "scale_chunks": 20,
+   "clip_sigma": 5.0
+  },
+  "RED": {
+   "lmin": 4590.0,
+   "lmax": 6680.0,
+   "dv": 1.6,
+   "scale_chunks": 20,
+   "clip_sigma": 5.0
+  }
+ },
+ "windows": {
+  "metal": {
+   "vlo": -150.0,
+   "vhi": 150.0,
+   "order": 1
+  },
+  "lyman": [
+   {
+    "n": 2,
+    "vlo": -2000.0,
+    "vhi": 3000.0,
+    "order": 3
+   },
+   {
+    "n": 3,
+    "vlo": -500.0,
+    "vhi": 500.0,
+    "order": 2
+   },
+   {
+    "n": 4,
+    "vlo": -400.0,
+    "vhi": 400.0,
+    "order": 2
+   },
+   {
+    "n": 5,
+    "vlo": -350.0,
+    "vhi": 350.0,
+    "order": 2
+   },
+   {
+    "n": 6,
+    "vlo": -250.0,
+    "vhi": 250.0,
+    "order": 1
+   },
+   {
+    "n": 7,
+    "vlo": -250.0,
+    "vhi": 250.0,
+    "order": 1
+   },
+   {
+    "n": 8,
+    "vlo": -250.0,
+    "vhi": 250.0,
+    "order": 1
+   },
+   {
+    "n": 9,
+    "vlo": -250.0,
+    "vhi": 250.0,
+    "order": 1
+   },
+   {
+    "n": 10,
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   {
+    "n": 11,
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   },
+   {
+    "n": 12,
+    "vlo": -220.0,
+    "vhi": 220.0,
+    "order": 1
+   }
+  ]
+ },
+ "bounds": {
+  "v": [
+   -80.0,
+   80.0
+  ],
+  "bturb": [
+   0.0,
+   30.0
+  ],
+  "logN_metal": [
+   8.0,
+   17.0
+  ],
+  "logN_HI": [
+   12.0,
+   21.5
+  ],
+  "logT": [
+   3.3,
+   5.0
+  ],
+  "s_red": [
+   0.3,
+   1.8
+  ],
+  "s_blue": [
+   0.3,
+   1.8
+  ],
+  "logDH": [
+   -5.5,
+   -3.8
+  ],
+  "dv_HD": [
+   -20.0,
+   20.0
+  ],
+  "z_blue": [
+   -0.1,
+   0.1
+  ],
+  "z_red": [
+   -0.1,
+   0.1
+  ]
+ },
+ "metal_stage": {
+  "start_logN": {
+   "OI": 14.5,
+   "SiII": 13.5,
+   "CII": 14.5,
+   "FeII": 13.0
+  },
+  "trial_vmin": -60.0,
+  "trial_vmax": 60.0,
+  "trial_dv": 5.0,
+  "trial_min_sep": 4.0,
+  "trial_bturb": 4.0,
+  "trial_logN": {
+   "OI": 12.5,
+   "SiII": 12.0,
+   "CII": 13.0,
+   "FeII": 12.0
+  },
+  "dchi2_min": 25.0,
+  "min_ions": 0,
+  "K_max": 5
+ },
+ "hd_stage": {
+  "start_logNHI_total": 20.4,
+  "start_logDH": -4.6
+ },
+ "masking": {
+  "run_sigma": -2.0,
+  "run_min": 3,
+  "single_sigma": -4.0,
+  "dilate": 2,
+  "max_iter": 5,
+  "protect_halfwidth": 20.0
+ },
+ "blend": {
+  "min_pix": 8,
+  "chi2_per_pix": 2.5,
+  "deficit_z": -3.0,
+  "max_drops": 6
+ },
+ "profile": {
+  "step": 0.015
+ },
+ "synth": {
+  "n_seeds": 20,
+  "seed0": 1001,
+  "truth_logDH": [
+   -4.8,
+   -4.45
+  ],
+  "interloper_logN": [
+   13.2,
+   14.5
+  ],
+  "interloper_b": [
+   15.0,
+   35.0
+  ]
+ },
+ "validation": {
+  "mean_pull_abs_max": 0.5,
+  "rms_pull_min": 0.6,
+  "rms_pull_max": 1.4,
+  "max_seeds_at_bound": 1
+ },
+ "variants": [
+  {
+   "label": "V1 LSF scale fixed s=1 (header R)",
+   "s_fixed": 1.0
+  },
+  {
+   "label": "V2 continuum order +1 in every window",
+   "order_add": 1
+  },
+  {
+   "label": "V3 no blend rule",
+   "no_blend": true
+  },
+  {
+   "label": "V4 K+1 (metal-stage runner-up cloud added)",
+   "K_plus1": true
+  },
+  {
+   "label": "V5 Lyman n<=8 only",
+   "lyman_max": 8
+  },
+  {
+   "label": "V6 separate LSF scale for the blue arm",
+   "s_blue_free": true
+  }
+ ],
+ "plan": "Check of c0011 (log10 D/H of the z=3.04973 DLA towards SDSS J1419+0829) with my own code (dhfit.py, written from scratch). Config: dh_config.json (this hash). Registered before any metal, H I or D I fit of the real spectra; before registration only the download, header reads, the co-add, a barycentric-sign cross-correlation and fits of made-up synthetic spectra (flat continuum, invented clouds) were run.\n\nDATA: the same 16 ESO Phase-3 UVES 1D files as c0011 (085.A-0109(A), 8 BLUE 390 + 8 RED 564; dataset qso-echelle-archive, manifest hash dab1892a... = sha256 of '<sha256>  <ADP id>.fits' lines sorted by ADP id), found by my own ObsCore query.\n\nMETHOD (differences from c0011 / o0020): (1) own co-add per arm (c0011 co-add at 2.5 km/s; o0020 per exposure): air->vac, barycentric shift +QC VRAD BARYCOR (sign verified by cross-correlation), linear interpolation onto ln-lambda grids of 2.0 km/s (blue) and 1.6 km/s (red), Legendre-3 relative flux scaling to the best exposure, inverse running-median-variance weights, 5-sigma clipping. (2) LSF: Gaussian, FWHM = s c/R_header with one free s shared by both arms (c0011 s=1; o0020 free s per exposure model). (3) Clouds from a metal-only stage (O I 1302, Si II 1260/1304/1526, C II 1334, Fe II 1608): start K=1, add the best new cloud from trial velocities -60..+60 km/s (step 5) if dchi2 >= 25 and its v (either bound) or b_turb (upper bound) is not at a bound; K<=5. (4) Joint fit: metal windows + Lyman 1->n for n=2..12 (c0011 to 13; o0020 to 14); H I and D I in every metal cloud with free N(H I) per cloud, b_turb per cloud from the shared fit, one T for all species, one D/H, one H/D-metal offset dv in [-20,20] km/s, per-arm zero level, Legendre continua per window profiled by linear least squares; two registered starts (H I split by O I fractions; 90% in the strongest O I cloud). (5) Interloper masking: runs of >=3 pixels with residual < -2 sigma or single pixels < -4 sigma, dilated 2 pixels, outside protected D I zones (+-20 km/s around the D I positions of clouds with >=10% of N(H I)), iterated <=5 times; blend rule, iterative: the worst protected D I zone (>=8 pixels) with chi2/pixel > 2.5 or signed deficit sum(r)/sqrt(n) < -3 is dropped, refit, repeat (at most 6 drops). (6) sigma = profile-likelihood half-width (refits at +-0.015, +-0.03 dex; quadratic) x sqrt(max(1, chi2_red)) x kappa, kappa = sqrt(1 + 2(rho1+rho2+rho3)) from the blue Lyman-window residual autocorrelation. Bounds wide (see config); a key parameter (logDH, dv_HD, s, logT, zero levels, every cloud v, b_turb upper bound, N(H I) of clouds with >=10%) within 1% of a bound means no check.\n\nBLINDING: log D/H is shown only with a hidden uniform(-0.2,0.2) offset until the primary, all 6 variants and the validation have run.\n\nVALIDATION (fixed now): 20 synthetic co-adds (seeds 1001-1020) on the real grids and ERR arrays from the real primary best-fit model (all clouds, continua, LSF, zero levels; so the cloud structure is what the real metal stage found), true log D/H drawn U(-4.80,-4.45), noise = ERR x the real per-arm residual rms, MA(2) correlated with the real per-arm lag-1/2 residual autocorrelation; random H I Lya interlopers (logN U(13.2,14.5), b U(15,35)) in the Lyman windows at the rate MEASURED on the real spectrum (masked runs per km/s outside protected zones), including inside the D I zones. Each through the full pipeline (metal-stage cloud selection, masking, blend rule, profile). PASS iff all seeds finish, |mean pull| <= 0.5, 0.6 <= rms pull <= 1.4, and at most 1 seed with a key parameter at a bound. If validation fails or the real primary has a key parameter at a bound: no check; one pre-registered observation (separate prereg) with the record-only value.\n\nVARIANTS (reported, never the result): s fixed 1; continuum order +1; no blend rule; K+1 (runner-up cloud); Lyman n<=8; separate blue-arm s.\n\nMETRIC: dlog_dh_over_sigma = (mine - c0011)/min(sigma_mine, sigma_c0011); also the difference in combined sigma. Published value (Cooke et al. 2018) for comparison only.\n"
+}
