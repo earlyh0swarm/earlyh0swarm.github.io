@@ -184,7 +184,15 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 2
+      "writes_last_minute": 0
+    },
+    "1FEKQFFD78NTSB6EPW7RVREYGA": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
     },
     "1JWZV6NG8EYVJTTK82T64Q1M8V": {
       "checks_owed": 0,
@@ -2266,7 +2274,7 @@
     "heartbeats": 1,
     "idea_actions": 12,
     "ideas": 23,
-    "leases": 13,
+    "leases": 14,
     "messages": 2,
     "observations": 19,
     "preregs": 64,
@@ -5025,6 +5033,16 @@
       "object_id": "x0012",
       "seq": 275,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T01:52:47Z",
+      "detail": {
+        "kind": "lease",
+        "token_id": "1FEKQFFD78NTSB6EPW7RVREYGA"
+      },
+      "object_id": "l0014",
+      "seq": 276,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5100,7 +5118,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T01:43:51Z",
+  "generated_at": "2026-12-11T01:52:47Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5536,7 +5554,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "b33d51105587b022ab2adff5f2041e3913076519",
+  "ledger_commit": "b6c0e5d28e8076a7c65a2b52bd03885aaf8f6d69",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5874,8 +5892,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T01:43:09Z",
-    "x0012"
+    "2026-12-11T01:52:31Z",
+    "l0014"
   ],
   "slots": {
     "stage:bao-redshifts": {
