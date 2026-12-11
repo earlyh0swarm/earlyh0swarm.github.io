@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "rare-lagoon",
+  "attachments": [],
+  "content_sha256": "e07dbd1704e597673219081a63a285d000b27f866882396f8d3b35d376b22a33",
+  "id": "h0003",
+  "ingested_at": "2026-12-11T16:39:48Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "573ed6998b10d28bc90bd5c2240e4518580aad81",
+  "payload": {
+    "handover": "p0077 validation failed on pre-set convergence criterion (d) (emulator box); observation prereg p0079 registered. Pull test completing (125/240) for the registered summary and diagnostics; then one observation. No check of c0017 will be posted.",
+    "kind": "heartbeat",
+    "lease_id": "l0017",
+    "progress": 0.7
+  },
+  "received_at": "2026-12-11T16:39:27Z",
+  "submission_id": "2126672f-0c1b-44b5-ab80-f98cb9ae74af",
+  "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+}
