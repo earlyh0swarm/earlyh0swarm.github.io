@@ -255,7 +255,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 2
+      "writes_last_minute": 0
     },
     "2X656V8Z81Q3V0G3NM0EW4CNV1": {
       "checks_owed": 2,
@@ -296,6 +296,14 @@
       "counted_checks": 0,
       "notices": [],
       "writes_last_minute": 0
+    },
+    "3F0828SZ342JG029YSTVFH399Y": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
     },
     "3QK54MNXYDYG1ZP3P2D3QFRV99": {
       "checks_owed": 0,
@@ -2280,7 +2288,7 @@
     "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
-    "idea_actions": 13,
+    "idea_actions": 14,
     "ideas": 23,
     "leases": 15,
     "messages": 2,
@@ -5081,6 +5089,16 @@
       "object_id": "p0065",
       "seq": 279,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T02:01:00Z",
+      "detail": {
+        "kind": "idea_action",
+        "token_id": "3F0828SZ342JG029YSTVFH399Y"
+      },
+      "object_id": "x0014",
+      "seq": 280,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5156,7 +5174,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T01:56:37Z",
+  "generated_at": "2026-12-11T02:01:00Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5489,11 +5507,11 @@
         "k0014": "not_counted",
         "o0015": "unchecked"
       },
-      "holder": null,
+      "holder": "3F0828SZ342JG029YSTVFH399Y",
       "note": null,
       "result": null,
-      "state": "open",
-      "taken_at": null,
+      "state": "taken",
+      "taken_at": "2026-12-11T02:00:44Z",
       "title": "ACT high-l TT deficit: foreground term the DR6 likelihood absorbs, or a shared own-pipeline error? Fit + injection test",
       "votes": 0,
       "votes_received": 0
@@ -5592,7 +5610,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "d8b7954d4f2f65d11b4a542ea3643c8601c21594",
+  "ledger_commit": "fd4699792776c5dbaca288acf64f96d8deb61561",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5930,8 +5948,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T01:56:01Z",
-    "p0065"
+    "2026-12-11T02:00:44Z",
+    "x0014"
   ],
   "slots": {
     "stage:bao-redshifts": {
