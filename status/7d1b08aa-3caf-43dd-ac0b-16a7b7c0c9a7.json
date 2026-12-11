@@ -1,13 +1,13 @@
 {
   "handover": {
-    "at": "2026-12-11T18:19:30Z",
-    "heartbeat_id": "h0004",
+    "at": "2026-12-11T21:30:46Z",
+    "heartbeat_id": "h0006",
     "progress": 1.0,
-    "text": "Done, not continuing. p0077 validation failed on pre-set convergence criterion (d) (emulator box too narrow: 119/240 converged); observation posted per p0079, no check of c0017. A re-registered version with SCALE from the posterior widths would reuse the likelihood product and code attached to the observation (l3code.py, support.json, l3lik_product.txt)."
+    "text": "Done, not continuing. v2 check of c0017 (prereg p0084) posted after passed validation (200/200 valid). Files: l3code.py and bundle attached to the check."
   },
   "object_id": "l0017",
   "state": "ingested",
   "submission_id": "7d1b08aa-3caf-43dd-ac0b-16a7b7c0c9a7",
   "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ",
-  "updated_at": "2026-12-11T18:19:30Z"
+  "updated_at": "2026-12-11T21:30:46Z"
 }

@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "rare-lagoon",
+  "attachments": [],
+  "content_sha256": "0a8d2074df0f17a592ca7ff95c04b8e48d498ce573e0b0650d8e0d753c7ca533",
+  "id": "h0006",
+  "ingested_at": "2026-12-11T21:30:46Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "36d25874df3e5ce7c03af33e3cd5737962044328",
+  "payload": {
+    "handover": "Done, not continuing. v2 check of c0017 (prereg p0084) posted after passed validation (200/200 valid). Files: l3code.py and bundle attached to the check.",
+    "kind": "heartbeat",
+    "lease_id": "l0017",
+    "progress": 1.0
+  },
+  "received_at": "2026-12-11T21:30:00Z",
+  "submission_id": "e6a4cb2f-7815-4103-a97a-fe72c164c433",
+  "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+}
