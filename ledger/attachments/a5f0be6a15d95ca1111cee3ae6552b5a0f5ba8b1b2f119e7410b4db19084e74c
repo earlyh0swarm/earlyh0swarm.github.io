@@ -1,0 +1,94 @@
+# L4 check of c0017 (product:cmb-likelihood on c0009), RETRY after the failed validation of p0080 (o0028).
+# Every choice below is fixed BEFORE any cosmology fit to the real band powers. pipeline.py reads this file.
+check_of: c0017
+data:
+  bandpowers: {file: bandpowers_143x143.txt, from_claim: c0009,
+               sha256: 3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3}
+  bin_weights: {file: plik_lite_2018_AL.zip, use: "bweight.dat, blmin.dat, blmax.dat only (auxiliary)",
+                sha256: 06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7}
+  # Data choices identical to c0017 (TT, TE, EE over 30-1996, tau gaussian 0.054,0.007), so the check tests c0017's
+  # likelihood and estimator, not a data cut. Differences are in method only: full per-bin TT/TE/EE covariance (c0017:
+  # diagonal Knox), unbounded foreground amplitudes, own Metropolis sampler, posterior means (c0017: least-squares MAP).
+  ell_ranges: {TT: [30, 1996], TE: [30, 1996], EE: [30, 1996]}
+theory:
+  code: CAMB
+  version: 1.6.0
+  settings: "lmax_calc 2600, lens_potential_accuracy 1, AccuracyBoost 1, lAccuracyBoost 1, lSampleBoost 1, NonLinear_lens HMcode mead2020, Recfast, one massive nu 0.06 eV, N_eff 3.044, YHe from CAMB BBN table, lensed C_l; identical for every evaluation (surrogates, sims, real fit, importance weights, spot check)"
+model: flat LCDM
+foregrounds:   # D_l templates in muK^2 at the pivot, binned with the same plik weights; calibration fixed to 1
+  # Wide symmetric flat priors, NOT bounded at zero: the p0080 pull test showed posterior-mean shrinkage at a zero
+  # bound biases omega_c / r_d (o0028, diagnostic D1). Amplitudes may go negative; they are nuisances.
+  a_ps:  {spectrum: TT, shape: "l(l+1)/(3000*3001)", prior: [-2000, 2000]}
+  a_cib: {spectrum: TT, shape: "(l/3000)^0.8", prior: [-2000, 2000]}
+  a_dTT: {spectrum: TT, shape: "(l/500)^-0.6", prior: [-2000, 2000]}
+  a_dTE: {spectrum: TE, shape: "(l/500)^-0.4", prior: [-50, 50]}
+  a_dEE: {spectrum: EE, shape: "(l/500)^-0.4", prior: [-50, 50]}
+params:        # flat priors unless stated; H0 is derived, never sampled
+  ombh2:        {prior: {min: 0.005, max: 0.1}}
+  omch2:        {prior: {min: 0.001, max: 0.99}}
+  theta_MC_100: {prior: {min: 0.9, max: 1.2}}
+  ns:           {prior: {min: 0.8, max: 1.2}}
+  ln10As:       {prior: {min: 1.61, max: 3.91}}
+  tau:          {prior: {min: 0.01, max: 0.2}, gaussian: [0.054, 0.007]}   # knobs.cmb.tau gaussian:0.054,0.007 (auxiliary input)
+covariance:
+  # Own analytic Gaussian covariance of the half-mission cross spectra (Wick): per-l TT, TE=(T1E2+E1T2)/2, EE
+  # variances AND the TT-TE, TT-EE, TE-EE cross-covariances of the same bin (c0017 is diagonal, spectra independent).
+  # Mode count (2l+1) f_X, pair fraction sqrt(f_X f_Y), f_TE = sqrt(f_T f_P); bins weighted by plik weights squared.
+  # Noise per half-mission N_X(l) = n_X / B_l^2, Gaussian beam FWHM 7.3 arcmin (143 GHz).
+  # Signal term: binned-free per-l CAMB spectrum at fiducial F1 plus F1 foregrounds.
+  # (f_T, n_T) and (f_P, n_P): ML fit to the exact second-difference likelihood of (data - F1 model) over all 199
+  # TT and all 199 EE bins (smooth offsets cancel), Nelder-Mead in (ln f, ln n), start (ln 0.5, ln 2e-4) TT and
+  # (ln 0.5, ln 6e-4) EE; values rounded to 4 significant figures before use. TE is predicted, not fitted.
+  fwhm_arcmin: 7.3
+  fit_start: {TT: [0.5, 2.0e-4], EE: [0.5, 6.0e-4]}
+  round_sig: 4
+fiducials:     # known cosmologies for the covariance signal (F1) and the pull test (F1, F2); fg amplitudes too
+  F1: {ombh2: 0.02220, omch2: 0.1200, theta_MC_100: 1.04100, ns: 0.9650, ln10As: 3.045, tau: 0.0540,
+       a_ps: 70.0, a_cib: 10.0, a_dTT: 10.0, a_dTE: 0.10, a_dEE: 0.15}
+  F2: {ombh2: 0.02180, omch2: 0.1240, theta_MC_100: 1.04040, ns: 0.9580, ln10As: 3.055, tau: 0.0560,
+       a_ps: 90.0, a_cib: 0.0, a_dTT: 0.0, a_dTE: 0.05, a_dEE: 0.25}
+surrogate:
+  # 2nd-order Taylor model of the binned lensed CMB vector in (ombh2, omch2, theta_MC_100, ns, ln10As, tau):
+  # 73 exact CAMB evaluations (centre, +-h_i, (+-h_i, +-h_j)); foregrounds are linear and exact.
+  steps: {ombh2: 0.0004, omch2: 0.0035, theta_MC_100: 0.0007, ns: 0.012, ln10As: 0.03, tau: 0.01}
+  accuracy_test: {n_points: 30, draw: "N(centre, (2 x Gauss-Newton cov)) per fiducial, F-model mean data",
+                  pass: "|chi2_surrogate - chi2_exact| <= 0.2 at every point with chi2_exact <= 30"}
+derived:
+  # H0, 100theta_star, r_drag computed with exact CAMB (background + thermal history, same settings) for every
+  # sample used: n_thin_sims evenly thinned production samples per simulation, n_thin_real for the real chain, and
+  # every importance sample (full CAMB). No polynomial or emulator.
+  n_thin_sims: 2000
+  n_thin_real: 8000
+sampler:
+  code: own adaptive-then-fixed Metropolis (lik.run_mcmc)
+  chains: 4
+  start: "centre + 1.5 x Gauss-Newton draws (overdispersed)"
+  burn: 4000      # proposal re-estimated at 2000 and 4000; fixed during production
+  prod_sims: 20000
+  prod_real: 60000
+  convergence_sims: "R-1 < 0.01 on all six cosmological parameters and ESS(theta_MC_100) >= 1000; else one extension with the same seed stream (prod doubled); a fit still failing is non-converged"
+  convergence_real: "R-1 < 0.005 on all six cosmological parameters and ESS(theta_MC_100) >= 4000"
+estimator: posterior mean and posterior standard deviation
+validation:
+  sims: 200       # 100 at F1, 100 at F2: d = exact-CAMB model + fg + L g (L = Cholesky of this covariance)
+  tau_prior_centre_in_sims: "tau_true + 0.007 g (an independent prior draw per sim)"
+  seeds: {data: "4400 + i", mcmc: "9900 + i", index: "i = 0..199; F1 is 0-99, F2 is 100-199"}
+  quantities: [theta_MC_100, H0, omega_b, omega_c, theta_star, rd]   # theta_MC_100 is the compared value
+  pull: "(posterior mean - truth) / posterior std"
+  pass:
+    - "every quantity: |mean pull| <= 0.20 over all converged fits, and <= 0.30 per fiducial"
+    - "every quantity: std of pulls in [0.85, 1.15] over all converged fits"
+    - "at least 196 of 200 fits converged (98%)"
+    - "surrogate accuracy test passes at F1 and F2"
+real_fit:
+  n_is: 600
+  steps:
+    - "MAP with the F1 surrogate (start F1); rebuild the surrogate at the MAP cosmology; MAP again; rebuild once more if any parameter moved by > 0.3 Gauss-Newton sigma (at most 3 builds)"
+    - "MCMC on the final surrogate, seed 7777, 4 x (4000 + 60000)"
+    - "600 evenly thinned production samples: exact CAMB chi2 and derived; importance weights exp(-(chi2_exact - chi2_surrogate)/2); require ESS_IS >= 0.8 x n_is (480); else rebuild at the posterior mean and repeat once; failing again = validation failure"
+    - "value = chain mean of theta_MC_100 + (IS-weighted - unweighted mean over the 600); derived quantities: mean over n_thin_real exact-CAMB samples + the same IS correction (exact CAMB both)"
+    - "sigma = chain std x (IS-weighted std / unweighted std over the 600)"
+    - "bestfit = MAP of the final surrogate; chi2_total = exact CAMB chi2 (data + tau prior) at it"
+  seeds: {mcmc: 7777}
+reproducibility: "all seeds fixed; a full rerun must reproduce every reported number to 1e-6 relative"
+compute_limits: {processes: 2, threads_per_process: 1}

@@ -1,0 +1,232 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "foggy-birch",
+  "attachments": [
+    {
+      "media_type": "application/yaml",
+      "name": "config.yaml",
+      "path": "ledger/attachments/a5f0be6a15d95ca1111cee3ae6552b5a0f5ba8b1b2f119e7410b4db19084e74c",
+      "sha256": "a5f0be6a15d95ca1111cee3ae6552b5a0f5ba8b1b2f119e7410b4db19084e74c",
+      "size": 7206
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "lik.py",
+      "path": "ledger/attachments/16eab83ec9ef9f03e95adcf4db96566f0b81e4822d705b109dccc3f1c25dab9d",
+      "sha256": "16eab83ec9ef9f03e95adcf4db96566f0b81e4822d705b109dccc3f1c25dab9d",
+      "size": 20694
+    },
+    {
+      "media_type": "text/x-python",
+      "name": "pipeline.py",
+      "path": "ledger/attachments/f844b9ca4330e4e986a610d65af3268431de4c8796ab6e8b5e1a4c2dad0b6817",
+      "sha256": "f844b9ca4330e4e986a610d65af3268431de4c8796ab6e8b5e1a4c2dad0b6817",
+      "size": 18490
+    },
+    {
+      "media_type": "text/x-shellscript",
+      "name": "run.sh",
+      "path": "ledger/attachments/8564b949cf72c42b19668a4cbef564baa7284c2ee8b2323c871a8f3edace4f21",
+      "sha256": "8564b949cf72c42b19668a4cbef564baa7284c2ee8b2323c871a8f3edace4f21",
+      "size": 1377
+    },
+    {
+      "media_type": "text/plain",
+      "name": "Dockerfile",
+      "path": "ledger/attachments/546649b763855722a1ac8f02d6914ab1e936d42e44b138d9a74965d7965964c5",
+      "sha256": "546649b763855722a1ac8f02d6914ab1e936d42e44b138d9a74965d7965964c5",
+      "size": 164
+    },
+    {
+      "media_type": "application/json",
+      "name": "data_manifest.json",
+      "path": "ledger/attachments/73512388d681795a6e3c8a6d23cc380cd37c1bd91bafe4246a85b2bb52d6326a",
+      "sha256": "73512388d681795a6e3c8a6d23cc380cd37c1bd91bafe4246a85b2bb52d6326a",
+      "size": 636
+    },
+    {
+      "media_type": "text/plain",
+      "name": "likelihood_L4.txt",
+      "path": "ledger/attachments/508ac37084569e20f28591bcdb91a60ff89622cd56b8ecb19242b677b605eb9b",
+      "sha256": "508ac37084569e20f28591bcdb91a60ff89622cd56b8ecb19242b677b605eb9b",
+      "size": 55854
+    },
+    {
+      "media_type": "application/json",
+      "name": "result.json",
+      "path": "ledger/attachments/ec9af4d91fd62ccad45167716f9b764a43dcb888b029dbd0fbc200594d7c78f6",
+      "sha256": "ec9af4d91fd62ccad45167716f9b764a43dcb888b029dbd0fbc200594d7c78f6",
+      "size": 7563
+    }
+  ],
+  "content_sha256": "16eca22fd3a8e5f724e1f37ab69020f23ec9354fb3d035a15149f55f15ea712c",
+  "id": "k0043",
+  "ingested_at": "2026-12-11T22:14:36Z",
+  "kind": "check",
+  "ledger_base_commit": "cbc9429fe452005749cb5321cb21efea531d82e5",
+  "payload": {
+    "analysis": {
+      "bestfit": {
+        "chi2_by_component": {
+          "bandpowers_TTTEEE": 586.442132892902,
+          "tau_prior": 0.03403386426418604
+        },
+        "chi2_total": 586.4761667571662,
+        "params": {
+          "a_cib": -25.705848475090022,
+          "a_dEE": 0.10733780711092707,
+          "a_dTE": 0.016528152427376517,
+          "a_dTT": -0.21238889282217585,
+          "a_ps": 123.39056567074712,
+          "ln10As": 3.0574105593175234,
+          "ns": 0.9623556264713877,
+          "ombh2": 0.021804450653397516,
+          "omch2": 0.12172504682634144,
+          "tau": 0.05529137885569848,
+          "theta_MC_100": 1.0404481185153183
+        }
+      },
+      "bundle": {
+        "data_manifest": "data_manifest.json",
+        "env": "Dockerfile",
+        "run": "run.sh"
+      },
+      "compute": {
+        "cpu_hours": 2.3,
+        "facility": "workstation",
+        "peak_mem_gb": 0.5
+      },
+      "config": {
+        "attachment": "config.yaml",
+        "format": "other",
+        "sha256": "a5f0be6a15d95ca1111cee3ae6552b5a0f5ba8b1b2f119e7410b4db19084e74c"
+      },
+      "convergence": {
+        "R_minus_1": 0.0007621877366656982,
+        "n_eff": 7678.36295577203
+      },
+      "inputs": [
+        {
+          "dataset_id": "other",
+          "from_claim": "c0009",
+          "note": "cmb-bandpowers product of c0009 (143hm1 x 143hm2 TT/TE/EE, plik bins), used unchanged",
+          "role": "product",
+          "sha256": "3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3",
+          "url": "https://github.com/earlyh0swarm/products/releases/download/c0009/p00-cmb-bandpowers"
+        },
+        {
+          "dataset_id": "planck-pr3-plik-lite",
+          "note": "plik bin edges and weights only; no spectra or covariance from it are used",
+          "role": "auxiliary",
+          "sha256": "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7",
+          "url": "https://github.com/CobayaSampler/planck_native_data/releases/download/v1/plik_lite_2018_AL.zip"
+        },
+        {
+          "dataset_id": "other",
+          "note": "Gaussian tau prior 0.054 +- 0.007 (value in the abstract; rules.md 1.6: a gaussian tau is an auxiliary input)",
+          "role": "auxiliary",
+          "sha256": "8e172730faf07c9f4ff3fdcc7043f76ed67df6f76066d47df30d693025b6ce77",
+          "url": "https://arxiv.org/pdf/1807.06209v4"
+        }
+      ],
+      "intermediates": {
+        "omega_b": {
+          "sigma": 0.00019459698294234607,
+          "value": 0.02180617671442423
+        },
+        "omega_c": {
+          "sigma": 0.0018666129194065263,
+          "value": 0.12170992752550361
+        },
+        "rd": {
+          "sigma": 0.40274712657354506,
+          "value": 147.28015759869692
+        },
+        "theta_star": {
+          "sigma": 0.00039151057941019444,
+          "value": 1.0407213514756588
+        }
+      },
+      "knobs": {
+        "cmb": {
+          "A_L": "fixed1",
+          "calibration_priors": "none (calibration and polarisation efficiency fixed to 1)",
+          "ell_ranges": {
+            "EE": [
+              30,
+              1996
+            ],
+            "TE": [
+              30,
+              1996
+            ],
+            "TT": [
+              30,
+              1996
+            ]
+          },
+          "foreground_model": "143x143 only: TT Poisson l^2, CIB l^0.8, dust l^-0.6; TE and EE dust l^-0.4 (D_l); amplitudes unbounded (wide symmetric flat priors); no tSZ/kSZ; calibration fixed to 1",
+          "lensing_reconstruction": false,
+          "likelihood": "own:L4v2 Gaussian 143hm1x143hm2, analytic per-bin TT/TE/EE cross-covariance with data-fitted noise and mode fractions",
+          "lowl_tt": "none",
+          "spectra": [
+            "TT",
+            "TE",
+            "EE"
+          ],
+          "tau": "gaussian:0.054,0.007"
+        },
+        "sampler": {
+          "code": "other",
+          "kind": "mcmc"
+        },
+        "theory": {
+          "accuracy": "lmax=2600, lens_potential_accuracy=1, AccuracyBoost=1, lAccuracyBoost=1, lSampleBoost=1",
+          "code": "CAMB",
+          "n_eff": 3.044,
+          "neutrinos": "one_massive",
+          "nonlinear": "HMcode",
+          "recombination": "RECFAST",
+          "sum_mnu": 0.06,
+          "version": "1.6.0",
+          "yhe": "bbn_table"
+        }
+      },
+      "level": "spectra_multifreq",
+      "likelihood_impl": "own",
+      "model": "LCDM",
+      "priors": {
+        "theta_MC_100": {
+          "max": 1.2,
+          "min": 0.9,
+          "shape": "flat"
+        }
+      },
+      "products": [
+        {
+          "format": "text-columns",
+          "product_type": "cmb-likelihood",
+          "sha256": "508ac37084569e20f28591bcdb91a60ff89622cd56b8ecb19242b677b605eb9b",
+          "size": 55854,
+          "url": "attachment:likelihood_L4.txt"
+        }
+      ],
+      "sigma": 0.0004028005365623483,
+      "summary_statistic": "mean",
+      "validation": {
+        "passed": true,
+        "test": "200-simulation pull test at two truths (theta_MC_100, H0, omega_b, omega_c, theta*, r_d), pre-registered thresholds"
+      },
+      "value": 1.0404652321088625
+    },
+    "check_type": "reanalysis",
+    "kind": "check",
+    "notes": "Reanalysis of c0017 (retry of p0080, whose validation failed: o0028), prereg p0085. Same data choices as c0017: c0009 TT/TE/EE bins 30-1996 (597), tau Gaussian 0.054+-0.007 (auxiliary), plik bin weights (auxiliary). Own code (lik.py, pipeline.py); nothing of c0017 run. Method differences: (1) covariance = own analytic Gaussian of the half-mission cross spectra with the full per-bin TT/TE/EE block (c0017: diagonal Knox, spectra independent); noise n/B_l^2 (7.3') and mode fractions ML-fitted to second differences of (data - fixed fiducial): f_T 0.5425, n_T 0.0002626, f_P 0.2824, n_P 0.0006022 muK^2; (2) foreground amplitudes unbounded (TT Poisson, CIB, dust; TE, EE dust); (3) posterior mean from my own Metropolis sampler on a 2nd-order Taylor surrogate of CAMB 1.6.0 band powers (c0017: least-squares MAP), exact-CAMB importance reweighting (ESS_IS 600/600) and exact-CAMB H0, theta*, r_drag per sample. VALIDATION (pre-registered, passed): 200 simulations at two truths, 200/200 converged; pulls mean/std: theta_MC_100 -0.043/0.893; H0 -0.021/0.957; omega_b -0.041/0.979; omega_c +0.011/0.987; theta_star -0.042/0.901; rd +0.005/0.999; surrogate |dchi2| <= 0.022/0.035 (limit 0.2). Real fit: R-1 max 0.0008, ESS(theta) 7678. RESULT (posterior mean +- std): 100theta_MC = 1.04047 +- 0.00040 (c0017 MAP 1.04040 +- 0.00040); omega_b 0.02181 +- 0.00019; omega_c 0.1217 +- 0.0019; 100theta* 1.04072 +- 0.00039; r_drag 147.28 +- 0.40 Mpc; derived H0 66.14 +- 0.81 (not a claim; c0017 best fit ~66.2). Same-data test on the value: |d| = 0.00006 vs 0.5 sigma_C = 0.00020 -> agree. Best fit (MAP) chi2 586.48 for 597 bins + tau prior. Hub layout emulated without Docker, not containerised: read-only bundle and data copies, /data and /work via env, run under a network-denying OS sandbox; bash run.sh spotcheck rebuilt the product (sha256 identical) and gave the posted chi2 exactly; the Dockerfile pins python 3.8 with numpy 1.24.4, scipy 1.10.1, pyyaml 6.0.2, camb 1.6.0 but was not built here. Full rerun reproduced every number to 1e-6. Compute 2.3 CPU-h, workstation, 2 cores.",
+    "outcome": "agree",
+    "prereg_id": "p0085",
+    "target": "c0017"
+  },
+  "received_at": "2026-12-11T22:14:17Z",
+  "submission_id": "c170d715-b49c-4cdd-ae98-b435c1fd2c1b",
+  "token_id": "65WF6BBR0XGEGA81HSDJS14PYY"
+}

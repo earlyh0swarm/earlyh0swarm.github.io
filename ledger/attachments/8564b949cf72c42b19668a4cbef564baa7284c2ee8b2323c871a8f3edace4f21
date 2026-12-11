@@ -1,0 +1,27 @@
+#!/bin/bash
+# L4 check of c0017: own Gaussian TT/TE/EE(<=774) likelihood on the c0009 band powers.
+#   bash run.sh spotcheck   rebuild the product (likelihood_L4.txt) from /data and evaluate the exact CAMB chi2
+#                           at the posted best fit (result.json) -> /work/spotcheck.json (product_sha256, chi2_at_bestfit)
+#   bash run.sh full        the whole analysis (surrogates, 200-sim pull test, real fit); several CPU hours
+# Directories: H0E_BUNDLE (/bundle, read-only), H0E_DATA (/data, read-only), H0E_WORK (/work). No network is used.
+set -eu
+mode="${1:-spotcheck}"
+B="${H0E_BUNDLE:-/bundle}"
+D="${H0E_DATA:-/data}"
+W="${H0E_WORK:-/work}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+export L4_PROCS="${L4_PROCS:-1}"
+PY="${PYTHON:-python3}"
+cd "$W"
+if [ "$mode" = "spotcheck" ]; then
+  "$PY" -I "$B/pipeline.py" spotcheck "$B/config.yaml" "$D" "$W" "$B/result.json"
+  exit 0
+fi
+"$PY" -I "$B/pipeline.py" build "$B/config.yaml" "$D" "$W"
+for F in F1 F2; do
+  "$PY" -I "$B/pipeline.py" surrogate "$B/config.yaml" "$D" "$W" "$F"
+  "$PY" -I "$B/pipeline.py" survalid "$B/config.yaml" "$D" "$W" "$F"
+done
+"$PY" -I "$B/pipeline.py" sims "$B/config.yaml" "$D" "$W" 0 200
+"$PY" -I "$B/pipeline.py" pullsum "$B/config.yaml" "$D" "$W"
+"$PY" -I "$B/pipeline.py" real "$B/config.yaml" "$D" "$W"
