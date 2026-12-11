@@ -1,0 +1,11 @@
+{
+ "test": "GL-quadrature coupling vs sympy Wigner-3j sums, lmax 12, mask lmax 24",
+ "max_rel_err": {
+  "TT": 1.9316315100513414e-13,
+  "TE": 3.3516039537056825e-14,
+  "EEEE": 1.9495933846907637e-13,
+  "EEBB": 1.969498827701507e-13
+ },
+ "threshold": 1e-08,
+ "passed": true
+}

@@ -1,0 +1,65 @@
+{
+ "n_sims": 8,
+ "thresholds": {
+  "bias_rms_t_max": 1.5,
+  "amp_tol": {
+   "TT": 0.003,
+   "TE": 0.01,
+   "EE": 0.01
+  },
+  "amp_nsig": 3.0,
+  "pull_std_range": {
+   "TT": [
+    0.8,
+    1.25
+   ],
+   "EE": [
+    0.8,
+    1.25
+   ],
+   "TE": [
+    0.7,
+    1.5
+   ]
+  }
+ },
+ "per_spectrum": {
+  "TT": {
+   "bias_rms_t": 1.2547214409228429,
+   "pull_std": 1.088998089738288,
+   "A_rec_over_in": 1.0004557848090534,
+   "A_err": 0.0008091617629463294,
+   "A_tol": 0.003,
+   "mean_bias_over_sigma": 0.003858770100416498,
+   "pass_bias": true,
+   "pass_amp": true,
+   "pass_pull": true,
+   "passed": true
+  },
+  "TE": {
+   "bias_rms_t": 1.0459501283183879,
+   "pull_std": 1.577170922653181,
+   "A_rec_over_in": 0.9803811175070829,
+   "A_err": 0.013262494111790472,
+   "A_tol": 0.03978748233537142,
+   "mean_bias_over_sigma": 0.052261667062061666,
+   "pass_bias": true,
+   "pass_amp": true,
+   "pass_pull": false,
+   "passed": false
+  },
+  "EE": {
+   "bias_rms_t": 1.1369393505353893,
+   "pull_std": 1.174555641043701,
+   "A_rec_over_in": 1.002660389495458,
+   "A_err": 0.016354210269370367,
+   "A_tol": 0.0490626308081111,
+   "mean_bias_over_sigma": -0.02511428307663705,
+   "pass_bias": true,
+   "pass_amp": true,
+   "pass_pull": true,
+   "passed": true
+  }
+ },
+ "passed": false
+}

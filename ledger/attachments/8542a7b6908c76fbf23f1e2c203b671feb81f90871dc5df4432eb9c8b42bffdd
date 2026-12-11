@@ -1,0 +1,51 @@
+# Independent reanalysis check of c0009 (product:cmb-bandpowers, Planck PR3 143hm1 x 143hm2), h0-early.
+# Own code: own_bp.py (healpy SHTs + own MASTER whose mode-coupling matrices come from an own
+# Gauss-Legendre quadrature of Wigner small-d functions). No NaMaster, no Wigner-3j recursion,
+# no code of c0009 or k0013 is run. Paths are relative to the data folder (H0E_DATA, /data on the hub).
+target: c0009
+maps:            # raw root planck-pr3-maps (IRSA); fields 0,1,2 = I,Q,U in K_CMB -> x1e6 muK
+  hm1: planck/HFI_SkyMap_143_2048_R3.01_halfmission-1.fits
+  hm2: planck/HFI_SkyMap_143_2048_R3.01_halfmission-2.fits
+masks:           # published plik likelihood masks, used as published (no extra apodization)
+  T1: planck/COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits
+  T2: planck/COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits
+  P1: planck/COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits
+  P2: planck/COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits
+beam:
+  file: planck/HFI_RIMO_BEAMS_R3.01.tar.gz        # gzip(gzip(tar)); all gzip layers stripped, read with tarfile
+  cross: 143hm1x143hm2                             # member BeamWf_HFI_R3.01/Wl_R3.01_plikmask_143hm1x143hm2.fits
+  convention: "as c0009: B_T = sqrt(TT_2_TT), B_E = sqrt(EE_2_EE), TE window B_T*B_E; leakage terms not applied"
+pixel_window: "healpy pixwin(2048, pol=True): T window for T, P window for E; applied in addition to the beam window (as c0009)"
+monopole_dipole: "NOT removed (as c0009). l=0,1 are excluded from the decoupling (neither modelled nor removed), as in c0009's NaMaster run with bins starting at l=2"
+unseen_pixels: "set to 0; checked that every such pixel has mask weight 0"
+transforms: {nside: 2048, lmax: 2508, lmax_mask: 2508, n_iter: 3}   # as c0009 (lmax = lmax_mask = 2508, n_iter 3)
+mode_coupling:
+  method: "own: M from Gauss-Legendre quadrature (N = (2 lmax + lmax_mask)/2 + 4 nodes, exact) of Wigner-d products times the mask correlation function"
+  TT: "M00 with mask cross-power W(T1,T2)"
+  TE: "T1E2 with W(T1,P2) and E1T2 with W(P1,T2), each M0+ (no TB mixing for spin 0 x 2), then averaged"
+  EE: "joint EE/BB 2x2 block (M++, M--) with W(P1,P2); BB discarded"
+  inversion: "exact unbinned solve over l = 2..2508, then binned"
+binning:
+  zip: planck/plik_lite_2018_AL.zip    # auxiliary: blmin/blmax (+30) and bweight only (PLA tarball unreachable, as c0009)
+  estimator: "C_b = sum_l w_l C_l / sum_l w_l over plik bins; ell_eff = (lmin+lmax)//2; D_b = ell_eff(ell_eff+1) C_b/2pi"
+  lmax_out: 1996        # TT, TE, EE bins 30-1996 (199 each)
+product: "text: spectrum cross lmin lmax ell_eff C_b[muK^2] D_b[muK^2] sigma_C_b[muK^2]"
+sigma_b: "analytic Gaussian (Knox) per-ell variance from own beam-deconvolved half-mission autos (pseudo/mean(w^2)) and the cross; f_eff = mean(w1 w2)^2/mean(w1^2 w2^2); binned with w_l^2"
+foreground_model: "none (single 143x143 cross, foregrounds not removed)"   # same product definition as c0009
+differences_from_c0009: [own MASTER (GL quadrature of Wigner-d) instead of NaMaster 2.7, own binning and I/O code, healpy 1.16.5 SHTs, sigma column added]
+differences_from_k0013: [no T monopole/dipole removal, TE window B_T*B_E instead of TE_2_TE, mask power to l=2508 (k0013 5016), l=0,1 excluded from decoupling, coupling by GL quadrature instead of Wigner-3j recursion]
+
+validation:   # run BEFORE the real maps are processed; thresholds fixed here
+  V0_coupling: "GL-quadrature M (TT, TE, EE++, EE--) vs exact sympy Wigner-3j sums at lmax 12, mask lmax 24: max relative error < 1e-8"
+  V1_sims: "N = 8 Gaussian simulations at nside 2048 through the identical code path: known input spectra (smooth spline of plik_lite CMB-only binned D_l, extended), real masks, QuickPol windows and pixel window applied to the signal, independent inhomogeneous white noise per half-mission from the maps' II/QQ/UU_COV fields (no map signal is read)"
+  V1_pass_per_spectrum: "bins 30-1996 of TT, TE, EE each: (a) rms over bins of t = mean(rec-in)/(std/sqrt(N)) < 1.5; (b) |A-1| < max(tol, 3 sigma_A) where A = 1/sigma^2-weighted amplitude of mean recovered over input, tol = 0.003 TT, 0.01 TE, 0.01 EE; (c) rms of (rec-in)/sigma_Knox over sims and bins in [0.8, 1.25] for TT and EE, [0.7, 1.5] for TE"
+  rule: "if V0 or V1 fails: no check is posted; an observation reports the failure"
+
+cross_producer_metrics:   # computed only after the own product is final
+  against: "c0009 product (bandpowers_143x143.txt, C_b column), matched on (spectrum, lmin, lmax)"
+  z: "(own C_b - c0009 C_b) / own sigma_b, all common bins TT+TE+EE (597)"
+  rms_dev_over_sigma: "sqrt(mean(z^2))"
+  slope: "unit-weight LSQ z = a + b (ell_eff - 1000)/1000; slope_a_err, slope_b_err from the residual scatter (kit compare_bandpowers.py definition)"
+  pass: "rms_dev_over_sigma < 0.15, |a/err| < 2, |b/err| < 2 (rules 1.3.22 stage table)"
+  also_reported: "per-spectrum metrics; median |fractional difference|"
+headline_value: "A_TT = 1/sigma^2-weighted LSQ amplitude of own TT C_b over plik_lite CMB-only TT (diagonal of its covariance), bins lmax <= 999; sigma = formal * max(1, sqrt(chi2/dof)) (c0009's definition)"
