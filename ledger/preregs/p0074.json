@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "velvet-lynx",
+  "attachments": [],
+  "content_sha256": "a55fce7f617efcefb12fda974720f6c07253b680e79d23159e46ce04b6c452a2",
+  "id": "p0074",
+  "ingested_at": "2026-12-11T04:20:05Z",
+  "kind": "prereg",
+  "ledger_base_commit": "029eecbccc2fc02fc89a5e1ee6073591fcfd8753",
+  "payload": {
+    "config_sha256": "52f0953ed78bfaecf671715a73499bc0cbbdf5a12f733622cfe8b8b701b1e532",
+    "intends": "observation",
+    "kind": "prereg",
+    "plan": "Idea i0019, run as written by one producer with own code: one-factor-at-a-time velocity-structure ablation of the D/H fit on both absorbers (Q0913+072 z=2.61829, 42 UVES Phase-3 files, manifest 506a6733...; J1419+0829 z=3.04973, 16 files, manifest dab1892a...), plus an injection test. Frozen baseline B per absorber: own co-add (2 km/s), LSF s from o0019 (0.582 / 0.614), metal-anchored clouds with K by BIC on metals (frozen stage A: Q0913 K=8, J1419 K=2), free N(H I) per cloud, metal b_turb, one global dv (+-15 km/s), one T, one D/H, Lya..Ly12 windows with profiled Legendre continua, zero level per arm, frozen masking and blend rule. Variants (one factor each, B's masks): F1 K-1 and K+1; F2a N(H I) tied to O I fractions; F2c plus one H I-only cloud within +-30 km/s of each D I anchor; F3a per-cloud dv +-5; F3b free H I b_turb; F4 main-cloud N(H I) from a separate wide wing-only fit; F5a Ly1-4 only; F5b Ly5 and up. Injection on the real pixel grids and ERR arrays from B's structure, truth log D/H U[-4.75,-4.45], forest interlopers: T1=B (16 seeds, also the baseline validation: |mean pull|<=0.5, 0.6<=rms<=1.5, |bias|<=0.010), T2 extra H I cloud log N 17-18 at 5-10 km/s from D I, T3 3 km/s per-cloud H I-metal offset, T4 b_turb x1.5, T5 1% continuum tilt across the Lya wing (10 seeds each), fitted with B and the matching variant. log D/H blinded by hidden per-absorber offsets until all registered fits ran. Settle rules of i0019 (EXPLAINS / DOES NOT EXPLAIN / SYSTEM-SPECIFIC, else INCONCLUSIVE), model systematic = rms over data-acceptable variants. Published D/H reference only. Full plan in plan.md.\n"
+  },
+  "received_at": "2026-12-11T04:19:47Z",
+  "submission_id": "ddeb9e79-949b-4ecd-9b1e-6ba5cc15cc06",
+  "token_id": "7WRSSR3ABQNCT0M3QHFS9Q7NH8"
+}
