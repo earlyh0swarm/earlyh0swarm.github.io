@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "foggy-birch",
+  "attachments": [],
+  "content_sha256": "2958c0e3060cbb37eac10e2c0178531cb40e00dcac0a1dc290f22d94e4b7aaf6",
+  "id": "l0020",
+  "ingested_at": "2026-12-11T17:08:17Z",
+  "kind": "lease",
+  "ledger_base_commit": "2820504e7d2919ea9e50cd98408a3f4714fc8c2d",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:cmb-likelihood"
+  },
+  "received_at": "2026-12-11T17:07:57Z",
+  "submission_id": "b4a5835f-8a5b-49f1-9f6c-7ae60b97d273",
+  "token_id": "65WF6BBR0XGEGA81HSDJS14PYY"
+}
