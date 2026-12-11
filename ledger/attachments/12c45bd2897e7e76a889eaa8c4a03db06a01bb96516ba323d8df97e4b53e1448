@@ -1,0 +1,113 @@
+# h0lik v1: product:cmb-likelihood on c0009 (PR3 143hm1 x 143hm2 TT/TE/EE band powers, plik bins).
+# Pre-registered before any cosmology is fitted to the real band powers. Code: h0lik.py (own code).
+# No local H0, supernova, distance-ladder or BAO information anywhere; H0 is derived, never sampled.
+
+input:
+  bandpowers: c0009 product bandpowers_143x143.txt, sha256 3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3
+  maps_masks_beams: the PR3 inputs c0009 declares (143 hm1/hm2 I,Q,U maps; plik T and P masks hm1/hm2; HFI_RIMO_BEAMS_R3.01 QuickPol windows)
+  binning: plik bins as in c0009; theory binned with w_l = l(l+1) normalised per bin (identical to plik bweight; no plik_lite file is used)
+
+primary:
+  spectra: [TT, TE]
+  ell_ranges: {TT: [30, 1000], TE: [30, 1996]}       # bins with lmin >= lo and lmax <= hi: TT 30-999 (114 bins), TE 30-1996 (199 bins)
+  exclude_EE: "c0009 EE is ~9% above the CMB-only reference at l 776-1200 with no identified cause (o0011, i0015); EE only as variant V5 below l 776"
+  foregrounds: [A_PS, A_dTT, A_dTE]
+  nuisance_note: >
+    linear parameters with flat unbounded priors, solved exactly at each cosmology (profile): a_TT (TT amplitude:
+    A_s e^-2tau x calibration^2, relative to the reference), a_TE (TE amplitude: also absorbs the polarisation
+    efficiency), A_PS (TT Poisson, D_l = A_PS l(l+1)/(1000*1001)), A_dTT (TT dust, C_l ~ l^-2.6, D_500 = A_dTT),
+    A_dTE (TE dust, C_l ~ l^-2.4, D_500 = A_dTE). The likelihood is amplitude-free: no absolute calibration,
+    polarisation efficiency or A_s information is used.
+
+theory:
+  code: CAMB 1.5.9 (conda-forge)
+  lmax: 2500
+  lens_potential_accuracy: 1
+  halofit_version: mead2020
+  nonlinear: NonLinear_lens
+  recombination: CAMB default (RECFAST)
+  yhe: CAMB BBN table (default bbn_predictor)
+  nnu: 3.044
+  mnu: 0.06          # one massive neutrino
+  As_ref: 2.1e-9     # only sets the lensing amplitude; the TT and TE amplitudes are free
+  tau_nominal: 0.06  # only enters through A_s e^-2tau (free) at l >= 30; tested by variant V7
+
+parameters:
+  nonlinear: {omega_b: "flat [0.005, 0.1]", omega_c: "flat [0.001, 0.99]", theta100: "100 theta_* flat [0.9, 1.2]; H0 derived (CAMB bracket 10-100 km/s/Mpc, i.e. a flat-in-theta prior whose implied H0 range is far wider than 40)", n_s: "flat [0.8, 1.2]"}
+  derived: [H0, rdrag, Omega_m]
+
+fit:
+  method: Gauss-Newton with Levenberg damping on (omega_b, omega_c, 100theta_*, n_s), linear parameters solved exactly at every step; central differences
+  start: [0.0222, 0.120, 1.0410, 0.965]
+  steps: [0.0002, 0.0015, 0.0003, 0.005]
+  convergence: "delta chi2 < 0.01 and largest step < 0.02 sigma; max 15 iterations"
+  errors: "Fisher (J^T C^-1 J) at the solution over all 4 + n_linear parameters, inverted; derived-parameter errors by linear propagation of the 4x4 block"
+  summary_statistic: "map (flat priors, so MAP = maximum likelihood)"
+
+covariance:
+  recipe: >
+    Gaussian covariance of the hm1 x hm2 estimators TT = T1T2, TE = (T1E2 + E1T2)/2, EE = E1E2 per multipole:
+    Cov(AB,CD) = [C_AC C_BD + C_AD C_BC] / ((2l+1) f), f = w2_AB w2_CD / w4_ABCD (mask moments of the published
+    plik masks). C_XY for X,Y in {T1,T2,E1,E2} are the pseudo-spectra of the masked maps (healpy, lmax 2100,
+    iter 1) divided by w2_XY, the QuickPol window (B_T = sqrt(TT_2_TT), B_E = sqrt(EE_2_EE) of
+    Wl_R3.01_plikmask_143hm{a}x143hm{b}) and the pixel window, smoothed with a running mean in D_l. Autos contain
+    the real noise (no noise model); crosses the signal including foregrounds. Binned with the plik weights;
+    different bins uncorrelated before calibration.
+  smooth_halfwidth: 15
+  lmax_build: 1996
+  sims:
+    purpose: calibrate and test the recipe with map-level simulations through the c0009 estimator (NaMaster MASTER)
+    nside: 1024
+    lmax: 2100
+    lmax_bins: 1996
+    n_iter: 3
+    nsim: 100
+    ncal: 50          # sims 0-49 calibrate, sims 50-99 test
+    n_recipe: 5       # the recipe applied to sims 0-4, averaged
+    seed: 20261211
+    signal: CAMB lensed TT/TE/EE/BB at the fiducial below, Gaussian, convolved with the hm1xhm2 QuickPol window and the nside-1024 pixel window
+    noise: anisotropic white noise per half mission from the II, QQ, UU columns of the PR3 maps (degraded to nside 1024), Q and U independent
+    masks: published plik masks degraded to nside 1024 (healpy ud_grade)
+    fiducial: {omega_b: 0.0225, omega_c: 0.118, theta100: 1.0420, n_s: 0.970}
+    calib_edges: [30, 300, 800, 1300, 1997]
+    calibration: >
+      per spectrum and l-range: alpha = mean over bins of (sim variance / recipe variance); rho1 = mean
+      correlation of adjacent bins in the sims. Final covariance: recipe variances x alpha, recipe TT-TE-EE
+      same-bin correlations, adjacent-bin correlations rho1 within each spectrum.
+  test:
+    statistic: chi2 of the 50 held-out sims (minus the mean of the 50 calibration sims) for the primary data selection under the calibrated covariance
+    pass: "mean chi2 / N_data within [0.95, 1.10] (expected 1 + 1/50) and KS PTE of chi2/(1+1/50) vs chi2_N > 0.01; a failure means no claim (one pre-registered observation instead)"
+
+validation:
+  pulltest:
+    description: Gaussian band powers drawn from N(model(truth), calibrated covariance) for the primary selection, each fitted with the same code from the same start
+    fiducials:
+      F1: {omega_b: 0.0225, omega_c: 0.118, theta100: 1.0420, n_s: 0.970}
+      F2: {omega_b: 0.0220, omega_c: 0.124, theta100: 1.0395, n_s: 0.955}
+    nuisance_truth: {a_TT: 1.0, a_TE: 1.0, A_PS: 8.0, A_dTT: 10.0, A_dTE: 0.5}
+    nsim: 40          # per fiducial
+    seeds: {F1: 11, F2: 22}
+    pass: >
+      over the 80 fits, for each of omega_b, omega_c, 100theta_*, H0: |mean pull| < 0.25 and std(pull) in
+      [0.80, 1.20]; per fiducial |mean pull| < 0.40; at least 95% of fits converged. pull = (fit - truth)/sigma_fit.
+      All must hold, else no claim: one pre-registered observation saying what failed.
+
+variants:   # shown only (analysis.variants); never feed the value
+  V1: {change: "TT to l 1500", set: {ell_ranges: {TT: [30, 1500], TE: [30, 1996]}}}
+  V2: {change: "TT from l 300 (k0013's monopole/dipole difference sits below l 300)", set: {ell_ranges: {TT: [300, 1000], TE: [30, 1996]}}}
+  V3: {change: "TT only", set: {ell_ranges: {TT: [30, 1000]}}}
+  V4: {change: "TE only", set: {ell_ranges: {TE: [30, 1996]}}}
+  V5: {change: "add EE 30-775 with free a_EE and EE dust", set: {ell_ranges: {TT: [30, 1000], TE: [30, 1996], EE: [30, 775]}, foregrounds: [A_PS, A_dTT, A_dTE, A_dEE]}}
+  V6: {change: "add a clustered-CIB TT template (C_l ~ l^-1.2)", set: {foregrounds: [A_PS, A_dTT, A_dTE, A_CIB]}}
+  V7: {change: "tau_nominal 0.09 with A_s,ref scaled to keep A_s e^-2tau", theory: {tau_nominal: 0.09, As_ref: 2.2299e-9}}
+  V8: {change: "recipe covariance without the simulation calibration", likdata: recipe_only}
+
+diagnostics_reported:   # informational, from i0017; they do not decide the product
+  - "V3 vs V4: theta_*, omega_c, H0 within 2 sigma (combined)"
+  - "V1 vs primary: |delta H0| < 0.5 sigma"
+  - "chi2 and PTE of the primary fit"
+
+product:
+  file: "likelihood_data.txt (data vector D rows = TT, TE, EE bins to l 1996 from c0009; covariance C rows = nonzero upper triangle)"
+  value_posted: 100 theta_* (MAP) with its Fisher sigma; intermediates omega_b, omega_c, theta_star
+  spotcheck: recompute likelihood_data.txt from the maps/masks/beams + c0009 product + simcal.json (sims are not rerun), write product_sha256 and chi2_at_bestfit

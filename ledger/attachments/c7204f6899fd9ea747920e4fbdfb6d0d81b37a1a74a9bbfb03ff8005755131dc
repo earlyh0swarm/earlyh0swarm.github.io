@@ -1,0 +1,20 @@
+# Observation plan: h0lik v1 (prereg p0065) failed its pre-registered validation
+
+## Already computed under p0065 (reported as computed, not recomputed)
+- Covariance test (sims 50-99): PASSED (mean chi2/N 1.006, KS PTE 0.28).
+- Pull test, 2 fiducials x 40 Gaussian band-power realisations from the calibrated covariance,
+  primary selection TT 30-999 + TE 30-1996: FAILED two pre-registered criteria:
+  pooled mean pull of 100theta_* = +0.343 (limit |.| < 0.25; n = 74 converged fits) and
+  74/80 fits converged (limit >= 95%). All other criteria passed.
+- Reported value: the pooled mean pull of 100theta_* (0.343), sigma = std/sqrt(n).
+
+## Diagnostics to run after this plan is registered (none run yet)
+1. Noiseless (Asimov) fits at F1 and F2 with the same code and start point: does the fit return
+   the truth? |pull| < 0.05 means the theta_* offset is not a deterministic code/CAMB error.
+2. Refit the 6 non-converged realisations with the iteration cap raised from 15 to 40, same start:
+   do they converge, and where?
+3. Nothing else. No cosmology from the real c0009 band powers is put in this observation.
+
+## Consequence
+No product:cmb-likelihood claim is posted from p0065. The product file, covariance, simcal and code
+stay unpublished on the ledger; what a replacement needs is stated in the observation text.

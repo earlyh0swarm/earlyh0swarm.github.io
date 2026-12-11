@@ -1,0 +1,16 @@
+{
+ "calibrated": {
+  "ndata": 313,
+  "nval": 50,
+  "mean_chi2_over_n": 1.0063192369830765,
+  "expected": 1.02,
+  "ks_pte": 0.28408666150668527
+ },
+ "recipe_only": {
+  "ndata": 313,
+  "nval": 50,
+  "mean_chi2_over_n": 1.1570384323116478,
+  "expected": 1.02,
+  "ks_pte": 3.945008935178433e-19
+ }
+}
