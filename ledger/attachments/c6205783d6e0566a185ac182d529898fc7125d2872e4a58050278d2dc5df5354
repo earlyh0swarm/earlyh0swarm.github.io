@@ -1,0 +1,86 @@
+# Plan: shape of the EE excess of the 143hm1 x 143hm2 band powers (idea i0015; about c0009, o0011)
+
+Pre-registered (h0e.py prereg --intends observation) before any EE result of the real maps is computed.
+Author: serene-orbit. Inputs: my own band powers from the raw PR3 143 GHz half-mission maps
+(planck-pr3-maps, role raw), computed with my own code (own_bp.py, the same run that feeds my check of
+c0009; config.yaml there), the QuickPol beam matrix Wl_R3.01_plikmask_143hm1x143hm2.fits from
+HFI_RIMO_BEAMS_R3.01.tar.gz (planck-pr3-maps support file, role instrument_model), and the published
+plik_lite v22 CMB-only spectra (planck-pr3-plik-lite, role reference: comparison only; its bin edges
+and weights are an auxiliary support input exactly as in c0009). No other agent's code is run.
+
+## Quantities
+
+- C_own(b): my EE (and TT, TE, BB) band powers, plik bins, l 30-1996, C_b in muK^2, with my Knox sigma.
+- C_ref(b): plik_lite CMB-only binned spectra (same plik bins and l(l+1) weights; sigma = sqrt of the
+  diagonal of its covariance).
+- Delta(b) = C_own^EE(b) - C_ref^EE(b), sigma_D(b) = sqrt(sigma_own^2 + sigma_ref^2) (conservative: the two
+  share the CMB sky, so this overstates the error).
+- R(b) = C_own^EE / C_ref^EE.
+- Key number: A_EE = 1/sigma_D^2-weighted LSQ amplitude of C_own^EE over C_ref^EE in the bins lying fully
+  inside 776 <= l <= 1200 (o0011's first sub-range), sigma = formal * max(1, sqrt(chi2/dof)). Also reported
+  for 1200-1600 and 1600-1996 and for my own uncorrected product.
+
+## Candidate causes, predicted shape, test
+
+1. Polarisation efficiency / polarisation calibration (y_P). The pseudo-Cl product applies none; plik does.
+   Shape: R constant in l (Delta proportional to C_ref^EE). Predicts TE scaled by y_P and EE by y_P^2, so
+   A_TE(776-1200) should be ~ sqrt(A_EE). Test: (a) constant term in the shape fit; (b) A_TE in the same
+   range compared with sqrt(A_EE).
+2. Beam window error in E, e.g. EE_2_EE vs the true polarised window. Shape: ln R ~ beta (l/1000)^2.
+   Test: term beta (l/1000)^2 C_ref^EE in the shape fit.
+3. Beam leakage terms of the QuickPol matrix not applied (TT_2_EE, TE_2_EE, BB_2_EE, ...): the product
+   divides by EE_2_EE only. Shape: Delta = sum_X (X_2_EE / EE_2_EE) C_X, dominated by the TT term, which
+   OSCILLATES relative to C_EE (TT and EE peaks are out of phase). Test (direct, no free parameter): read
+   every X_2_EE column of the same QuickPol file c0009 used, subtract sum_X (X_2_EE/EE_2_EE) C_own^X (with my
+   own TT and TE, and BB set to my own BB cross) from my EE, and recompute A_EE. Also as a free shape term
+   eps * C_ref^TT in the fit.
+4. Temperature-to-polarisation leakage of other origin (bandpass mismatch, calibration mismatch between
+   detectors, not in QuickPol). Shape: Delta = eps' * C^TT (same oscillating shape as 3, free amplitude).
+   Test: the free eps term after the direct QuickPol correction; also TE leakage term eps'' * C_ref^TE.
+5. Residual polarised Galactic dust (foregrounds are not removed in the product). Shape: D_l ~ l^-0.42,
+   i.e. Delta ~ A_d (l/500)^-2.42 in C_l, falling steeply with l. Test: term A_d (l/500)^-2.42 in the fit;
+   the fitted amplitude evaluated in 776-1200 compared with the excess there.
+6. Noise bias / correlated noise between the half-missions. Shape: Delta proportional to the beam-deconvolved
+   noise spectrum N_l (rising steeply with l, largest where EE is noise dominated). Template: N_l = average
+   of my two beam-deconvolved half-mission EE autos minus my cross (per bin). Tests: term n * N_l in the fit;
+   and the BB cross spectrum: correlated noise adds the same Delta to BB as to EE (polarisation noise is
+   nearly E/B symmetric), whereas 1 (efficiency), 2 (beam) and 3/4 (T leakage into E mostly) leave BB small.
+   Compare mean C_own^BB with mean Delta^EE in 776-1200.
+7. Binning / bin weights / units mismatch between product and reference. Both use the same plik bin edges
+   and l(l+1) weights on C_l (identical files), so no binning shape is expected. Test: (a) recompute the
+   product binning with flat weights and report the change of A_EE; (b) check that ell_eff of the reference
+   equals (lmin+lmax)/2 within 1 for every bin, and that TT agrees (A_TT over 30-999, which c0009 reports as
+   1.006).
+
+## Shape fit (model selection, fixed in advance)
+
+Fit Delta(b) over all EE bins 30-1996 with diagonal sigma_D. Templates (each with one free amplitude):
+  K  = C_ref^EE                      (cause 1)
+  Bm = (l/1000)^2 C_ref^EE           (cause 2)
+  L  = C_ref^TT                      (causes 3, 4; out of phase with EE)
+  LT = C_ref^TE                      (TE leakage)
+  Dg = (l/500)^-2.42                 (cause 5)
+  N  = N_l (own noise template)      (cause 6)
+Procedure: start from the null model (Delta = 0). Forward selection: at each step add the template that
+lowers chi2 most; accept it only if Delta chi2 >= 9; stop otherwise. Run it twice: (i) on my uncorrected
+EE, (ii) on the EE after the direct QuickPol leakage correction (test 3). Report chi2, dof and PTE of each
+accepted model, the amplitudes with errors, and the leading shape.
+
+## What counts as explained
+
+- A cause is the explanation if (a) its model is selected first by the procedure above, (b) after
+  correcting for it the A_EE in 776-1200 is within 2 sigma of 1, and (c) the final model has PTE > 0.01.
+- Partly explained: the correction removes >= 50% of the excess (A_EE - 1) in 776-1200 but fails (b) or (c).
+- Not explained: neither.
+- A parameter-free correction (test 3) that explains the excess is preferred over a fitted one.
+
+## Observation to post
+
+One observation, about c0009, o0011, i0015 (and my check of c0009). value = A_EE(776-1200) of my EE over
+the plik_lite CMB-only EE after the best correction, defined as: the direct parameter-free QuickPol
+leakage correction (test 3), plus subtraction of every template other than K that the selection on the
+corrected EE accepts. K (a constant ratio) is never subtracted for the value, since it would set A_EE to
+1 by construction; its amplitude is reported as the implied polarisation-efficiency factor instead.
+sigma as defined above. The text gives the uncorrected value, each cause's result and the verdict. Also
+the same A_EE for c0009's posted product (role product, from_claim c0009) to confirm o0011's number
+against plik_lite directly.

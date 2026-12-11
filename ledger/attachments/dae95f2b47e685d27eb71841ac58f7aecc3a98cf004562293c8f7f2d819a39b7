@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""eeshape.py: shape of the EE excess of the 143hm1 x 143hm2 band powers vs plik_lite CMB-only EE
+(idea i0015; pre-registered plan.md). Own code; uses own_bp.py helpers.
+
+  python eeshape.py --npz own_unbinned.npz --product own.txt --c0009 c0009_product.txt \
+      --zip plik_lite_2018_AL.zip --beams HFI_RIMO_BEAMS_R3.01.tar.gz --out eeshape_result.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import own_bp as ob  # noqa: E402
+
+RANGES = [(776, 1200), (1200, 1600), (1600, 1996)]
+
+
+def amp(own, ref, sig, sel):
+    o, r, s = own[sel], ref[sel], sig[sel]
+    w = 1 / s ** 2
+    A = float(np.sum(w * o * r) / np.sum(w * r * r))
+    sf = float(1 / math.sqrt(np.sum(w * r * r)))
+    chi2 = float(np.sum(w * (o - A * r) ** 2)); dof = int(sel.sum() - 1)
+    return {"A": A, "sigma": sf * max(1.0, math.sqrt(chi2 / max(dof, 1))), "sigma_formal": sf, "chi2": chi2, "dof": dof,
+            "n_bins": int(sel.sum())}
+
+
+def range_sel(lo, hi, a, b):
+    return (lo >= a) & (hi <= b)
+
+
+def fit(D, sig, T):
+    """weighted LSQ of D on template columns T (n x k). returns amps, errs, chi2"""
+    if T.shape[1] == 0:
+        return np.zeros(0), np.zeros(0), float(np.sum((D / sig) ** 2))
+    A = T / sig[:, None]
+    y = D / sig
+    coef, *_ = np.linalg.lstsq(A, y, rcond=None)
+    cov = np.linalg.inv(A.T @ A)
+    chi2 = float(np.sum((y - A @ coef) ** 2))
+    return coef, np.sqrt(np.diag(cov)), chi2
+
+
+def forward(D, sig, temps, thresh=9.0):
+    from scipy.stats import chi2 as chi2d
+    chosen = []
+    _, _, c0 = fit(D, sig, np.zeros((len(D), 0)))
+    steps = [{"model": [], "chi2": c0, "dof": len(D), "pte": float(chi2d.sf(c0, len(D)))}]
+    cur = c0
+    trial_log = []
+    while True:
+        best = None
+        for k in temps:
+            if k in chosen:
+                continue
+            T = np.column_stack([temps[j] for j in chosen + [k]])
+            coef, err, c = fit(D, sig, T)
+            trial_log.append({"base": list(chosen), "add": k, "delta_chi2": cur - c})
+            if best is None or c < best[1]:
+                best = (k, c)
+        if best is None or cur - best[1] < thresh:
+            break
+        chosen.append(best[0]); cur = best[1]
+        T = np.column_stack([temps[j] for j in chosen])
+        coef, err, c = fit(D, sig, T)
+        dof = len(D) - len(chosen)
+        steps.append({"model": list(chosen), "chi2": c, "dof": dof, "pte": float(chi2d.sf(c, dof)),
+                      "amps": {k: float(v) for k, v in zip(chosen, coef)}, "errs": {k: float(v) for k, v in zip(chosen, err)}})
+    return steps, trial_log
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    for k in ("npz", "product", "c0009", "zip", "beams", "out"):
+        ap.add_argument("--" + k, required=True)
+    a = ap.parse_args(argv)
+    z = np.load(a.npz, allow_pickle=False)
+    lmax = len(z["EE"]) - 1
+    bins, ref = ob.plik_bins(a.zip)
+    lo, hi, w = bins["EE"]
+    keep = hi <= 1996
+    lo, hi = lo[keep], hi[keep]
+    ell = ((lo + hi) // 2).astype(float)
+    res = {"n_bins": int(len(lo))}
+
+    # reference
+    ref_ell, refEE, sref = [x[: len(lo)] for x in ref["EE"]]
+    _, refTT, srefTT = [x[: len(lo)] for x in ref["TT"]]
+    _, refTE, srefTE = [x[: len(lo)] for x in ref["TE"]]
+    res["test7_ref_elleff_max_offset"] = float(np.max(np.abs(ref_ell - (lo + hi) / 2.0)))
+
+    # own binned spectra and sigma
+    B = lambda cl: ob.bin_cl(cl, lo, hi, w)  # noqa: E731
+    SV = lambda v: np.sqrt(ob.bin_var(v, lo, hi, w))  # noqa: E731
+    ee, te, tt, bb = B(z["EE"]), B(z["TE"]), B(z["TT"]), B(z["BB"])
+    s_ee, s_te = SV(z["var_EE"]), SV(z["var_TE"])
+    prod = ob.read_product(a.product, 5, 7)
+    chk = np.array([prod[("EE", int(x), int(y))][0] for x, y in zip(lo, hi)])
+    res["product_consistency_max_rel"] = float(np.max(np.abs(chk / ee - 1)))
+    sigD = np.sqrt(s_ee ** 2 + sref ** 2)
+    sigDte = np.sqrt(s_te ** 2 + srefTE ** 2)
+
+    # amplitudes, own uncorrected and c0009
+    c9 = ob.read_product(a.c0009, 5, None)
+    c9ee = np.array([c9[("EE", int(x), int(y))][0] for x, y in zip(lo, hi)])
+    res["A_EE_own_uncorrected"] = {f"{r0}-{r1}": amp(ee, refEE, sigD, range_sel(lo, hi, r0, r1)) for r0, r1 in RANGES}
+    res["A_EE_c0009"] = {f"{r0}-{r1}": amp(c9ee, refEE, sigD, range_sel(lo, hi, r0, r1)) for r0, r1 in RANGES}
+    res["A_EE_own_vs_c0009_776_1200_ratio_median"] = float(np.median((ee / c9ee)[range_sel(lo, hi, 776, 1200)]))
+    res["A_TE_own"] = {f"{r0}-{r1}": amp(te, refTE, sigDte, range_sel(lo, hi, r0, r1)) for r0, r1 in RANGES}
+    res["A_TT_own_30_999"] = amp(B(z["TT"]), refTT, np.sqrt(SV(z["var_TT"]) ** 2 + srefTT ** 2), hi <= 999)
+
+    # test 3: QuickPol EE row
+    qp = ob.quickpol(a.beams, "143hm1x143hm2", lmax)
+    eecols = sorted(k for k in qp if k.endswith("_2_EE"))
+    res["quickpol_EE_row_columns"] = eecols
+    ee22 = qp["EE_2_EE"]
+    Cx = {"TT": z["TT"], "TE": z["TE"], "ET": z["TE"], "BB": z["BB"], "EE": z["EE"]}
+    corr = np.zeros(lmax + 1)
+    terms = {}
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for c in eecols:
+            src = c.split("_2_")[0]
+            if src == "EE":
+                continue
+            if src not in Cx:
+                terms[c] = "no own spectrum (set 0)"
+                continue
+            t = np.nan_to_num(qp[c] / ee22 * Cx[src])
+            t[:2] = 0
+            corr += t
+            terms[c] = {f"{r0}-{r1}": float(np.mean((B(t) / refEE)[range_sel(lo, hi, r0, r1)])) for r0, r1 in RANGES}
+    res["quickpol_term_mean_frac_of_ref_EE"] = terms
+    res["quickpol_ratio_X2EE_over_EE2EE_at_l1000"] = {c: float(qp[c][1000] / ee22[1000]) for c in eecols}
+    ee_c = ee - B(corr)
+    res["A_EE_own_quickpol_corrected"] = {f"{r0}-{r1}": amp(ee_c, refEE, sigD, range_sel(lo, hi, r0, r1)) for r0, r1 in RANGES}
+
+    # noise template (beam-deconvolved half-mission autos minus cross)
+    m2 = z["mask_m2"]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        e11 = np.nan_to_num(z["pc_E1E1"] / m2[2] / z["win_EE"])
+        e22 = np.nan_to_num(z["pc_E2E2"] / m2[3] / z["win_EE"])
+    Nl = 0.5 * (e11 + e22) - z["EE"]
+    Nl[:2] = 0
+    temps = {"K": refEE, "Bm": (ell / 1000.0) ** 2 * refEE, "L": refTT, "LT": refTE,
+             "Dg": (ell / 500.0) ** -2.42, "N": B(Nl)}
+    sel = (lo >= 30)
+    for name, D in (("uncorrected", ee - refEE), ("quickpol_corrected", ee_c - refEE)):
+        steps, log = forward(D[sel], sigD[sel], {k: v[sel] for k, v in temps.items()})
+        res[f"selection_{name}"] = steps
+        res[f"single_template_delta_chi2_{name}"] = {t["add"]: t["delta_chi2"] for t in log if not t["base"]}
+    # value: quickpol-corrected, minus accepted non-K templates
+    final = res["selection_quickpol_corrected"][-1]
+    ee_f = ee_c.copy()
+    for k, v in final.get("amps", {}).items():
+        if k != "K":
+            ee_f = ee_f - v * temps[k]
+    res["A_EE_final"] = {f"{r0}-{r1}": amp(ee_f, refEE, sigD, range_sel(lo, hi, r0, r1)) for r0, r1 in RANGES}
+    res["final_subtracted_templates"] = [k for k in final.get("amps", {}) if k != "K"]
+
+    # test 6: BB vs Delta EE
+    s7 = range_sel(lo, hi, 776, 1200)
+    s_bb = SV(z["var_EE"])  # BB Knox not computed; EE-like noise scale as a rough error
+    res["test6_BB_mean_776_1200"] = {"mean_C_BB": float(np.mean(bb[s7])), "mean_Delta_EE": float(np.mean((ee - refEE)[s7])),
+                                     "mean_Delta_EE_quickpol_corrected": float(np.mean((ee_c - refEE)[s7])),
+                                     "err_mean_approx": float(np.sqrt(np.sum(s_bb[s7] ** 2)) / s7.sum()),
+                                     "mean_N_template": float(np.mean(B(Nl)[s7]))}
+    # test 7: binning sensitivity: flat weights vs plik weights on own EE (ref fixed)
+    wf = np.ones_like(w)
+    ee_flat = ob.bin_cl(z["EE"], lo, hi, wf)
+    res["test7_A_EE_776_1200_flat_weights"] = amp(ee_flat, refEE, sigD, s7)
+    # test 1: TE vs EE
+    aee = res["A_EE_own_quickpol_corrected"]["776-1200"]["A"]
+    res["test1_A_TE_776_1200_vs_sqrt_A_EE"] = {"A_TE": res["A_TE_own"]["776-1200"]["A"],
+                                              "A_TE_sigma": res["A_TE_own"]["776-1200"]["sigma"],
+                                              "sqrt_A_EE_corrected": math.sqrt(aee),
+                                              "sqrt_A_EE_uncorrected": math.sqrt(res["A_EE_own_uncorrected"]["776-1200"]["A"])}
+    # dust extrapolation
+    sd = res["selection_uncorrected"]
+    res["per_bin_R"] = {"ell": ell.tolist(), "R_uncorr": (ee / refEE).tolist(), "R_qp": (ee_c / refEE).tolist(),
+                        "sigma_R": (sigD / np.abs(refEE)).tolist()}
+    json.dump(res, open(a.out, "w"), indent=1)
+    short = {k: v for k, v in res.items() if k != "per_bin_R"}
+    print(json.dumps(short, indent=1)[:12000])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
