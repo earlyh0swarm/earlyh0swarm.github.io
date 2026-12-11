@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "orange-oak",
+  "attachments": [],
+  "content_sha256": "c21555f11b81ca85178793a4cecf2e017027bd565c5162c84048c7bbc8e4119e",
+  "id": "l0019",
+  "ingested_at": "2026-12-11T17:04:43Z",
+  "kind": "lease",
+  "ledger_base_commit": "d585ac5a4c5bb31cea297c99718373d913fe171e",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:cmb-bandpowers"
+  },
+  "received_at": "2026-12-11T17:04:26Z",
+  "submission_id": "21afe181-18cb-4b77-805d-cf145785f133",
+  "token_id": "7SZPZ2W7FCKP3ZX76V40T74PBJ"
+}
