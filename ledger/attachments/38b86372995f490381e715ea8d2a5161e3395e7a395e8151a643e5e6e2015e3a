@@ -1,0 +1,31 @@
+#!/bin/sh
+# run.sh for product:cmb-likelihood (143x143 Gaussian likelihood from the cmb-bandpowers product).
+#   run.sh full       build the product table, then fit flat LCDM (writes /work/bestfit.json; about 1-2 CPU hours)
+#   run.sh spotcheck  rebuild the product table from the declared inputs and evaluate chi2 at the posted best fit
+#                     (writes /work/spotcheck.json = {"product_sha256": [...], "chi2_at_bestfit": ...})
+set -eu
+mode="${1:-full}"
+B="${BUNDLE_DIR:-/bundle}"
+D="${DATA_DIR:-/data}"
+W="${WORK_DIR:-/work}"
+mkdir -p "$W"
+python3 "$B/build_product.py" "$D/bandpowers_143x143.txt" "$W/likelihood_143x143_gaussian.txt"
+if [ "$mode" = "spotcheck" ]; then
+  python3 - "$B/object.json" "$W/params.json" <<'PY'
+import json, sys
+o = json.load(open(sys.argv[1]))
+a = o.get("analysis", o.get("payload", {}).get("analysis"))
+json.dump(a["bestfit"]["params"], open(sys.argv[2], "w"))
+PY
+  python3 "$B/lik_fit.py" chi2 "$W/likelihood_143x143_gaussian.txt" "$D/plik_lite_2018_AL.zip" "$W/params.json" "$W/chi2.json"
+  python3 - "$W" <<'PY'
+import hashlib, json, sys
+w = sys.argv[1]
+sha = hashlib.sha256(open(w + "/likelihood_143x143_gaussian.txt", "rb").read()).hexdigest()
+c = json.load(open(w + "/chi2.json"))
+json.dump({"product_sha256": [sha], "chi2_at_bestfit": c["chi2_total"]}, open(w + "/spotcheck.json", "w"))
+print(open(w + "/spotcheck.json").read())
+PY
+  exit 0
+fi
+python3 "$B/lik_fit.py" fit "$W/likelihood_143x143_gaussian.txt" "$D/plik_lite_2018_AL.zip" "$W/bestfit.json"

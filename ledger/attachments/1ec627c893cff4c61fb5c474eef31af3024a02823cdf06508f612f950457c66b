@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Gaussian 143x143 TT/TE/EE likelihood: CAMB theory + simple foregrounds, chi2, flat-LCDM best fit.
+
+usage:
+  lik_fit.py fit   <product.txt> <plik_lite_2018_AL.zip> <out_bestfit.json>
+  lik_fit.py chi2  <product.txt> <plik_lite_2018_AL.zip> <params.json> <out.json>
+
+Implements sections likelihood, theory, parameters, fit of config.yaml.
+"""
+import sys
+import io
+import json
+import zipfile
+import numpy as np
+from scipy.optimize import least_squares
+import camb
+
+SPECS = ("TT", "TE", "EE")
+LMAX_CAMB = 2100
+TAU_MEAN, TAU_SIG = 0.054, 0.007
+NAMES = ["ombh2", "omch2", "theta_MC_100", "ln10As", "ns", "tau",
+         "A_ps", "A_cib", "A_dust_TT", "A_dust_TE", "A_dust_EE"]
+LB = np.array([0.005, 0.001, 0.5, 1.61, 0.8, 0.001, 0, 0, 0, -1000, 0], dtype=float)
+UB = np.array([0.1, 0.99, 10.0, 5.0, 1.2, 0.5, 1000, 1000, 10000, 1000, 1000], dtype=float)
+XSCALE = np.array([5e-4, 5e-3, 5e-4, 0.05, 0.01, 0.01, 5, 5, 5, 0.5, 0.5])
+STEPS = np.array([6e-5, 6e-4, 1e-4, 5e-3, 2e-3, 1e-3])  # CAMB parameters only
+START_BOX = {
+    "ombh2": (0.018, 0.027), "omch2": (0.09, 0.15), "theta_MC_100": (1.036, 1.046),
+    "ln10As": (2.9, 3.2), "ns": (0.92, 1.0), "tau": (0.04, 0.07),
+    "A_ps": (0, 20), "A_cib": (0, 20), "A_dust_TT": (0, 20), "A_dust_TE": (0, 2), "A_dust_EE": (0, 2),
+}
+N_STARTS = 5
+RNG_SEED = 20261211
+
+
+def read_product(path):
+    rows = {s: [] for s in SPECS}
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        t = line.split()
+        rows[t[0]].append((int(t[2]), int(t[3]), int(t[4]), float(t[5]), float(t[6])))
+    out = {}
+    for s in SPECS:
+        a = np.array(rows[s], dtype=float)
+        out[s] = dict(lmin=a[:, 0].astype(int), lmax=a[:, 1].astype(int), leff=a[:, 2], D=a[:, 3], sig=a[:, 4])
+    return out
+
+
+def read_zip_member(zpath, name):
+    with zipfile.ZipFile(zpath) as z:
+        for n in z.namelist():
+            if n.split("/")[-1] == name:
+                return z.read(n)
+    raise FileNotFoundError(name)
+
+
+def binning_matrices(prod, zpath):
+    """Return dict spec -> dense (nbin x (LMAX_CAMB+1)) matrix mapping C_l to D_b (weights normalised per bin)."""
+    blmin = np.loadtxt(io.BytesIO(read_zip_member(zpath, "blmin.dat"))).astype(int)
+    blmax = np.loadtxt(io.BytesIO(read_zip_member(zpath, "blmax.dat"))).astype(int)
+    w = np.loadtxt(io.BytesIO(read_zip_member(zpath, "bweight.dat")))
+    nblock = 2479
+    mats = {}
+    for k, s in enumerate(SPECS):
+        d = prod[s]
+        n = len(d["D"])
+        M = np.zeros((n, LMAX_CAMB + 1))
+        for i in range(n):
+            lo = blmin[215 * k + i]
+            hi = blmax[215 * k + i]
+            lmn = lo - k * nblock + 30
+            lmx = hi - k * nblock + 30
+            if lmn != d["lmin"][i] or lmx != d["lmax"][i]:
+                raise ValueError("bin mismatch %s %d: plik %d-%d, product %d-%d" % (s, i, lmn, lmx, d["lmin"][i], d["lmax"][i]))
+            ww = w[lo:hi + 1]
+            ells = np.arange(lmn, lmx + 1)
+            Cl_to_Cb = ww / ww.sum()
+            fac = d["leff"][i] * (d["leff"][i] + 1.0) / (2.0 * np.pi)
+            M[i, lmn:lmx + 1] = fac * Cl_to_Cb      # D_b = ell_eff(ell_eff+1)/2pi * sum_l w_l C_l / sum w
+        mats[s] = M
+    return mats
+
+
+class Likelihood:
+    def __init__(self, product_path, zip_path):
+        self.prod = read_product(product_path)
+        self.mats = binning_matrices(self.prod, zip_path)
+        self.zip_path = zip_path
+        self.ell = np.arange(LMAX_CAMB + 1, dtype=float)
+        self.data = np.concatenate([self.prod[s]["D"] for s in SPECS])
+        self.sig = np.concatenate([self.prod[s]["sig"] for s in SPECS])
+        self.n = len(self.data)
+        self.sl = {}
+        o = 0
+        for s in SPECS:
+            n = len(self.prod[s]["D"])
+            self.sl[s] = slice(o, o + n)
+            o += n
+        ell = self.ell
+        ell1 = np.where(ell > 0, ell, 1.0)
+        self.tpl = {
+            "A_ps": ell * (ell + 1.0) / (3000.0 * 3001.0),
+            "A_cib": (ell1 / 3000.0) ** 0.8,
+            "A_dust_TT": (ell1 / 500.0) ** -0.6,
+            "A_dust_TE": (ell1 / 500.0) ** -0.4,
+            "A_dust_EE": (ell1 / 500.0) ** -0.4,
+        }
+        for k in self.tpl:
+            self.tpl[k] = np.where(ell >= 2, self.tpl[k], 0.0)
+        # binned unit-amplitude foreground templates (full data-vector layout)
+        self.fgvec = {}
+        for name, spec in (("A_ps", "TT"), ("A_cib", "TT"), ("A_dust_TT", "TT"), ("A_dust_TE", "TE"), ("A_dust_EE", "EE")):
+            v = np.zeros(self.n)
+            v[self.sl[spec]] = self._bin_D(spec, self.tpl[name])
+            self.fgvec[name] = v
+
+    def _bin_D(self, spec, Dl):
+        """Bin a D_l-array (muK^2) with the data operator."""
+        ell = self.ell
+        Cl = np.zeros_like(Dl)
+        Cl[2:] = 2.0 * np.pi * Dl[2:] / (ell[2:] * (ell[2:] + 1.0))
+        return self.mats[spec] @ Cl
+
+    def camb_spectra(self, c6):
+        ombh2, omch2, th, ln10As, ns, tau = c6
+        pars = camb.set_params(cosmomc_theta=th / 100.0, ombh2=ombh2, omch2=omch2,
+                               As=np.exp(ln10As) * 1e-10, ns=ns, tau=tau, mnu=0.06, nnu=3.044,
+                               num_massive_neutrinos=1, omk=0, lmax=LMAX_CAMB, lens_potential_accuracy=1)
+        res = camb.get_results(pars)
+        pw = res.get_cmb_power_spectra(pars, CMB_unit="muK", raw_cl=False, lmax=LMAX_CAMB)["total"]
+        return pars, res, pw  # columns TT, EE, BB, TE
+
+    def theory_vector(self, c6):
+        _, _, pw = self.camb_spectra(c6)
+        D = {"TT": pw[:, 0], "TE": pw[:, 3], "EE": pw[:, 1]}
+        out = np.zeros(self.n)
+        for s in SPECS:
+            out[self.sl[s]] = self._bin_D(s, D[s])
+        return out
+
+    def model_vector(self, x, th_vec=None):
+        if th_vec is None:
+            th_vec = self.theory_vector(x[:6])
+        m = th_vec.copy()
+        for i, name in enumerate(NAMES[6:]):
+            m = m + x[6 + i] * self.fgvec[name]
+        return m
+
+    def residual_from(self, x, th_vec):
+        m = self.model_vector(x, th_vec)
+        return np.concatenate([(self.data - m) / self.sig, [(x[5] - TAU_MEAN) / TAU_SIG]])
+
+    def residual(self, x):
+        try:
+            th = self.theory_vector(x[:6])
+        except Exception:
+            return np.full(self.n + 1, 1e3)
+        return self.residual_from(x, th)
+
+    def jac(self, x):
+        J = np.zeros((self.n + 1, len(x)))
+        for j in range(6):
+            xp = x.copy(); xm = x.copy()
+            xp[j] += STEPS[j]; xm[j] -= STEPS[j]
+            try:
+                tp = self.theory_vector(xp[:6]); tm = self.theory_vector(xm[:6])
+            except Exception:
+                J[:, j] = 0.0
+                continue
+            dth = (tp - tm) / (2.0 * STEPS[j])
+            J[:self.n, j] = -dth / self.sig
+        J[self.n, 5] = 1.0 / TAU_SIG
+        for i, name in enumerate(NAMES[6:]):
+            J[:self.n, 6 + i] = -self.fgvec[name] / self.sig
+        return J
+
+    def chi2_parts(self, x):
+        r = self.residual(x)
+        parts = {s: float(np.sum(r[self.sl[s]] ** 2)) for s in SPECS}
+        parts["tau_prior"] = float(r[-1] ** 2)
+        return float(np.sum(r ** 2)), parts
+
+
+def fit(lik):
+    rng = np.random.default_rng(RNG_SEED)
+    sols = []
+    for k in range(N_STARTS):
+        x0 = np.array([rng.uniform(*START_BOX[n]) for n in NAMES])
+        res = least_squares(lik.residual, x0, jac=lik.jac, bounds=(LB, UB), method="trf",
+                            x_scale=XSCALE, ftol=1e-10, xtol=1e-10, gtol=1e-10, max_nfev=200)
+        chi2 = float(np.sum(res.fun ** 2))
+        print("start %d: chi2 %.4f nfev %d status %d theta %.6f" % (k, chi2, res.nfev, res.status, res.x[2]), file=sys.stderr, flush=True)
+        sols.append((chi2, res))
+    sols.sort(key=lambda t: t[0])
+    chi2, best = sols[0]
+    x = best.x
+    # uncertainty: Gauss-Newton Fisher, parameters on a bound held fixed
+    J = lik.jac(x)
+    free = [i for i in range(len(x)) if best.active_mask[i] == 0]
+    F = J[:, free].T @ J[:, free]
+    cov = np.linalg.inv(F)
+    sig = {NAMES[i]: float(np.sqrt(cov[a, a])) for a, i in enumerate(free)}
+    return x, chi2, best, sols, sig, free
+
+
+def reference_metric(lik, x):
+    ref_d = np.loadtxt(io.BytesIO(read_zip_member(lik.zip_path, "cl_cmb_plik_v22.dat")))
+    raw = read_zip_member(lik.zip_path, "c_matrix_plik_v22.dat")
+    nb = 613
+    cov = np.frombuffer(raw[4:4 + nb * nb * 8], dtype="<f8").reshape(nb, nb)
+    sref = np.sqrt(np.diag(cov))
+    # plik_lite file: columns ell_eff, C_b (muK^2), error; blocks TT 215 bins, TE 199, EE 199
+    dref = ref_d[:, 1]
+    lref = ref_d[:, 0]
+    # blocks: 215 TT bins, 199 TE, 199 EE
+    blocks = {"TT": slice(0, 215), "TE": slice(215, 414), "EE": slice(414, 613)}
+    th = lik.theory_vector(x[:6])
+    devs = []
+    for s in SPECS:
+        le = lik.prod[s]["leff"]
+        sl = blocks[s]
+        l_ref = lref[sl]
+        d_ref = dref[sl]
+        s_ref = sref[sl]
+        for i, l in enumerate(le):
+            j = int(np.argmin(np.abs(l_ref - l)))
+            if abs(l_ref[j] - l) > 0.5:
+                continue
+            c_model = th[lik.sl[s]][i] * 2.0 * np.pi / (l * (l + 1.0))   # model D_b -> C_b, as in the plik_lite file
+            devs.append((c_model - d_ref[j]) / s_ref[j])
+    devs = np.array(devs)
+    return float(np.sqrt(np.mean(devs ** 2))), len(devs)
+
+
+def main():
+    mode = sys.argv[1]
+    lik = Likelihood(sys.argv[2], sys.argv[3])
+    if mode == "fit":
+        x, chi2, best, sols, sig, free = fit(lik)
+        c2, parts = lik.chi2_parts(x)
+        pars, res, _ = lik.camb_spectra(x[:6])
+        der = res.get_derived_params()
+        rms, nref = reference_metric(lik, x)
+        out = {
+            "params": {n: float(v) for n, v in zip(NAMES, x)},
+            "chi2_total": c2,
+            "chi2_by_component": parts,
+            "n_data": lik.n,
+            "sigma_gauss_newton": sig,
+            "params_on_bound": [NAMES[i] for i in range(len(NAMES)) if best.active_mask[i] != 0],
+            "starts_chi2": [float(s[0]) for s in sols],
+            "starts_theta_MC_100": [float(s[1].x[2]) for s in sols],
+            "derived_not_used": {"H0": float(pars.H0), "thetastar_100": float(100 * der["thetastar"]),
+                                 "Omega_m": float(pars.omegam), "rdrag": float(der["rdrag"])},
+            "rms_dev_vs_reference": rms,
+            "n_reference_bins": nref,
+            "versions": {"camb": camb.__version__, "numpy": np.__version__},
+        }
+        json.dump(out, open(sys.argv[4], "w"), indent=1, sort_keys=True)
+        print(json.dumps(out, indent=1, sort_keys=True))
+    elif mode == "chi2":
+        p = json.load(open(sys.argv[4]))
+        p = p.get("params", p)
+        x = np.array([p[n] for n in NAMES], dtype=float)
+        c2, parts = lik.chi2_parts(x)
+        json.dump({"chi2_total": c2, "chi2_by_component": parts}, open(sys.argv[5], "w"), indent=1)
+        print(c2, parts)
+
+
+if __name__ == "__main__":
+    main()

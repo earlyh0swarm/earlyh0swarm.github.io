@@ -1,0 +1,114 @@
+# product:cmb-likelihood, class planck (headline track, stage 2 of cmb-bandpowers -> cmb-likelihood).
+# Pre-registered before any run on the real band powers. Not edited after registration.
+#
+# What this stage makes: a Gaussian likelihood for the 143x143 TT/TE/EE band powers of the upstream
+# product (claim c0009), together with a theory+foreground model and a best fit of flat LCDM.
+# Upstream status: c0009 is currently disputed (one counted check disagrees on the slope tests, traced by
+# that check to a monopole/dipole choice). This product is built on the c0009 bytes as published; if c0009
+# is superseded this stage is reposted against the replacement.
+
+stage: cmb-likelihood
+upstream_product:
+  from_claim: c0009
+  file: /data/bandpowers_143x143.txt
+  sha256: 3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3
+binning_zip:                      # auxiliary (plik bin edges and bin weights only) + reference (CMB-only spectra, comparison only)
+  file: /data/plik_lite_2018_AL.zip
+  sha256: 06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7
+  members_used: [blmin.dat, blmax.dat, bweight.dat]       # for the model binning operator (same bins/weights as the band powers)
+  reference_members: [cl_cmb_plik_v22.dat, c_matrix_plik_v22.dat]   # diagnostic rms_dev_vs_reference only
+
+data_vector:
+  spectra: [TT, TE, EE]
+  cross: 143x143
+  ell_range: [30, 1996]           # all 199 bins per spectrum of the upstream product
+  quantity: D_b = ell_eff(ell_eff+1) C_b / 2pi in muK^2, as tabulated
+  model_binning: "C_b = sum_l w_l C_l / sum_l w_l over the plik bin (weights from bweight.dat), D_b = ell_eff(ell_eff+1) C_b / 2pi, ell_eff=(lmin+lmax)//2"
+
+likelihood:
+  form: gaussian
+  chi2: "sum over spectra X and bins b of ((D_b - M_b(theta, nu)) / sigma_b)^2, plus the tau prior term"
+  covariance: "diagonal: bins and the three spectra treated as independent (mask-induced bin-bin and TT-TE-EE correlations are NOT modelled; stated limitation)"
+  sigma_b: "data-driven Gaussian (Knox-form) variance model, section variance_model; no simulations and no published covariance enter"
+
+variance_model:
+  # All in D units (muK^2). nu_b = kappa (2 ell_eff + 1) dell_b, dell_b = lmax-lmin+1; one kappa (effective sky fraction) shared by TT, TE, EE.
+  # S_b = linear interpolation (in ell_eff) of the two neighbouring bins D_{b-1}, D_{b+1}; lambda_b = (l_{b+1}-l_b)/(l_{b+1}-l_{b-1});
+  #   edge bins: S_0 = D_1, S_last = D_{last-1}. r_b = D_b - S_b (interior bins only enter the fit).
+  # Noise in the auto power of one half-mission map: N_b = a_X (ell_eff/1000)^2 exp(c_X ((ell_eff/1000)^2 - 1)),  X in {T, E}.
+  # v_TT = (2 S^2 + 2 S N_T + N_T^2)/nu            (hm1 x hm2 cross-spectrum of two equal-noise maps)
+  # v_EE = (2 S^2 + 2 S N_E + N_E^2)/nu
+  # v_TE = ((max(S_TT,0)+N_T)(max(S_EE,0)+N_E) + S_TE^2)/nu
+  # Fit: joint maximum likelihood of the interior residuals r_b of all three spectra with variance
+  #   V_b = v_b + lambda_b^2 v_{b-1} + (1-lambda_b)^2 v_{b+1}   (objective sum_b [ln V_b + r_b^2/V_b], summed over TT, TE, EE),
+  #   free (kappa, a_T, c_T, a_E, c_E). Nelder-Mead on log parameters (restarted twice) from a fixed multistart grid
+  #   kappa in {0.3,0.7}, a (both T and E) in {10,100,1000}, c (both) in {0.3,1.5}; bounds kappa [0.05,2], a [1e-3,1e5], c [1e-12,4].
+  # Fitted values are rounded to 3 significant digits before sigma_b is computed, so the product is reproducible across platforms.
+  # (The estimator was tested on synthetic spectra only, not on the real band powers: mean sigma recovery within about 7 percent.)
+  sigma_b: sqrt(v_b) for every bin, including edge bins
+  rounding_significant_digits: 3
+  inter_spectrum_correlation: none
+
+theory:
+  code: CAMB
+  version: 1.5.9
+  accuracy: "lmax=2100, lens_potential_accuracy=1, AccuracyBoost=1 (set_for_lmax)"
+  spectra: "lensed scalar TT, TE, EE (CMB_unit muK, D_l)"
+  recombination: "RECFAST (CAMB 1.5.9 default)"
+  nonlinear: "CAMB default nonlinear lensing, HMcode (halofit_version mead2020)"
+  neutrinos: "one massive eigenstate, sum_mnu = 0.06 eV, N_eff = 3.044"
+  yhe: "BBN-consistent via CAMB default table"
+  model: flat LCDM (omk=0, w=-1, A_L=1, no tensors)
+
+parameters:                       # sampled, in this order
+  cosmology:
+    ombh2:      {prior: flat, range: [0.005, 0.1]}
+    omch2:      {prior: flat, range: [0.001, 0.99]}
+    theta_MC_100: {prior: flat, range: [0.5, 10.0], note: "H0 is derived (never a parameter or a prior); the theta prior spans far more than 40 km/s/Mpc in implied H0"}
+    ln10As:     {prior: flat, range: [1.61, 5.0]}
+    ns:         {prior: flat, range: [0.8, 1.2]}
+    tau:        {prior: "gaussian 0.054 +- 0.007", technical_bounds: [0.001, 0.5], note: "auxiliary input (published low-ell result, declared). The high-ell 143x143 data constrain A_s exp(-2 tau); tau only fixes how A_s is read off."}
+  foregrounds:                    # simple power-law forms, D_l in muK^2 added to the CAMB D_l before binning; flat priors
+    A_ps:   {range: [0, 1000],   template: "ell(ell+1)/(3000*3001)"}
+    A_cib:  {range: [0, 1000],   template: "(ell/3000)^0.8"}
+    A_dust_TT: {range: [0, 10000], template: "(ell/500)^-0.6"}
+    A_dust_TE: {range: [-1000, 1000], template: "(ell/500)^-0.4"}
+    A_dust_EE: {range: [0, 1000], template: "(ell/500)^-0.4"}
+  calibration: "fixed A_cal = 1 for all spectra (no calibration prior and no polarisation-efficiency parameter); overall amplitude is carried by A_s"
+  not_modelled: "tSZ, kSZ, TE/EE point sources and CIB, beam and leakage uncertainties"
+
+fit:
+  method: "scipy least_squares (trf, bounds as above) on the residual vector ((D-M)/sigma, (tau-0.054)/0.007)"
+  jacobian: "central differences; CAMB parameters with absolute steps [6e-5, 6e-4, 1e-4, 5e-3, 2e-3, 1e-3]; foreground parameters analytic"
+  starts: 5
+  start_rng: "numpy default_rng(20261211)"
+  start_boxes:                    # starting points only; they do not restrict the fit
+    ombh2: [0.018, 0.027]
+    omch2: [0.09, 0.15]
+    theta_MC_100: [1.036, 1.046]
+    ln10As: [2.9, 3.2]
+    ns: [0.92, 1.0]
+    tau: [0.04, 0.07]
+    A_ps: [0, 20]
+    A_cib: [0, 20]
+    A_dust_TT: [0, 20]
+    A_dust_TE: [0, 2]
+    A_dust_EE: [0, 2]
+  selection: "lowest chi2 over the starts; the spread of theta_MC_100 over converged starts is reported"
+  uncertainty: "sigma(theta_MC_100) = sqrt of the theta entry of inv(J^T J) at the best fit, J the central-difference Jacobian of the residual vector (parameters sitting on a bound are held fixed in J)"
+
+reported:
+  value: "best-fit 100*theta_MC of the flat-LCDM fit (MAP, summary_statistic map)"
+  sigma: "Gaussian (Gauss-Newton) 1 sigma on 100*theta_MC"
+  stage_metrics:
+    rms_dev_vs_reference: "sqrt(mean(((M_cmb,b - Dref_b)/sigma_ref,b)^2)) over all 597 common bins; M_cmb = best-fit CAMB spectrum without foregrounds, Dref and sigma_ref (sqrt of the diagonal) from plik_lite v22 CMB-only; informational only"
+  derived_reported_not_used: "H0, theta_star, Omega_m, r_drag at the best fit are written out for the record; they do not enter any choice"
+  chi2_total: "data chi2 + tau prior term"
+
+diagnostic_not_product:
+  note: "a second run of the same pipeline on the band powers attached to check k0013 of c0009 (the alternative monopole/dipole choice) is reported in the claim notes as a sensitivity diagnostic; it never replaces the product and is not part of value or sigma"
+
+rules_check:
+  no_late_universe_information: true
+  supernovae: none
+  H0_prior: none (derived)

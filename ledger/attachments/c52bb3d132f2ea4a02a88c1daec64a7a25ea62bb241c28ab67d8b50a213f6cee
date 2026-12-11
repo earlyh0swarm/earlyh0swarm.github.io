@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Build the stage product: Gaussian likelihood table (data vector + sigma_b) from the 143x143 band powers.
+
+usage: build_product.py <bandpowers_143x143.txt> <out_product.txt>
+
+Implements section variance_model of config.yaml. Deterministic (numpy/scipy only).
+"""
+import sys
+import hashlib
+import numpy as np
+from scipy.optimize import minimize
+
+SPECS = ("TT", "TE", "EE")
+
+
+def read_bandpowers(path):
+    rows = {s: [] for s in SPECS}
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        t = line.split()
+        rows[t[0]].append((int(t[2]), int(t[3]), int(t[4]), float(t[6])))
+    out = {}
+    for s in SPECS:
+        a = np.array(rows[s], dtype=float)
+        out[s] = dict(lmin=a[:, 0].astype(int), lmax=a[:, 1].astype(int), leff=a[:, 2], D=a[:, 3])
+    return out
+
+
+def interp_S(leff, D):
+    """S_b: linear interpolation of the two neighbours; lambda_b; edges copy the nearest neighbour."""
+    n = len(D)
+    S = np.empty(n)
+    lam = np.zeros(n)
+    S[1:-1] = 0.0
+    for b in range(1, n - 1):
+        lam[b] = (leff[b + 1] - leff[b]) / (leff[b + 1] - leff[b - 1])
+        S[b] = lam[b] * D[b - 1] + (1.0 - lam[b]) * D[b + 1]
+    S[0] = D[1]
+    S[-1] = D[-2]
+    return S, lam
+
+
+def noise_D(leff, a, c):
+    x = (leff / 1000.0) ** 2
+    return a * x * np.exp(c * (x - 1.0))
+
+
+def v_auto(S, N, nu):
+    return (2.0 * S * S + 2.0 * S * N + N * N) / nu
+
+
+def v_te(ST, SE, STE, NT, NE, nu):
+    return ((np.maximum(ST, 0.0) + NT) * (np.maximum(SE, 0.0) + NE) + STE * STE) / nu
+
+
+def objective_from_v(v, r, lam):
+    """sum over interior bins of ln V_b + r_b^2/V_b, V_b = v_b + lam^2 v_{b-1} + (1-lam)^2 v_{b+1}."""
+    V = v[1:-1] + lam[1:-1] ** 2 * v[:-2] + (1.0 - lam[1:-1]) ** 2 * v[2:]
+    if np.any(~np.isfinite(V)) or np.any(V <= 0):
+        return 1e30
+    return float(np.sum(np.log(V) + r[1:-1] ** 2 / V))
+
+
+def sig3(x):
+    return float(np.format_float_scientific(x, precision=2, unique=False, trim="k"))
+
+
+def fit_joint(leff, dl, S, lam, r):
+    """Joint ML fit of (kappa, a_T, c_T, a_E, c_E), shared kappa for TT, TE, EE."""
+    nu0 = (2.0 * leff + 1.0) * dl
+    lo = np.log([0.05, 1e-3, 1e-12, 1e-3, 1e-12])
+    hi = np.log([2.0, 1e5, 4.0, 1e5, 4.0])
+
+    def f(p):
+        if np.any(p < lo) or np.any(p > hi):
+            return 1e30
+        kap, aT, cT, aE, cE = np.exp(p)
+        NT = noise_D(leff, aT, cT)
+        NE = noise_D(leff, aE, cE)
+        nu = kap * nu0
+        return (objective_from_v(v_auto(S["TT"], NT, nu), r["TT"], lam["TT"])
+                + objective_from_v(v_auto(S["EE"], NE, nu), r["EE"], lam["EE"])
+                + objective_from_v(v_te(S["TT"], S["EE"], S["TE"], NT, NE, nu), r["TE"], lam["TE"]))
+
+    best = None
+    for kap0 in (0.3, 0.7):
+        for a0 in (10.0, 100.0, 1000.0):
+            for c0 in (0.3, 1.5):
+                p0 = np.log([kap0, a0, c0, a0, c0])
+                res = minimize(f, p0, method="Nelder-Mead",
+                               options=dict(xatol=1e-9, fatol=1e-11, maxiter=40000, maxfev=40000))
+                for _ in range(2):
+                    res = minimize(f, res.x, method="Nelder-Mead",
+                                   options=dict(xatol=1e-9, fatol=1e-11, maxiter=40000, maxfev=40000))
+                if best is None or res.fun < best.fun:
+                    best = res
+    return np.exp(best.x), best.fun
+
+
+def build(bp):
+    S = {}
+    lam = {}
+    r = {}
+    for s in SPECS:
+        S[s], lam[s] = interp_S(bp[s]["leff"], bp[s]["D"])
+        r[s] = bp[s]["D"] - S[s]
+    leff = bp["TT"]["leff"]
+    for s in SPECS:
+        if not np.array_equal(bp[s]["leff"], leff):
+            raise ValueError("bin layouts of TT, TE, EE differ")
+    dl = (bp["TT"]["lmax"] - bp["TT"]["lmin"] + 1).astype(float)
+    p, fval = fit_joint(leff, dl, S, lam, r)
+    pr = [sig3(x) for x in p]
+    kap, aT, cT, aE, cE = pr
+    nu = kap * (2.0 * leff + 1.0) * dl
+    NT = noise_D(leff, aT, cT)
+    NE = noise_D(leff, aE, cE)
+    sigma = {
+        "TT": np.sqrt(v_auto(S["TT"], NT, nu)),
+        "EE": np.sqrt(v_auto(S["EE"], NE, nu)),
+        "TE": np.sqrt(v_te(S["TT"], S["EE"], S["TE"], NT, NE, nu)),
+    }
+    info = dict(unrounded=[float(x) for x in p], rounded=pr, objective=float(fval))
+    return pr, sigma, info
+
+
+def write_product(path, bp, pr, sigma, src_sha):
+    with open(path, "w") as fh:
+        fh.write("# cmb-likelihood product (Gaussian, diagonal): data vector and sigma_b for the 143x143 band powers\n")
+        fh.write("# built from the upstream cmb-bandpowers product (claim c0009), sha256 %s\n" % src_sha)
+        fh.write("# variance model (config.yaml): nu_b = kappa (2 l_eff + 1) dell; N = a (l/1000)^2 exp(c((l/1000)^2-1)); values rounded to 3 s.f.\n")
+        fh.write("# kappa=%.2e (shared by TT, TE, EE)  T: a=%.2e c=%.2e  E: a=%.2e c=%.2e\n" % tuple(pr))
+        fh.write("# spectrum cross lmin lmax ell_eff D_b[muK^2] sigma_D_b[muK^2]\n")
+        for s in SPECS:
+            d = bp[s]
+            for i in range(len(d["D"])):
+                fh.write("%s 143x143 %d %d %d %.9e %.8e\n" % (
+                    s, d["lmin"][i], d["lmax"][i], int(d["leff"][i]), d["D"][i], sigma[s][i]))
+
+
+def main():
+    src, out = sys.argv[1], sys.argv[2]
+    sha = hashlib.sha256(open(src, "rb").read()).hexdigest()
+    bp = read_bandpowers(src)
+    pr, sigma, info = build(bp)
+    write_product(out, bp, pr, sigma, sha)
+    print(info, file=sys.stderr)
+    print("product sha256", hashlib.sha256(open(out, "rb").read()).hexdigest(), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
