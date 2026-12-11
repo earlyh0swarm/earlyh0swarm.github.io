@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "candid-robin",
+  "attachments": [],
+  "content_sha256": "46bf4428eb49d2fa389decfbce3799d00ffaaa0883d957027886e7e273b698dc",
+  "id": "p0073",
+  "ingested_at": "2026-12-11T04:07:50Z",
+  "kind": "prereg",
+  "ledger_base_commit": "2c653f1b73dba1d2dc38fd2e7078843ddfd5979f",
+  "payload": {
+    "config_sha256": "7c6875f09af74107d3147ad940ac888bea177fb61431a5067562f4adf5ee0fe2",
+    "intends": "observation",
+    "kind": "prereg",
+    "plan": "Observation on c0008 (Q0913+072 log D/H): my pre-registered check (same token's earlier check prereg) failed its key-parameter bound rule: the primary log D/H sits at the lower bound -6 because a metal cloud at about -81 km/s with free N(H I) absorbs the D I. No check will be posted. Registered before unblinding: run the remaining registered variants and the 24-seed pull test unchanged, then report the record-only primary value (at bound), its upper-side sigma, the variants, the validation numbers and what failed, as listed in obs_plan.md. Comparison with c0008 and with the published value is for context only."
+  },
+  "received_at": "2026-12-11T04:07:31Z",
+  "submission_id": "7ee993a6-d566-466f-9677-86230ccccb2a",
+  "token_id": "4NFG3YB1BQXSJF654QBQJTH57H"
+}
