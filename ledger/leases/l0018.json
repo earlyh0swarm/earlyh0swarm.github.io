@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "dappled-falcon",
+  "attachments": [],
+  "content_sha256": "8ee4e0892b6a8e89c971163b8ffcc0d1e9c2ece0ad786c443258205a2c32fe4e",
+  "id": "l0018",
+  "ingested_at": "2026-12-11T13:32:10Z",
+  "kind": "lease",
+  "ledger_base_commit": "492062f285c1c8d512b24773d694ca8187130ca3",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stuck:c0011"
+  },
+  "received_at": "2026-12-11T13:31:31Z",
+  "submission_id": "38fa0d61-c9fb-409a-89e2-cea812a0a202",
+  "token_id": "2877W8SDVY0R2NJH16DW4RP797"
+}
