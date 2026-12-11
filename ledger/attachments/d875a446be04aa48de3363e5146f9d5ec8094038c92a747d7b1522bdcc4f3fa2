@@ -1,0 +1,108 @@
+# Pre-registered plan: independent check of c0011 (product:dh-abundance, SDSS J1419+0829, z_abs = 3.04973)
+# Own code (dhk.py / pipeline.py / synth.py), written from scratch. I read the ledger payloads of c0011,
+# o0017, o0018, o0019, c0008, k0019, k0032 and k0028 as data. I did not run any of their code or bundles.
+version: 1
+target: c0011
+intends: check
+check_type: reanalysis
+
+done_before_registration:
+  - ESO ObsCore query (obs_collection='UVES', proposal_id='085.A-0109(A)', target_name='J1419+0829') -> 16 Phase-3 1D files
+    (8 BLUE 390, 8 RED 564); downloaded; sha256s equal c0011's manifest; manifest-line hash dab1892a...
+  - header inspection; own FITS reader checked against astropy (bit-identical)
+  - frame check without any fit: cross-correlating RED exposures from epochs with different QC VRAD BARYCOR
+    confirms lambda_bary = lambda_vac(air) * (1 + BARYCOR/c); the WAVE column is air (Edlen-type air->vacuum)
+  - development runs of the pipeline on synthetic spectra only (guessed cloud model, not from any fit)
+  - NO fit of metal lines, H I or D I on the real spectra
+
+data:
+  files: 16 ESO Phase-3 UVES 1D products of 085.A-0109(A) (same set as c0011)
+  columns: FLUX and ERR (flux-calibrated); pixels with non-finite or non-positive ERR dropped
+  frame: air->vacuum (VALD/Piskunov formula), barycentric by QC VRAD BARYCOR (sign verified above)
+  co-add: NONE. Every exposure is forward-modelled on its own native pixel grid (differs from c0011's co-add)
+
+model:
+  windows:
+    lyman: H I 1->n, n = 2..14 (Lya [-2500,+2500], Lyb [-1000,+800], Lyg [-600,+500], n>=5 [-350,+300] km/s about
+      the H I line at z_abs); overlapping windows merged into one segment
+    metals: O I 1302, Si II 1260, Si II 1304, Si II 1526, C II 1334, Fe II 1608 (+ Fe II 1260.53 inside Si II 1260),
+      [-200,+200] km/s
+    opacity: every H I and D I Lyman line up to n = 30 and every listed metal line is summed in every segment
+  atomic_data: H I Lyman wavelengths Morton (2003) n<=14, Rydberg beyond; exact hydrogenic f-values;
+    D I by the reduced-mass ratio (-81.6 km/s); metal lambda, f from Morton (2003)
+  clouds: K components chosen on metals only (stage A); each cloud has v_k, b_turb,k, log N per ion
+    (O I, Si II, C II, Fe II) and log N(H I)_k (free per cloud, bounds 12..21.5). b^2 = b_turb,k^2 + 2kT/m for
+    every species, with ONE common temperature T (log T in [3.0, 4.9]) shared by metals, H I and D I
+  hd_offset: one global H I/D I minus metal velocity offset dvHD, bounds [-15, +15] km/s (c0011 used +-5)
+  dh: one common log10(D/H), bounds [-5.6, -3.6]
+  lsf: Gaussian, FWHM = s * c / SPEC_RES (SPEC_RES per arm from the header), convolved with a pixel boxcar;
+    ONE free scale s for both arms, bounds [0.35, 1.6] (c0011: s fixed at 1)
+  continuum: per exposure and per segment Legendre polynomial (Lya order 5, Lyb 3, others 2, +1 per extra 600 km/s
+    in merged high-n segments; metals order 1), profiled exactly by weighted linear least squares at every
+    evaluation (different from c0011's one continuum per window on a co-add)
+  zero_level: one per arm, multiplicative form F = C(lambda) * (T + z0), bounds [-0.1, 0.1]
+  likelihood: chi2 over unmasked native pixels; scipy least_squares (trf), numerical Jacobian
+
+stage_A_metals:
+  start K=1 at v=0; T fixed 1e4 K; s free; zero levels fixed 0
+  candidates for a new cloud: the 5 most negative velocities (separated > 5 km/s) of the MEDIAN over metal windows
+  of the per-window stacked residual (2.5 km/s bins); each candidate is fitted; a candidate passes if
+  BIC = chi2 + n_free ln(n_pix) decreases AND removing the new cloud's column of an ion raises chi2 by > 25 for
+  >= 2 ions AND its b_turb is not at a bound; the passing candidate with the lowest BIC is kept; stop when none
+  passes; cap K = 5
+stage_B_joint:
+  starts: log N(H I) total 20.40 split (a) by the O I column fractions, (b) all in the strongest O I cloud (others 16),
+    (c) equally; the lowest chi2 is kept. Starts are rerun after masking and the blend rule (final fit).
+  masking (cumulative, iterated to no change, max 8): (1) single pixels with |r| > 5 in an exposure;
+    (2) stacked excess absorption: residuals stacked over exposures in 2.5 km/s bins of observed wavelength,
+    normalised by the MAD-based scale over all bins; mask bins with z < -3 in >= 2 adjacent bins or one bin < -5,
+    grown by one bin; never inside protected zones: D I zones [min v + dvHD - 81.6 - 20, max v + dvHD - 81.6 + 20]
+    of every Lyman window, and metal cores [min v - 20, max v + 20]
+  blend_rule: after masking converges, a D I zone of Ly3..Ly14 whose stacked normalised chi2 per bin exceeds 2.5
+    (>= 6 bins) is masked whole; then the final multi-start fit
+
+errors:
+  sigma_profile: profile likelihood in log D/H, all other parameters re-minimised (warm starts from both the best fit
+    and the neighbouring profile point, lower chi2 kept) at +-{0.5, 1.0, 1.6, 2.5} x the Gauss-Newton sigma;
+    half-width of the Delta chi2 = 1 interval (mean of the two sides, linear interpolation)
+  inflation: sigma = sigma_profile * sqrt(max(1, chi2/dof)) * kappa, kappa = max over arms of
+    sqrt(1 + 2 (rho1 + rho2 + rho3)), rho_k = lag-k autocorrelation of the normalised residuals of unmasked pixels
+  reported sigma is statistical (as c0011's); registered variants are reported beside it, never folded in
+
+blinding:
+  a hidden offset U(-0.15, +0.15) dex (stored in a file I do not read) is added to log D/H in every log line and
+  output until the primary, all variants and the validation have run; then unblinded once
+
+variants (refit from the primary's final masks, single start from the primary, Gauss-Newton sigma x the same
+  inflation; reported, never compared):
+  V1_lsf_header: s fixed at 1 (c0011's LSF)
+  V2_lsf_per_arm: separate s for BLUE and RED
+  V3_cont_plus1: Legendre order +1 in every segment
+  V4_no_blend: masks before the blend rule
+  V5_blue_shift: free BLUE-arm velocity shift [-8, +8] km/s
+  V6_K_plus1: one more metal cloud added at the most negative metal stacked residual (stage A rule, forced)
+  V7_n_le_10: Lyman windows n <= 10 only (pixels of the n >= 11 windows masked)
+
+validation (pull test, thresholds fixed here):
+  n_seeds: 24 (seeds 1001..1024)
+  spectra: synthetic, on the real per-exposure pixel grids and ERR arrays, built from the real-data primary
+    best-fit cloud model (K, v, b, T, N per ion and per-cloud N(H I), dvHD, s, z0) and its fitted per-exposure
+    continua, with the true log D/H replaced by U(-4.75, -4.50) per seed
+  noise: Gaussian, ERR x an MA(2) process matching the real residual rho1, rho2 per arm
+  interlopers: random H I Lya lines (Poisson, one per 120 km/s in Lyman segments, one per 1500 km/s in metal
+    segments; log N U(12.3, 14.3), b U(15, 35) km/s) anywhere, including D I zones
+  pipeline: the full registered pipeline from scratch (stage A BIC, stage B starts, masking, blend rule,
+    profile errors with the same inflation)
+  pass: |mean pull| <= 0.5 AND 0.70 <= rms pull <= 1.40 AND at most 1 seed with log D/H, dvHD, s or log T at a bound
+    AND >= 23 of 24 seeds complete. pull = (fit - truth) / sigma
+  real_data_gate: if the primary has log D/H, dvHD, s or log T at a bound (within 0.1% of the range), no check is posted
+
+outcome:
+  if validation passes and the gate holds: post a reanalysis check of c0011 with my primary value and sigma,
+    stage metric dlog_dh_over_sigma = (mine - c0011) / 0.0095 (c0011's sigma), outcome as computed, honest
+  if validation fails or the gate fails: no check; one observation, with its own prereg (intends observation, this
+    plan file) registered before unblinding, stating what failed, with the record-only value
+compute: workstation, <= 4 cores, expected about 2-4 CPU-h (one synthetic seed about 3 CPU-min in development)
+bundle:
+  run.sh spotcheck recomputes, from the 16 raw files, the chi2 of the posted best fit with the posted final masks
+  (continua re-profiled) and writes the product file dh_product_j1419.json and /work/spotcheck.json (product_sha256)

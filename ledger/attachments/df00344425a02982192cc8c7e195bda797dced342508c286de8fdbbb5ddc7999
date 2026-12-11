@@ -1,0 +1,1264 @@
+"""dhk_check.py: own D/H pipeline for the h0-early check of c0011 (J1419+0829), one file.
+Sections: fitsmini (FITS reader), dhk (model), pipeline (registered stages), synth (validation spectra),
+spot (product + spot check), drivers (primary / variants / seed). Usage:
+  python3 dhk_check.py spotcheck BUNDLE_DIR DATA_DIR OUT_DIR
+  python3 dhk_check.py primary DATA_DIR OUT_DIR | variants DATA_DIR OUT_DIR [V..] | seed DATA_DIR OUT_DIR SEED
+"""
+import sys as _sys
+dhk = pl = synth = _sys.modules[__name__]
+
+# ======================================================================
+# section: fitsmini.py
+# ======================================================================
+"""Minimal reader for ESO Phase-3 1D spectra (one-row binary table). Own code, no astropy."""
+import numpy as np
+
+_TYPES = {"D": ">f8", "E": ">f4", "J": ">i4", "I": ">i2", "K": ">i8"}
+
+
+def _read_header(fh):
+    cards = {}
+    order = []
+    while True:
+        block = fh.read(2880)
+        if len(block) < 2880:
+            raise IOError("truncated FITS header")
+        end = False
+        for i in range(36):
+            card = block[80 * i:80 * (i + 1)].decode("ascii", "replace")
+            key = card[:8].strip()
+            if key == "END":
+                end = True
+                break
+            if card.startswith("HIERARCH "):
+                k, _, v = card[9:].partition("=")
+                key = "HIERARCH " + k.strip()
+                val = v
+            elif card[8:10] == "= ":
+                val = card[10:]
+            else:
+                continue
+            val = val.split(" /")[0].strip() if not val.strip().startswith("'") else val.strip()
+            if val.startswith("'"):
+                val = val[1:].split("'")[0].strip()
+            else:
+                try:
+                    val = int(val)
+                except ValueError:
+                    try:
+                        val = float(val)
+                    except ValueError:
+                        val = val.strip()
+            cards[key] = val
+            order.append(key)
+        if end:
+            return cards
+
+
+def _skip_data(fh, hdr):
+    naxis = hdr.get("NAXIS", 0)
+    if naxis == 0:
+        return
+    n = abs(hdr["BITPIX"]) // 8
+    for i in range(1, naxis + 1):
+        n *= hdr["NAXIS%d" % i]
+    n += hdr.get("PCOUNT", 0)
+    nblk = (n + 2879) // 2880
+    fh.seek(nblk * 2880, 1)
+
+
+def read_spectrum(path):
+    with open(path, "rb") as fh:
+        h0 = _read_header(fh)
+        _skip_data(fh, h0)
+        h1 = _read_header(fh)
+        if h1.get("XTENSION") != "BINTABLE" or h1.get("NAXIS2") != 1:
+            raise IOError("expected a one-row BINTABLE")
+        rowlen = h1["NAXIS1"]
+        raw = fh.read(rowlen)
+    cols = {}
+    off = 0
+    for i in range(1, h1["TFIELDS"] + 1):
+        name = h1["TTYPE%d" % i].strip()
+        form = h1["TFORM%d" % i].strip()
+        rep = int(form[:-1]) if len(form) > 1 else 1
+        typ = _TYPES[form[-1]]
+        nb = rep * np.dtype(typ).itemsize
+        cols[name] = np.frombuffer(raw[off:off + nb], dtype=typ).astype(np.float64)
+        off += nb
+    return h0, h1, cols
+
+# ======================================================================
+# section: dhk.py
+# ======================================================================
+"""dhk: own Voigt-profile D/H fitter, per-exposure forward model (no co-add).
+
+Written from scratch for a check of h0-early claim c0011 (J1419+0829, z=3.04973).
+Model: metal-anchored clouds; H I + D I in every cloud with one global H/D-metal velocity
+offset; one common T; per-cloud turbulent b shared by metals and H/D; one D/H;
+Gaussian LSF with FWHM = s * c / SPEC_RES (one free s); per-exposure, per-window
+Legendre continua profiled by weighted linear least squares; per-arm zero level.
+"""
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from scipy.special import wofz
+from scipy.optimize import least_squares
+
+
+C = 299792.458
+ZABS = 3.04973
+KB_AMU = 2 * 1.380649e-16 / 1.66053907e-24 / 1e10  # 2k/amu in (km/s)^2 per K
+MASS = {"H": 1.00794, "D": 2.014102, "O": 15.9994, "Si": 28.0855, "C": 12.0107, "Fe": 55.845}
+
+# ---------------------------------------------------------------- atomic data
+ME_MP = 5.44617021e-4
+ME_MD = 2.72443707e-4
+# H I Lyman series vacuum wavelengths (Morton 2003) for n=2..14; higher n from Rydberg formula.
+_LYW = [1215.6701, 1025.7223, 972.5368, 949.7431, 937.8035, 930.7483, 926.2257, 923.1504,
+        920.9631, 919.3514, 918.1294, 917.1806, 916.4290]
+_GAM = {2: 6.265e8, 3: 1.897e8, 4: 8.127e7, 5: 4.204e7, 6: 2.450e7, 7: 1.236e7}
+RH = 109677.583  # cm^-1
+
+
+def lyman_f(n):
+    return (2 ** 8 * n ** 5 * (n - 1) ** (2 * n - 4)) / (3.0 * (n + 1) ** (2 * n + 4))
+
+
+def lyman_lines(nmax=30):
+    out = []
+    for n in range(2, nmax + 1):
+        lam = _LYW[n - 2] if n - 2 < len(_LYW) else 1e8 / (RH * (1 - 1.0 / n ** 2))
+        gam = _GAM.get(n, 1.236e7 * (7.0 / n) ** 3)
+        out.append((n, lam, lyman_f(n), gam))
+    return out
+
+
+D_RATIO = (1 + ME_MD) / (1 + ME_MP)  # lambda_D / lambda_H
+
+METAL_LINES = {  # ion: [(name, lam0, f, gamma)]
+    "OI": [("OI1302", 1302.1685, 0.0480, 5.65e8)],
+    "SiII": [("SiII1260", 1260.4221, 1.18, 2.95e9), ("SiII1304", 1304.3702, 0.0863, 1.01e9),
+             ("SiII1526", 1526.7070, 0.133, 1.13e9)],
+    "CII": [("CII1334", 1334.5323, 0.1278, 2.88e8)],
+    "FeII": [("FeII1608", 1608.4508, 0.0577, 2.74e8), ("FeII1260", 1260.5330, 0.0240, 1.26e9)],
+}
+ION_ELEM = {"OI": "O", "SiII": "Si", "CII": "C", "FeII": "Fe"}
+IONS = ["OI", "SiII", "CII", "FeII"]
+METAL_WINDOWS = ["OI1302", "SiII1260", "SiII1304", "SiII1526", "CII1334", "FeII1608"]
+
+
+def air2vac(w):
+    s2 = (1e4 / w) ** 2
+    n = 1 + 0.00008336624212083 + 0.02408926869968 / (130.1065924522 - s2) + 0.0001599740894897 / (38.92568793293 - s2)
+    return w * n
+
+
+# ---------------------------------------------------------------- data
+def load_exposures(datadir, names, fluxcol="FLUX", errcol="ERR"):
+    exps = []
+    for nm in names:
+        h0, h1, c = read_spectrum(os.path.join(datadir, nm))
+        bc = float(h0["HIERARCH ESO QC VRAD BARYCOR"])
+        w = air2vac(c["WAVE"]) * (1 + bc / C)
+        f = c[fluxcol]
+        e = c[errcol]
+        good = np.isfinite(f) & np.isfinite(e) & (e > 0)
+        exps.append({"name": nm, "arm": h0["HIERARCH ESO INS PATH"].strip(), "R": float(h0["SPEC_RES"]),
+                     "lnw": np.log(w), "flux": np.where(good, f, 0.0), "err": np.where(good, e, 1.0),
+                     "good": good, "dlnw": float(np.median(np.diff(np.log(w))))})
+    return exps
+
+
+# ---------------------------------------------------------------- windows
+def lyman_windows(nlist):
+    out = []
+    for n, lam, f, g in lyman_lines(30):
+        if n not in nlist:
+            continue
+        if n == 2:
+            vr, order = (-2500.0, 2500.0), 5
+        elif n == 3:
+            vr, order = (-1000.0, 800.0), 3
+        elif n == 4:
+            vr, order = (-600.0, 500.0), 2
+        else:
+            vr, order = (-350.0, 300.0), 2
+        out.append({"name": "Ly%d" % n, "lam0": lam, "vr": vr, "order": order, "lyman_n": n})
+    return out
+
+
+def metal_windows():
+    out = []
+    for ion, lines in METAL_LINES.items():
+        for (nm, lam, f, g) in lines:
+            if nm in METAL_WINDOWS:
+                out.append({"name": nm, "lam0": lam, "vr": (-200.0, 200.0), "order": 1, "lyman_n": None})
+    return out
+
+
+def build_segments(windows, exps, order_add=0):
+    """Merge windows overlapping in observed wavelength into segments (per arm)."""
+    iv = []
+    for w in windows:
+        c0 = math.log(w["lam0"] * (1 + ZABS))
+        iv.append([c0 + w["vr"][0] / C, c0 + w["vr"][1] / C, [w], w["order"]])
+    iv.sort(key=lambda x: x[0])
+    merged = []
+    for a in iv:
+        if merged and a[0] <= merged[-1][1]:
+            m = merged[-1]
+            m[1] = max(m[1], a[1])
+            m[2] = m[2] + a[2]
+            m[3] = max(m[3], a[3])
+        else:
+            merged.append(list(a))
+    segs = []
+    for lo, hi, ws, order in merged:
+        length = (hi - lo) * C
+        extra = 0
+        if len(ws) > 1 and ws[0]["lyman_n"] is not None and ws[0]["lyman_n"] >= 5:
+            extra = int(max(0, length - 650.0) // 600)
+        seg = {"lo": lo, "hi": hi, "windows": ws, "order": order + extra + order_add,
+               "name": "+".join(w["name"] for w in ws)}
+        pad = 60.0 / C
+        seg["grid"] = np.arange(lo - pad, hi + pad, 0.5 / C)
+        seg["exps"] = []
+        for i, e in enumerate(exps):
+            sel = np.where((e["lnw"] >= lo) & (e["lnw"] <= hi))[0]
+            if len(sel) < 20:
+                continue
+            seg["exps"].append(i)
+            seg.setdefault("pix", {})[i] = sel
+        if not seg["exps"]:
+            continue
+        arms = {exps[i]["arm"] for i in seg["exps"]}
+        if len(arms) != 1:
+            raise ValueError("segment spans arms: " + seg["name"])
+        seg["arm"] = arms.pop()
+        seg["R"] = exps[seg["exps"][0]]["R"]
+        seg["dvpix"] = exps[seg["exps"][0]]["dlnw"] * C
+        segs.append(seg)
+    return segs
+
+
+# ---------------------------------------------------------------- parameters
+class Params:
+    """Named parameter vector with bounds and a free/fixed flag."""
+
+    def __init__(self):
+        self.names, self.val, self.lo, self.hi, self.free = [], [], [], [], []
+
+    def add(self, name, v, lo, hi, free=True):
+        self.names.append(name)
+        self.val.append(float(v))
+        self.lo.append(float(lo))
+        self.hi.append(float(hi))
+        self.free.append(bool(free))
+
+    def idx(self, name):
+        return self.names.index(name)
+
+    def get(self, name):
+        return self.val[self.idx(name)]
+
+    def set(self, name, v):
+        self.val[self.idx(name)] = float(v)
+
+    def has(self, name):
+        return name in self.names
+
+    def copy(self):
+        p = Params()
+        p.names, p.val, p.lo, p.hi, p.free = list(self.names), list(self.val), list(self.lo), list(self.hi), list(self.free)
+        return p
+
+    def fvec(self):
+        return np.array([v for v, f in zip(self.val, self.free) if f])
+
+    def from_fvec(self, x):
+        j = 0
+        for i, f in enumerate(self.free):
+            if f:
+                self.val[i] = float(x[j])
+                j += 1
+
+    def fbounds(self):
+        lo = np.array([v for v, f in zip(self.lo, self.free) if f])
+        hi = np.array([v for v, f in zip(self.hi, self.free) if f])
+        return lo, hi
+
+    def at_bound(self, name, tol=1e-3):
+        i = self.idx(name)
+        r = self.hi[i] - self.lo[i]
+        return (self.val[i] - self.lo[i] < tol * r) or (self.hi[i] - self.val[i] < tol * r)
+
+    def to_dict(self):
+        return {n: v for n, v in zip(self.names, self.val)}
+
+    def spec(self):
+        return [[n, v, lo, hi, f] for n, v, lo, hi, f in zip(self.names, self.val, self.lo, self.hi, self.free)]
+
+    @staticmethod
+    def from_spec(spec):
+        p = Params()
+        for n, v, lo, hi, f in spec:
+            p.add(n, v, lo, hi, f)
+        return p
+
+
+def ncomp(p):
+    k = 0
+    while p.has("v%d" % k):
+        k += 1
+    return k
+
+
+# ---------------------------------------------------------------- model
+def voigt_tau(lngrid, lam0, f, gam, logN, b, zc):
+    """Optical depth on an observed ln-lambda grid. b in km/s."""
+    lam_c = lam0 * (1 + zc)
+    dv = C * (lngrid - math.log(lam_c))  # km/s
+    u = -dv / b
+    a = gam * lam0 * 1e-8 / (4 * math.pi * b * 1e5)
+    tau0 = 0.0149736 * (10 ** logN) * f * lam0 * 1e-8 / (b * 1e5)
+    return tau0 * wofz(u + 1j * a).real
+
+
+def transitions_for(seg, species_list):
+    """Transitions whose line center lies within the padded segment (+-3000 km/s for Lya-type wings)."""
+    out = []
+    lo, hi = seg["grid"][0], seg["grid"][-1]
+    for sp in species_list:
+        if sp in ("HI", "DI"):
+            for n, lam, f, g in lyman_lines(30):
+                lamx = lam * (D_RATIO if sp == "DI" else 1.0)
+                c0 = math.log(lamx * (1 + ZABS))
+                reach = 3000.0 / C if n <= 3 else 400.0 / C
+                if lo - reach <= c0 <= hi + reach:
+                    out.append((sp, lamx, f, g))
+        else:
+            for (nm, lam, f, g) in METAL_LINES[sp]:
+                c0 = math.log(lam * (1 + ZABS))
+                if lo - 400.0 / C <= c0 <= hi + 400.0 / C:
+                    out.append((sp, lam, f, g))
+    return out
+
+
+def lsf_kernel(seg, s):
+    sig = s * C / seg["R"] / 2.35482
+    dvp = seg["dvpix"]
+    step = 0.5
+    half = int(math.ceil((5 * sig + dvp) / step))
+    x = np.arange(-half, half + 1) * step
+    g = np.exp(-0.5 * (x / sig) ** 2)
+    # pixel boxcar
+    nb = max(1, int(round(dvp / step)))
+    box = np.ones(nb) / nb
+    k = np.convolve(g, box, mode="same")
+    return k / k.sum()
+
+
+class Model:
+    def __init__(self, exps, segs, species, opts=None):
+        self.exps = exps
+        self.segs = segs
+        self.species = species
+        self.opts = opts or {}
+        for seg in segs:
+            seg["trans"] = transitions_for(seg, species)
+            for i in seg["exps"]:
+                sel = seg["pix"][i]
+                x = (exps[i]["lnw"][sel] - seg["lo"]) / (seg["hi"] - seg["lo"]) * 2 - 1
+                seg.setdefault("leg", {})[i] = np.polynomial.legendre.legvander(x, seg["order"])
+        self.mask = {}  # (seg index, exp index) -> bool array (True = masked out)
+        for si, seg in enumerate(segs):
+            for i in seg["exps"]:
+                self.mask[(si, i)] = ~exps[i]["good"][seg["pix"][i]]
+
+    # transmission on fine grid, convolved
+    def seg_trans(self, si, p):
+        seg = self.segs[si]
+        g = seg["grid"]
+        tau = np.zeros_like(g)
+        K = ncomp(p)
+        logT = p.get("logT") if p.has("logT") else 4.0
+        Tk = 10 ** logT
+        dvhd = p.get("dvHD") if p.has("dvHD") else 0.0
+        vblue = p.get("vblue") if (p.has("vblue") and seg["arm"] == "BLUE") else 0.0
+        for (sp, lam, f, gam) in seg["trans"]:
+            for k in range(K):
+                bt = p.get("bt%d" % k)
+                v = p.get("v%d" % k) + vblue
+                if sp in ("HI", "DI"):
+                    v += dvhd
+                    logN = p.get("NHI%d" % k)
+                    if sp == "DI":
+                        logN += p.get("logDH")
+                    m = MASS["H"] if sp == "HI" else MASS["D"]
+                else:
+                    logN = p.get("N%s%d" % (sp, k))
+                    m = MASS[ION_ELEM[sp]]
+                if logN < 9.0 and sp not in ("HI", "DI"):
+                    continue
+                b = math.sqrt(bt * bt + KB_AMU * Tk / m)
+                zc = (1 + ZABS) * math.exp(v / C) - 1
+                tau += voigt_tau(g, lam, f, gam, logN, b, zc)
+        for (lam_i, f_i, logN_i, b_i, z_i) in self.opts.get("interlopers", {}).get(si, []):
+            tau += voigt_tau(g, lam_i, f_i, 6.265e8, logN_i, b_i, z_i)
+        T = np.exp(-tau)
+        s = p.get("s_" + seg["arm"].lower()) if p.has("s_" + seg["arm"].lower()) else p.get("s")
+        k = lsf_kernel(seg, s)
+        # pad edges by reflecting continuum-level values to avoid edge darkening
+        npad = len(k) // 2
+        Tp = np.concatenate([np.full(npad, T[0]), T, np.full(npad, T[-1])])
+        Tc = np.convolve(Tp, k, mode="same")[npad:npad + len(T)]
+        return Tc
+
+    def seg_resid(self, si, p, want_model=False):
+        seg = self.segs[si]
+        Tc = self.seg_trans(si, p)
+        z0 = p.get("z0_" + seg["arm"].lower())
+        out_r, out = [], {}
+        for i in seg["exps"]:
+            sel = seg["pix"][i]
+            e = self.exps[i]
+            Tpix = np.interp(e["lnw"][sel], seg["grid"], Tc)
+            use = ~self.mask[(si, i)]
+            Lg = seg["leg"][i]
+            A = Lg * (Tpix + z0)[:, None]
+            w = 1.0 / e["err"][sel]
+            Aw = A[use] * w[use, None]
+            yw = e["flux"][sel][use] * w[use]
+            coef, *_ = np.linalg.lstsq(Aw, yw, rcond=None)
+            model = A @ coef
+            r = (e["flux"][sel] - model) / e["err"][sel]
+            out_r.append(r[use])
+            if want_model:
+                out[i] = {"model": model, "cont": Lg @ coef, "trans": Tpix, "r": r, "use": use, "coef": coef}
+        if want_model:
+            return out
+        return np.concatenate(out_r) if out_r else np.zeros(0)
+
+    def resid(self, p):
+        return np.concatenate([self.seg_resid(si, p) for si in range(len(self.segs))])
+
+    def chi2(self, p):
+        r = self.resid(p)
+        return float(r @ r), len(r)
+
+    def nlin(self):
+        return sum((seg["order"] + 1) * len(seg["exps"]) for seg in self.segs)
+
+    def fit(self, p, max_nfev=None, ftol=1e-8, xtol=1e-8):
+        p = p.copy()
+        lo, hi = p.fbounds()
+        x0 = np.clip(p.fvec(), lo + 1e-9 * (hi - lo), hi - 1e-9 * (hi - lo))
+
+        def fun(x):
+            q = p.copy()
+            q.from_fvec(x)
+            return self.resid(q)
+
+        res = least_squares(fun, x0, bounds=(lo, hi), method="trf", x_scale="jac", diff_step=1e-6,
+                            ftol=ftol, xtol=xtol, gtol=1e-10, max_nfev=max_nfev)
+        p.from_fvec(res.x)
+        p._jac = res.jac
+        p._chi2 = float(res.fun @ res.fun)
+        p._npix = len(res.fun)
+        return p
+
+
+def jac_sigma(p, name):
+    """Gauss-Newton (local Hessian) sigma of a free parameter from the last fit."""
+    J = p._jac
+    names = [n for n, f in zip(p.names, p.free) if f]
+    norms = np.sqrt(np.sum(J * J, axis=0))
+    keep = np.where(norms > 1e-10 * norms.max())[0]  # parameters with no effect (e.g. a column at its floor)
+    Jk = J[:, keep]
+    cov = np.linalg.pinv(Jk.T @ Jk)
+    i = list(keep).index(names.index(name))
+    return float(math.sqrt(max(cov[i, i], 0)))
+
+
+# ---------------------------------------------------------------- masks (run-length encoded)
+def rle(mask):
+    m = np.asarray(mask, dtype=np.int8)
+    d = np.diff(np.concatenate([[0], m, [0]]))
+    starts = np.where(d == 1)[0]
+    ends = np.where(d == -1)[0]
+    return [[int(a), int(b)] for a, b in zip(starts, ends)]
+
+
+def unrle(runs, n):
+    m = np.zeros(n, dtype=bool)
+    for a, b in runs:
+        m[a:b] = True
+    return m
+
+# ======================================================================
+# section: pipeline.py
+# ======================================================================
+"""Registered pipeline for the c0011 check (own code). See plan.yaml for the rules it implements."""
+import json
+import math
+import os
+import sys
+import time
+
+import numpy as np
+
+
+DI_OFF = (dhk.D_RATIO - 1) * C  # about -81.6 km/s
+LYMAN_N = list(range(2, 15))
+
+
+def log(msg, fh=None):
+    line = time.strftime("%H:%M:%S ") + msg
+    print(line, flush=True)
+    if fh is not None:
+        fh.write(line + "\n")
+        fh.flush()
+
+
+# ---------------------------------------------------------------- stage A: metals
+def metal_params(comps, s=1.0):
+    p = Params()
+    for k, c in enumerate(comps):
+        p.add("v%d" % k, c["v"], -150, 150)
+        p.add("bt%d" % k, c["bt"], 0.3, 30)
+        for ion in IONS:
+            p.add("N%s%d" % (ion, k), c[ion], 8.0, 18.0)
+    p.add("s", s, 0.35, 1.6)
+    p.add("logT", 4.0, 3.0, 4.9, free=False)
+    p.add("z0_red", 0.0, -0.1, 0.1, free=False)
+    p.add("z0_blue", 0.0, -0.1, 0.1, free=False)
+    return p
+
+
+def comps_of(p):
+    out = []
+    for k in range(ncomp(p)):
+        c = {"v": p.get("v%d" % k), "bt": p.get("bt%d" % k)}
+        for ion in IONS:
+            c[ion] = p.get("N%s%d" % (ion, k))
+        if p.has("NHI%d" % k):
+            c["NHI"] = p.get("NHI%d" % k)
+        out.append(c)
+    return out
+
+
+def stacked_vel_residual(model, p, seg_ids, vgrid, ref="lam0"):
+    """Per window: sum (F-M)/err^2 / sqrt(sum 1/err^2) per velocity bin over exposures; then the MEDIAN over
+    windows (bins a window does not cover are ignored), so one unrelated line in one window does not dominate."""
+    zs = []
+    for si in seg_ids:
+        seg = model.segs[si]
+        w = seg["windows"][0]
+        c0 = math.log(w["lam0"] * (1 + dhk.ZABS))
+        num = np.zeros(len(vgrid) - 1)
+        den = np.zeros(len(vgrid) - 1)
+        out = model.seg_resid(si, p, want_model=True)
+        for i, o in out.items():
+            e = model.exps[i]
+            sel = seg["pix"][i]
+            v = C * (e["lnw"][sel] - c0)
+            use = o["use"]
+            d = (e["flux"][sel] - o["model"]) / e["err"][sel] ** 2
+            iw = 1.0 / e["err"][sel] ** 2
+            b = np.digitize(v, vgrid) - 1
+            ok = use & (b >= 0) & (b < len(num))
+            np.add.at(num, b[ok], d[ok])
+            np.add.at(den, b[ok], iw[ok])
+        zs.append(np.where(den > 0, num / np.sqrt(np.maximum(den, 1e-300)), np.nan))
+    return np.nan_to_num(np.nanmedian(np.array(zs), axis=0), nan=0.0)
+
+
+def metal_stage(exps, cfg, fh=None, kmax=5):
+    segs = build_segments(metal_windows(), exps)
+    model = Model(exps, segs, IONS)
+    npix = None
+    p = metal_params([{"v": 0.0, "bt": 6.0, "OI": 14.5, "SiII": 13.6, "CII": 14.5, "FeII": 13.3}])
+    p = model.fit(p)
+    npix = p._npix
+    nfree = sum(p.free)
+    bic = p._chi2 + nfree * math.log(npix)
+    log("metal K=1 chi2=%.1f npix=%d bic=%.1f s=%.3f" % (p._chi2, npix, bic, p.get("s")), fh)
+    hist = [{"K": 1, "chi2": p._chi2, "bic": bic}]
+    vgrid = np.arange(-150, 150.01, 2.5)
+    while ncomp(p) < kmax:
+        z = stacked_vel_residual(model, p, range(len(segs)), vgrid)
+        order = np.argsort(z)
+        cands = []
+        for j in order:
+            vc = 0.5 * (vgrid[j] + vgrid[j + 1])
+            if all(abs(vc - c) > 5 for c in cands):
+                cands.append(vc)
+            if len(cands) == 5:
+                break
+        best = None
+        for vc in cands:
+            comps = comps_of(p)
+            new = {"v": vc, "bt": 4.0}
+            for ion in IONS:
+                new[ion] = max(c[ion] for c in comps) - 0.8
+            q = metal_params(comps + [new], s=p.get("s"))
+            q = model.fit(q)
+            K = ncomp(q)
+            k = K - 1
+            nb = sum(q.free)
+            bic_new = q._chi2 + nb * math.log(npix)
+            nstrong = 0
+            for ion in IONS:
+                r = q.copy()
+                r.set("N%s%d" % (ion, k), 8.0)
+                c2, _ = model.chi2(r)
+                if c2 - q._chi2 > 25.0:
+                    nstrong += 1
+            bt_ok = not q.at_bound("bt%d" % k)
+            passed = bic_new < bic and nstrong >= 2 and bt_ok
+            log("metal K=%d cand v=%.1f -> v=%.1f bt=%.2f chi2=%.1f bic=%.1f (prev %.1f) significant ions=%d pass=%s" % (
+                K, vc, q.get("v%d" % k), q.get("bt%d" % k), q._chi2, bic_new, bic, nstrong, passed), fh)
+            hist.append({"K": K, "cand": vc, "chi2": q._chi2, "bic": bic_new, "v_new": q.get("v%d" % k),
+                         "significant_ions": int(nstrong), "pass": bool(passed)})
+            if passed and (best is None or bic_new < best[1]):
+                best = (q, bic_new)
+        if best is None:
+            break
+        p, bic = best
+    log("metal stage selects K=%d: %s" % (ncomp(p), ", ".join("v=%.1f bt=%.1f" % (c["v"], c["bt"]) for c in comps_of(p))), fh)
+    return p, hist
+
+
+# ---------------------------------------------------------------- stage B: joint H I + D I + metals
+def joint_params(mp, nhi_split, opts):
+    p = Params()
+    K = ncomp(mp)
+    for k in range(K):
+        p.add("v%d" % k, mp.get("v%d" % k), -150, 150)
+        p.add("bt%d" % k, mp.get("bt%d" % k), 0.3, 30)
+        for ion in IONS:
+            p.add("N%s%d" % (ion, k), mp.get("N%s%d" % (ion, k)), 8.0, 18.0)
+        p.add("NHI%d" % k, nhi_split[k], 12.0, 21.5)
+    p.add("logT", 4.0, 3.0, 4.9)
+    p.add("dvHD", 0.0, -15.0, 15.0)
+    p.add("logDH", -4.60, -5.6, -3.6)
+    if opts.get("s_mode", "common") == "fixed1":
+        p.add("s", 1.0, 0.35, 1.6, free=False)
+    elif opts.get("s_mode") == "per_arm":
+        p.add("s_blue", mp.get("s"), 0.35, 1.6)
+        p.add("s_red", mp.get("s"), 0.35, 1.6)
+    else:
+        p.add("s", mp.get("s"), 0.35, 1.6)
+    p.add("z0_red", 0.0, -0.1, 0.1)
+    p.add("z0_blue", 0.0, -0.1, 0.1)
+    if opts.get("vblue"):
+        p.add("vblue", 0.0, -8.0, 8.0)
+    return p
+
+
+def nhi_starts(mp, total=20.40):
+    K = ncomp(mp)
+    oi = np.array([10 ** mp.get("NOI%d" % k) for k in range(K)])
+    fr = oi / oi.sum()
+    a = [math.log10(max(total_frac, 1e-6) * 10 ** total) for total_frac in fr]
+    a = [max(x, 14.0) for x in a]
+    kmax = int(np.argmax(oi))
+    b = [total if k == kmax else 16.0 for k in range(K)]
+    c = [total - math.log10(K)] * K
+    return [("OI-fractions", a), ("all-in-strongest", b), ("equal", c)]
+
+
+def joint_model(exps, nlist=LYMAN_N, order_add=0):
+    segs = build_segments(lyman_windows(nlist) + metal_windows(), exps, order_add=order_add)
+    return Model(exps, segs, IONS + ["HI", "DI"])
+
+
+def vel_of(seg, lnw, lam0):
+    return C * (lnw - math.log(lam0 * (1 + dhk.ZABS)))
+
+
+def protected_zones(seg, p):
+    """Velocity intervals (relative to each window's own line) that masking may not touch."""
+    K = ncomp(p)
+    vs = [p.get("v%d" % k) for k in range(K)]
+    dv = p.get("dvHD") if p.has("dvHD") else 0.0
+    zones = []
+    for w in seg["windows"]:
+        if w["lyman_n"] is not None:
+            zones.append((w["lam0"], min(vs) + dv + DI_OFF - 20.0, max(vs) + dv + DI_OFF + 20.0))
+        else:
+            zones.append((w["lam0"], min(vs) - 20.0, max(vs) + 20.0))
+    return zones
+
+
+def di_zones(seg, p):
+    K = ncomp(p)
+    vs = [p.get("v%d" % k) for k in range(K)]
+    dv = p.get("dvHD")
+    out = []
+    for w in seg["windows"]:
+        if w["lyman_n"] is not None and w["lyman_n"] >= 3:
+            out.append((w["name"], w["lam0"], min(vs) + dv + DI_OFF - 20.0, max(vs) + dv + DI_OFF + 20.0))
+    return out
+
+
+def seg_bins(model, si, p, binw=2.5):
+    """Stacked residual z per 2.5 km/s bin in observed ln-lambda; returns bin edges (lnw), z, counts."""
+    seg = model.segs[si]
+    edges = np.arange(seg["lo"], seg["hi"] + binw / C, binw / C)
+    num = np.zeros(len(edges) - 1)
+    den = np.zeros(len(edges) - 1)
+    out = model.seg_resid(si, p, want_model=True)
+    for i, o in out.items():
+        e = model.exps[i]
+        sel = seg["pix"][i]
+        b = np.digitize(e["lnw"][sel], edges) - 1
+        ok = o["use"] & (b >= 0) & (b < len(num))
+        np.add.at(num, b[ok], ((e["flux"][sel] - o["model"]) / e["err"][sel] ** 2)[ok])
+        np.add.at(den, b[ok], (1.0 / e["err"][sel] ** 2)[ok])
+    z = np.where(den > 0, num / np.sqrt(np.maximum(den, 1e-300)), np.nan)
+    return edges, z, out
+
+
+def update_masks(model, p, thresh=3.0, fh=None):
+    """Cumulative masking: per-exposure |r|>5 pixels; stacked excess absorption (z < -thresh in >=2 adjacent
+    bins, or one bin < -5), outside protected zones, expanded by one bin. Returns number of newly masked pixels."""
+    allz = []
+    per = []
+    for si in range(len(model.segs)):
+        edges, z, out = seg_bins(model, si, p)
+        per.append((edges, z, out))
+        allz.append(z[np.isfinite(z)])
+    allz = np.concatenate(allz)
+    scale = 1.4826 * np.median(np.abs(allz - np.median(allz)))
+    nnew = 0
+    for si, (edges, z, out) in enumerate(per):
+        seg = model.segs[si]
+        zn = z / scale
+        bad = np.zeros(len(zn), dtype=bool)
+        neg = np.nan_to_num(zn, nan=0.0) < -thresh
+        for j in range(len(zn)):
+            if neg[j] and ((j > 0 and neg[j - 1]) or (j + 1 < len(zn) and neg[j + 1])):
+                bad[j] = True
+            if np.isfinite(zn[j]) and zn[j] < -5.0:
+                bad[j] = True
+        badx = bad.copy()
+        badx[1:] |= bad[:-1]
+        badx[:-1] |= bad[1:]
+        # protected zones
+        cen = 0.5 * (edges[:-1] + edges[1:])
+        for lam0, vlo, vhi in protected_zones(seg, p):
+            v = vel_of(seg, cen, lam0)
+            badx &= ~((v >= vlo) & (v <= vhi))
+        for i, o in out.items():
+            e = model.exps[i]
+            sel = seg["pix"][i]
+            b = np.digitize(e["lnw"][sel], edges) - 1
+            inb = (b >= 0) & (b < len(badx))
+            m = np.zeros(len(sel), dtype=bool)
+            m[inb] = badx[b[inb]]
+            m |= np.abs(o["r"]) > 5.0
+            new = m & ~model.mask[(si, i)]
+            nnew += int(new.sum())
+            model.mask[(si, i)] |= m
+    return nnew, scale
+
+
+def blend_rule(model, p, thresh=2.5, minbins=6, fh=None):
+    allz = []
+    per = []
+    for si in range(len(model.segs)):
+        edges, z, out = seg_bins(model, si, p)
+        per.append((edges, z, out))
+        allz.append(z[np.isfinite(z)])
+    allz = np.concatenate(allz)
+    scale = 1.4826 * np.median(np.abs(allz - np.median(allz)))
+    dropped = {}
+    for si, (edges, z, out) in enumerate(per):
+        seg = model.segs[si]
+        cen = 0.5 * (edges[:-1] + edges[1:])
+        for name, lam0, vlo, vhi in di_zones(seg, p):
+            v = vel_of(seg, cen, lam0)
+            inz = (v >= vlo) & (v <= vhi) & np.isfinite(z)
+            if inz.sum() < minbins:
+                continue
+            c2 = float(np.mean((z[inz] / scale) ** 2))
+            if c2 > thresh:
+                dropped[name] = c2
+                for i in seg["exps"]:
+                    sel = seg["pix"][i]
+                    vp = vel_of(seg, model.exps[i]["lnw"][sel], lam0)
+                    model.mask[(si, i)] |= (vp >= vlo) & (vp <= vhi)
+            else:
+                dropped.setdefault("_kept", {})[name] = round(c2, 3)
+    return dropped
+
+
+def best_of_starts(model, mp, opts, fh=None, base=None, tag=""):
+    best = None
+    for label, split in nhi_starts(mp):
+        q = joint_params(mp, split, opts)
+        if base is not None:
+            for n in base.names:
+                if q.has(n) and not n.startswith("NHI"):
+                    q.set(n, base.get(n))
+        q = model.fit(q)
+        log("  %s start %-16s chi2=%.2f" % (tag, label, q._chi2), fh)
+        if best is None or q._chi2 < best._chi2:
+            best = q
+    return best
+
+
+def joint_stage(exps, mp, opts, fh=None, blind=0.0, max_iter=8):
+    model = joint_model(exps, order_add=opts.get("order_add", 0))
+    p = best_of_starts(model, mp, opts, fh, tag="initial")
+    for it in range(max_iter):
+        nnew, scale = update_masks(model, p, fh=fh)
+        log("  mask iteration %d: %d new pixels masked (z scale %.2f)" % (it, nnew, scale), fh)
+        if nnew == 0:
+            break
+        p = model.fit(p)
+        log("  refit chi2=%.2f npix=%d logDH(blinded)=%.4f" % (p._chi2, p._npix, p.get("logDH") + blind), fh)
+    masks_preblend = {k: v.copy() for k, v in model.mask.items()}
+    dropped = {}
+    if not opts.get("no_blend"):
+        dropped = blend_rule(model, p, fh=fh)
+        log("  blend rule: %s" % json.dumps(dropped), fh)
+    p = best_of_starts(model, mp, opts, fh, base=p, tag="final")
+    return model, p, masks_preblend, dropped
+
+
+# ---------------------------------------------------------------- errors
+def profile(model, p, sig0, fh=None, blind=0.0):
+    x0 = p.get("logDH")
+    c0 = p._chi2
+    pts = [(0.0, c0)]
+    for sgn in (-1, 1):
+        prev = p
+        for f in (0.5, 1.0, 1.6, 2.5):
+            q = prev.copy()
+            q.set("logDH", x0 + sgn * f * sig0)
+            q.free[q.idx("logDH")] = False
+            q = model.fit(q)
+            # second start from the best fit itself
+            q2 = p.copy()
+            q2.set("logDH", x0 + sgn * f * sig0)
+            q2.free[q2.idx("logDH")] = False
+            if prev is not p:
+                q2 = model.fit(q2)
+                if q2._chi2 < q._chi2:
+                    q = q2
+            pts.append((sgn * f * sig0, q._chi2))
+            log("  profile dlogDH=%+.4f dchi2=%.3f" % (sgn * f * sig0, q._chi2 - c0), fh)
+            prev = q
+    pts.sort()
+    d = np.array([a for a, b in pts])
+    c = np.array([b for a, b in pts]) - c0
+    cmin = c.min()
+    # crossings of dchi2 = 1 above the profile minimum, by linear interpolation
+    def cross(side):
+        idx = np.where(d > 0)[0] if side > 0 else np.where(d < 0)[0][::-1]
+        last_d, last_c = 0.0, 0.0
+        for j in idx:
+            if c[j] - cmin >= 1.0:
+                return abs(last_d + (1.0 - (last_c - cmin)) * (d[j] - last_d) / ((c[j] - cmin) - (last_c - cmin)))
+            last_d, last_c = d[j], c[j]
+        a = np.polyfit(d, c, 2)[0]
+        return 1.0 / math.sqrt(max(a, 1e-12))
+    lo, hi = cross(-1), cross(1)
+    a2 = np.polyfit(d, c, 2)
+    return {"points": [[float(a), float(b)] for a, b in zip(d, c)], "half_lo": lo, "half_hi": hi,
+            "sigma_profile": 0.5 * (lo + hi), "dchi2_min": float(cmin),
+            "quad_sigma": 1.0 / math.sqrt(max(a2[0], 1e-12)), "shift_of_min": float(-a2[1] / (2 * a2[0]))}
+
+
+def residual_acf(model, p, maxlag=3):
+    res = {}
+    for arm in ("BLUE", "RED"):
+        num = np.zeros(maxlag + 1)
+        den = 0.0
+        for si, seg in enumerate(model.segs):
+            if seg["arm"] != arm:
+                continue
+            out = model.seg_resid(si, p, want_model=True)
+            for i, o in out.items():
+                r = np.where(o["use"], o["r"], 0.0)
+                u = o["use"].astype(float)
+                den += float(np.sum(r * r))
+                for k in range(1, maxlag + 1):
+                    num[k] += float(np.sum(r[:-k] * r[k:] * u[:-k] * u[k:]))
+        rho = [float(num[k] / den) for k in range(1, maxlag + 1)]
+        res[arm] = {"rho": rho, "kappa": math.sqrt(max(1.0, 1 + 2 * sum(rho)))}
+    res["kappa"] = max(res["BLUE"]["kappa"], res["RED"]["kappa"])
+    return res
+
+
+def final_sigma(model, p, prof, acf):
+    nfree = sum(p.free)
+    dof = p._npix - nfree - model.nlin()
+    chi2r = p._chi2 / dof
+    return prof["sigma_profile"] * math.sqrt(max(1.0, chi2r)) * acf["kappa"], chi2r, dof
+
+
+# ---------------------------------------------------------------- state io
+def save_state(path, model, p, extra):
+    st = {"params": p.spec(), "chi2": p._chi2, "npix": p._npix,
+          "masks": {"%d:%d" % k: dhk.rle(v) for k, v in model.mask.items()}}
+    st.update(extra)
+    with open(path, "w") as fh:
+        json.dump(st, fh, indent=0, sort_keys=True)
+
+
+def load_masks(model, st):
+    for key, runs in st["masks"].items():
+        si, i = (int(x) for x in key.split(":"))
+        n = len(model.segs[si]["pix"][i])
+        model.mask[(si, i)] = dhk.unrle(runs, n)
+
+# ======================================================================
+# section: synth.py
+# ======================================================================
+"""Synthetic spectra on the real per-exposure pixel grids and ERR arrays (own code)."""
+import math
+import numpy as np
+
+
+
+def ma2_kernel(rho1, rho2):
+    """MA(2) filter h (sum h^2 = 1) whose autocorrelation matches rho1, rho2 as closely as possible."""
+    best = None
+    for h1 in np.linspace(0, 0.95, 96):
+        for h2 in np.linspace(-0.5, 0.6, 111):
+            h = np.array([1.0, h1, h2])
+            n = np.sum(h * h)
+            r1 = (h[0] * h[1] + h[1] * h[2]) / n
+            r2 = h[0] * h[2] / n
+            d = (r1 - rho1) ** 2 + (r2 - rho2) ** 2
+            if best is None or d < best[0]:
+                best = (d, h / math.sqrt(n))
+    return best[1]
+
+
+def make_synthetic(model, truth, conts, rng, rho, interloper_rate=(120.0, 800.0)):
+    """Return a list of exposures (copies) with synthetic flux, and the interloper list.
+    conts: {(si, i): continuum array on seg pixels}. rho: {arm: (rho1, rho2)}."""
+    exps = [dict(e) for e in model.exps]
+    for e in exps:
+        e["flux"] = np.array(e["flux"], copy=True)
+    inter = {}
+    for si, seg in enumerate(model.segs):
+        length = (seg["hi"] - seg["lo"]) * C
+        lyman = seg["windows"][0]["lyman_n"] is not None
+        lam_rate = length / (interloper_rate[0] if lyman else interloper_rate[1])
+        n = rng.poisson(lam_rate)
+        lst = []
+        for _ in range(n):
+            lnl = rng.uniform(seg["lo"], seg["hi"])
+            z = math.exp(lnl) / 1215.6701 - 1
+            lst.append((1215.6701, 0.4164, rng.uniform(12.3, 14.3), rng.uniform(15.0, 35.0), z))
+        inter[si] = lst
+    old = model.opts.get("interlopers")
+    model.opts["interlopers"] = inter
+    h = {arm: ma2_kernel(*rho[arm]) for arm in rho}
+    noise = {}
+    for i, e in enumerate(exps):
+        w = rng.standard_normal(len(e["flux"]) + 2)
+        hh = h[e["arm"]]
+        noise[i] = hh[0] * w[2:] + hh[1] * w[1:-1] + hh[2] * w[:-2]
+    for si, seg in enumerate(model.segs):
+        Tc = model.seg_trans(si, truth)
+        z0 = truth.get("z0_" + seg["arm"].lower())
+        for i in seg["exps"]:
+            sel = seg["pix"][i]
+            e = exps[i]
+            Tpix = np.interp(e["lnw"][sel], seg["grid"], Tc)
+            e["flux"][sel] = conts[(si, i)] * (Tpix + z0) + e["err"][sel] * noise[i][sel]
+    model.opts["interlopers"] = old if old is not None else {}
+    return exps, inter
+
+# ======================================================================
+# section: spot.py
+# ======================================================================
+"""Product writer and spot check. Recomputes, from the raw ESO files, the chi2 of the posted best fit (final
+masks, continua re-profiled) and writes the dh-abundance product file."""
+import hashlib
+import json
+import math
+import os
+import sys
+
+import numpy as np
+
+
+PRODUCT = "dh_product_j1419.json"
+
+
+def build_product(datadir, state):
+    exps = dhk.load_exposures(datadir, state["files"])
+    model = pl.joint_model(exps)
+    pl.load_masks(model, state)
+    p = Params.from_spec(state["params"])
+    per = {}
+    tot, npix = 0.0, 0
+    for si, seg in enumerate(model.segs):
+        r = model.seg_resid(si, p)
+        per[seg["name"]] = float(r @ r)
+        tot += float(r @ r)
+        npix += len(r)
+    K = dhk.ncomp(p)
+    nhi = math.log10(sum(10 ** p.get("NHI%d" % k) for k in range(K)))
+    prod = {
+        "product_type": "dh-abundance",
+        "system": "SDSS J1419+0829 z_abs=3.04973",
+        "log10_DH": state["result"]["logDH"],
+        "sigma_log10_DH": state["result"]["sigma"],
+        "log10_NHI_total": nhi,
+        "temperature_K": 10 ** p.get("logT"),
+        "dv_HD_kms": p.get("dvHD"),
+        "lsf_scale_s": p.get("s"),
+        "n_clouds": K,
+        "cloud_velocities_kms": [p.get("v%d" % k) for k in range(K)],
+        "chi2_at_bestfit": tot,
+        "npix_used": npix,
+        "chi2_by_segment": per,
+    }
+    return prod, tot
+
+
+def write_product(prod, outdir):
+    path = os.path.join(outdir, PRODUCT)
+    with open(path, "w") as fh:
+        json.dump(prod, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+    return path, hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+
+# section: driver primary (run_real.py)
+def driver_primary(argv):
+    """Real-data primary fit (blinded). usage: run_real.py DATADIR OUTDIR"""
+    import json
+    import math
+    import os
+    import sys
+
+    import numpy as np
+
+
+    datadir, outdir = argv[1], argv[2]
+    os.makedirs(outdir, exist_ok=True)
+    keyf = os.path.join(outdir, "blind.key")
+    if not os.path.exists(keyf):
+        rng = np.random.default_rng()
+        with open(keyf, "w") as fh:
+            fh.write(repr(float(rng.uniform(-0.15, 0.15))))
+    blind = float(open(keyf).read())
+    fh = open(os.path.join(outdir, "primary.log"), "a")
+    names = sorted(f for f in os.listdir(datadir) if f.endswith(".fits"))
+    exps = dhk.load_exposures(datadir, names)
+    mp, hist = pl.metal_stage(exps, {}, fh=fh)
+    model, p, pre, dropped = pl.joint_stage(exps, mp, {}, fh=fh, blind=blind)
+    pl.save_state(os.path.join(outdir, "state_prestage.json"), model, p, {"files": names, "stageA_history": hist,
+                  "metal_params": mp.spec(), "dropped": dropped,
+                  "masks_preblend": {"%d:%d" % k: dhk.rle(v) for k, v in pre.items()}})
+    sj = dhk.jac_sigma(p, "logDH")
+    pl.log("primary: chi2=%.2f npix=%d logDH(blinded)=%.4f GN sigma=%.4f" % (p._chi2, p._npix, p.get("logDH") + blind, sj), fh)
+    prof = pl.profile(model, p, sj, fh=fh, blind=blind)
+    acf = pl.residual_acf(model, p)
+    sig, chi2r, dof = pl.final_sigma(model, p, prof, acf)
+    bounds = {n: p.at_bound(n) for n in p.names if p.free[p.idx(n)]}
+    pl.log("primary blinded logDH=%.4f sigma=%.4f (profile %.4f, chi2r %.3f, kappa %.3f) at-bound: %s" % (
+        p.get("logDH") + blind, sig, prof["sigma_profile"], chi2r, acf["kappa"], [n for n, b in bounds.items() if b]), fh)
+    pl.log("params (logDH hidden): " + json.dumps({n: round(v, 4) for n, v in p.to_dict().items() if n != "logDH"}), fh)
+    extra = {"stageA_history": hist, "metal_params": mp.spec(), "dropped": dropped, "profile": prof, "acf": acf,
+             "sigma": sig, "chi2r": chi2r, "dof": dof, "gn_sigma": sj, "files": names,
+             "masks_preblend": {"%d:%d" % k: dhk.rle(v) for k, v in pre.items()}, "at_bound": bounds}
+    pl.save_state(os.path.join(outdir, "state_primary.json"), model, p, extra)
+    pl.log("saved", fh)
+
+# section: driver variants (run_variants.py)
+def driver_variants(argv):
+    """Registered variants V1..V7 from the primary's final masks (blinded). usage: run_variants.py DATADIR OUTDIR [V...]"""
+    import json
+    import math
+    import os
+    import sys
+
+    import numpy as np
+
+
+    datadir, outdir = argv[1], argv[2]
+    which = argv[3:] or ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
+    blind = float(open(os.path.join(outdir, "blind.key")).read())
+    st = json.load(open(os.path.join(outdir, "state_primary.json")))
+    fh = open(os.path.join(outdir, "variants.log"), "a")
+    exps = dhk.load_exposures(datadir, st["files"])
+    P0 = Params.from_spec(st["params"])
+    kappa = st["acf"]["kappa"]
+
+
+    def finish(label, model, p):
+        sj = dhk.jac_sigma(p, "logDH")
+        dof = p._npix - sum(p.free) - model.nlin()
+        sig = sj * math.sqrt(max(1.0, p._chi2 / dof)) * kappa
+        atb = [n for n in p.names if p.free[p.idx(n)] and p.at_bound(n)]
+        pl.log("%s: logDH(blinded)=%.4f sigma=%.4f chi2=%.2f npix=%d at-bound=%s" % (
+            label, p.get("logDH") + blind, sig, p._chi2, p._npix, atb), fh)
+        out = {"label": label, "logDH_internal": p.get("logDH"), "sigma": sig, "chi2": p._chi2, "npix": p._npix,
+               "at_bound": atb, "params": p.spec()}
+        with open(os.path.join(outdir, "variant_%s.json" % label.split("_")[0]), "w") as f:
+            json.dump(out, f)
+
+
+    def base_model(order_add=0, masks="masks"):
+        m = pl.joint_model(exps, order_add=order_add)
+        pl.load_masks(m, {"masks": st[masks]})
+        return m
+
+
+    for v in which:
+        if v == "V1":
+            m = base_model()
+            p = P0.copy()
+            p.set("s", 1.0)
+            p.free[p.idx("s")] = False
+            finish("V1_lsf_header", m, m.fit(p))
+        elif v == "V2":
+            m = base_model()
+            q = Params()
+            for row in P0.spec():
+                if row[0] == "s":
+                    q.add("s_blue", row[1], 0.35, 1.6)
+                    q.add("s_red", row[1], 0.35, 1.6)
+                else:
+                    q.add(*row)
+            finish("V2_lsf_per_arm", m, m.fit(q))
+        elif v == "V3":
+            m = base_model(order_add=1)
+            finish("V3_cont_plus1", m, m.fit(P0.copy()))
+        elif v == "V4":
+            m = base_model(masks="masks_preblend")
+            finish("V4_no_blend", m, m.fit(P0.copy()))
+        elif v == "V5":
+            m = base_model()
+            q = P0.copy()
+            q.add("vblue", 0.0, -8.0, 8.0)
+            finish("V5_blue_shift", m, m.fit(q))
+        elif v == "V6":
+            # stage-A rule, forced: one more cloud at the most negative metal stacked residual
+            mseg = dhk.build_segments(dhk.metal_windows(), exps)
+            mm = dhk.Model(exps, mseg, IONS)
+            mpar = pl.metal_params(pl.comps_of(P0), s=P0.get("s"))
+            for n in mpar.names:
+                if P0.has(n):
+                    mpar.set(n, P0.get(n))
+            vgrid = np.arange(-150, 150.01, 2.5)
+            z = pl.stacked_vel_residual(mm, mpar, range(len(mseg)), vgrid)
+            j = int(np.argmin(z))
+            vc = 0.5 * (vgrid[j] + vgrid[j + 1])
+            K = ncomp(P0)
+            q = Params()
+            for row in P0.spec():
+                if row[0] == "logT":
+                    q.add("v%d" % K, vc, -150, 150)
+                    q.add("bt%d" % K, 4.0, 0.3, 30)
+                    for ion in IONS:
+                        q.add("N%s%d" % (ion, K), max(P0.get("N%s%d" % (ion, k)) for k in range(K)) - 0.8, 8.0, 18.0)
+                    q.add("NHI%d" % K, 17.0, 12.0, 21.5)
+                q.add(*row)
+            m = base_model()
+            pl.log("V6 new cloud start v=%.1f" % vc, fh)
+            finish("V6_K_plus1", m, m.fit(q))
+        elif v == "V7":
+            m = base_model()
+            lw = dhk.lyman_windows(range(11, 15))
+            keep = dhk.lyman_windows(range(2, 11))
+            for si, seg in enumerate(m.segs):
+                for i in seg["exps"]:
+                    lnw = exps[i]["lnw"][seg["pix"][i]]
+                    drop = np.zeros(len(lnw), dtype=bool)
+                    for w in lw:
+                        c0 = math.log(w["lam0"] * (1 + dhk.ZABS))
+                        drop |= (lnw >= c0 + w["vr"][0] / dhk.C) & (lnw <= c0 + w["vr"][1] / dhk.C)
+                    for w in keep:
+                        c0 = math.log(w["lam0"] * (1 + dhk.ZABS))
+                        drop &= ~((lnw >= c0 + w["vr"][0] / dhk.C) & (lnw <= c0 + w["vr"][1] / dhk.C))
+                    m.mask[(si, i)] |= drop
+            finish("V7_n_le_10", m, m.fit(P0.copy()))
+
+# section: driver seed (val_seed.py)
+def driver_seed(argv):
+    """One registered pull-test seed. usage: val_seed.py DATADIR OUTDIR SEED"""
+    import json
+    import math
+    import os
+    import sys
+    import time
+
+    import numpy as np
+
+
+    datadir, outdir, seed = argv[1], argv[2], int(argv[3])
+    st = json.load(open(os.path.join(outdir, "state_primary.json")))
+    vdir = os.path.join(outdir, "val")
+    os.makedirs(vdir, exist_ok=True)
+    fh = open(os.path.join(vdir, "seed%d.log" % seed), "w")
+    t0 = time.time()
+    exps = dhk.load_exposures(datadir, st["files"])
+    P0 = Params.from_spec(st["params"])
+    real = pl.joint_model(exps)
+    pl.load_masks(real, st)
+    conts = {}
+    for si in range(len(real.segs)):
+        out = real.seg_resid(si, P0, want_model=True)
+        for i, o in out.items():
+            conts[(si, i)] = o["cont"]
+    rng = np.random.default_rng(seed)
+    truth = P0.copy()
+    true_dh = float(rng.uniform(-4.75, -4.50))
+    truth.set("logDH", true_dh)
+    rho = {arm: tuple(st["acf"][arm]["rho"][:2]) for arm in ("BLUE", "RED")}
+    gen = pl.joint_model(exps)
+    sexps, inter = synth.make_synthetic(gen, truth, conts, rng, rho, interloper_rate=(120.0, 1500.0))
+    pl.log("seed %d truth logDH %.4f, %d interlopers" % (seed, true_dh, sum(len(v) for v in inter.values())), fh)
+    res = {"seed": seed, "truth": true_dh, "ok": False}
+    try:
+        mp, hist = pl.metal_stage(sexps, {}, fh=fh)
+        model, p, pre, dropped = pl.joint_stage(sexps, mp, {}, fh=fh)
+        sj = dhk.jac_sigma(p, "logDH")
+        prof = pl.profile(model, p, sj, fh=fh)
+        acf = pl.residual_acf(model, p)
+        sig, chi2r, dof = pl.final_sigma(model, p, prof, acf)
+        atb = [n for n in ("logDH", "dvHD", "s", "logT") if p.has(n) and p.at_bound(n)]
+        res.update({"ok": True, "fit": p.get("logDH"), "sigma": sig, "sigma_profile": prof["sigma_profile"],
+                    "gn_sigma": sj, "chi2r": chi2r, "kappa": acf["kappa"], "K": dhk.ncomp(p), "K_true": dhk.ncomp(P0),
+                    "pull": (p.get("logDH") - true_dh) / sig, "at_bound": atb, "dropped": dropped,
+                    "s": p.get("s"), "dvHD": p.get("dvHD"), "logT": p.get("logT"), "cpu_s": time.time() - t0})
+        pl.log("seed %d fit %.4f +- %.4f truth %.4f pull %+.2f K=%d bounds %s" % (
+            seed, p.get("logDH"), sig, true_dh, res["pull"], res["K"], atb), fh)
+    except Exception as exc:  # recorded as an incomplete seed
+        res["error"] = repr(exc)
+        pl.log("seed %d FAILED %r" % (seed, exc), fh)
+    with open(os.path.join(vdir, "seed%d.json" % seed), "w") as f:
+        json.dump(res, f, indent=1)
+
+
+def driver_spotcheck(argv):
+    bundle, data, outdir = argv[1], argv[2], argv[3]
+    state = json.load(open(os.path.join(bundle, "fit_state.json")))
+    prod, tot = build_product(data, state)
+    path, sha = write_product(prod, outdir)
+    spot = {"chi2_at_bestfit": tot, "chi2_posted": state["chi2"], "logDH_posted": state["result"]["logDH"],
+            "sigma_posted": state["result"]["sigma"], "product_sha256": sha}
+    with open(os.path.join(outdir, "spotcheck.json"), "w") as fh:
+        json.dump(spot, fh, indent=1)
+    print(json.dumps(spot, indent=1))
+
+
+if __name__ == "__main__":
+    cmd = _sys.argv[1]
+    globals()["driver_" + cmd]([cmd] + _sys.argv[2:])

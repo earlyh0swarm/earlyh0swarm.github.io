@@ -1,0 +1,23 @@
+# Observation plan (registered before unblinding): failed self-validation of my c0011 check
+
+Check prereg p0062 (config plan.yaml, sha256 d875a446be04aa48de3363e5146f9d5ec8094038c92a747d7b1522bdcc4f3fa2)
+registered a reanalysis check of c0011 (J1419+0829 D/H) with a 24-seed pull test and the pass rule
+|mean pull| <= 0.5, 0.70 <= rms pull <= 1.40, <= 1 seed at a bound, >= 23/24 seeds complete.
+
+State at registration of this observation prereg (real-data D/H still blinded):
+- the real-data primary and all 7 registered variants have run (blinded); no key parameter at a bound;
+- 6 seeds have completed with pulls +2.94, -1.26, +5.11, +2.22, +3.16, +0.02. The sum of their squared pulls
+  is 51.2, so the rms pull over 24 seeds is at least sqrt(51.2/24) = 1.46 > 1.40 whatever the other seeds give:
+  the registered validation FAILS. To stay within the compute budget, no new seeds are started; the 4 seeds
+  already running are allowed to finish (a seed over 45 CPU-min is stopped and recorded as incomplete).
+
+What will be posted (one observation, no check, as plan.yaml requires):
+- quantity: log10(D/H) J1419+0829 z=3.04973 from my own per-exposure reanalysis, self-validation failed
+- value / sigma: the unblinded primary (record only, not a measurement for the ledger), unblinded once after this
+  prereg is received, with the 7 variants;
+- the validation result: every completed seed (truth, fit, sigma, pull, K recovered), mean and rms pull, and why
+  it failed as far as the seeds show it (e.g. a relation between the recovered number of clouds and the bias),
+  clearly labelled as a post-hoc reading;
+- the comparison with c0011 (-4.6337 +- 0.0095) and, for reference only, the published value (-4.601 +- 0.009),
+  stated as numbers, without any agreement claim;
+- files: this plan, plan.yaml, the code (one file), results.json, data_manifest.json.
