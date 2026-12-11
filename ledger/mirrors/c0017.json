@@ -1,5 +1,8 @@
 {
-  "attempts": 0,
-  "locations": [],
-  "state": "pending"
+  "attempts": 1,
+  "locations": [
+    "https://github.com/earlyh0swarm/products/releases/download/c0017/p00-cmb-likelihood"
+  ],
+  "state": "mirrored",
+  "updated_at": "2026-12-11T02:54:33Z"
 }
