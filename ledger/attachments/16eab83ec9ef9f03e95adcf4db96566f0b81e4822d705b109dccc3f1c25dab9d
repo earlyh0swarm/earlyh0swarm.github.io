@@ -1,0 +1,516 @@
+"""L4 likelihood library: own Gaussian 143x143 TT/TE/EE likelihood on the c0009 band powers.
+
+Everything numerical lives here; pipeline.py drives it. numpy, scipy and CAMB only.
+Paths come from the caller (no absolute paths here).
+"""
+import hashlib
+import io
+import json
+import math
+import zipfile
+
+import numpy as np
+
+SPECS = ("TT", "TE", "EE")
+LMAX_DATA = 1996
+LMAX_CAMB = 2600
+PIVOT_FG = {"ps": 3000.0, "cib": 3000.0, "dust": 500.0}
+COSMO = ("ombh2", "omch2", "theta_MC_100", "ns", "ln10As", "tau")
+FG = ("a_ps", "a_cib", "a_dTT", "a_dTE", "a_dEE")
+PARAMS = COSMO + FG
+NC, NF = len(COSMO), len(FG)
+
+
+# ----------------------------------------------------------------------------------------------- inputs
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for c in iter(lambda: f.read(1 << 20), b""):
+            h.update(c)
+    return h.hexdigest()
+
+
+def load_bandpowers(path):
+    """c0009 product: 'SPEC cross lmin lmax ell_eff C_b D_b' (C_b in muK^2)."""
+    out = {s: {"lmin": [], "lmax": [], "leff": [], "C": []} for s in SPECS}
+    with open(path) as f:
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            t = line.split()
+            s = t[0]
+            out[s]["lmin"].append(int(t[2]))
+            out[s]["lmax"].append(int(t[3]))
+            out[s]["leff"].append(int(t[4]))
+            out[s]["C"].append(float(t[5]))
+    for s in SPECS:
+        for k in out[s]:
+            out[s][k] = np.array(out[s][k])
+    return out
+
+
+def load_weights(zip_path):
+    """plik bin weights (bweight.dat, l = 30..2508, identical for TT/TE/EE) and bin edges."""
+    with zipfile.ZipFile(zip_path) as z:
+        w = np.loadtxt(io.BytesIO(z.read("bweight.dat")))
+        bmin = np.loadtxt(io.BytesIO(z.read("blmin.dat"))).astype(int)
+        bmax = np.loadtxt(io.BytesIO(z.read("blmax.dat"))).astype(int)
+    n = 2509 - 30
+    wt = w[:n]
+    assert np.array_equal(wt, w[n:2 * n]) and np.array_equal(wt, w[2 * n:])
+    full = np.zeros(2509)
+    full[30:] = wt
+    edges = set(zip((bmin[:215] + 30).tolist(), (bmax[:215] + 30).tolist()))
+    return full, edges
+
+
+# ----------------------------------------------------------------------------------------------- layout
+class Layout:
+    """Selected bins, binning matrices and foreground templates for the data vector [TT | TE | EE]."""
+
+    def __init__(self, bp, weights, edges, ell_ranges):
+        self.blocks = []            # (spec, lmin array, lmax array, leff array, data C_b)
+        for s in SPECS:
+            lo, hi = ell_ranges[s]
+            b = bp[s]
+            keep = (b["lmin"] >= lo) & (b["lmax"] <= hi)
+            for a, c in zip(b["lmin"][keep], b["lmax"][keep]):
+                assert (int(a), int(c)) in edges, "bin %d-%d not a plik bin" % (a, c)
+            self.blocks.append((s, b["lmin"][keep], b["lmax"][keep], b["leff"][keep], b["C"][keep]))
+        self.n = sum(len(b[1]) for b in self.blocks)
+        self.d = np.concatenate([b[4] for b in self.blocks])
+        self.spec_of = np.concatenate([[b[0]] * len(b[1]) for b in self.blocks])
+        self.lmin = np.concatenate([b[1] for b in self.blocks])
+        self.lmax = np.concatenate([b[2] for b in self.blocks])
+        self.leff = np.concatenate([b[3] for b in self.blocks])
+        L = LMAX_DATA + 1
+        self.B = {}
+        off = 0
+        self.slices = {}
+        for s, lmin, lmax, _, _ in self.blocks:
+            m = np.zeros((len(lmin), L))
+            for i, (a, c) in enumerate(zip(lmin, lmax)):
+                m[i, a:c + 1] = weights[a:c + 1]
+            self.B[s] = m
+            self.slices[s] = slice(off, off + len(lmin))
+            off += len(lmin)
+        self.weights = weights
+        ell = np.arange(L, dtype=float)
+        fac = np.zeros(L)
+        fac[2:] = 2.0 * np.pi / (ell[2:] * (ell[2:] + 1.0))     # D_l -> C_l
+        tmpl = {
+            "a_ps": ("TT", fac * ell * (ell + 1.0) / (PIVOT_FG["ps"] * (PIVOT_FG["ps"] + 1.0))),
+            "a_cib": ("TT", fac * np.where(ell > 0, (ell / PIVOT_FG["cib"]) ** 0.8, 0.0)),
+            "a_dTT": ("TT", fac * np.where(ell > 0, (np.maximum(ell, 1) / PIVOT_FG["dust"]) ** -0.6, 0.0)),
+            "a_dTE": ("TE", fac * np.where(ell > 0, (np.maximum(ell, 1) / PIVOT_FG["dust"]) ** -0.4, 0.0)),
+            "a_dEE": ("EE", fac * np.where(ell > 0, (np.maximum(ell, 1) / PIVOT_FG["dust"]) ** -0.4, 0.0)),
+        }
+        self.T = np.zeros((self.n, NF))       # binned templates, C_b per unit amplitude (muK^2 in D at pivot)
+        self.fg_cl = {}
+        for k, name in enumerate(FG):
+            s, cl = tmpl[name]
+            self.fg_cl[name] = (s, cl)
+            if s in self.B:
+                self.T[self.slices[s], k] = self.B[s] @ cl
+
+    def bin_cls(self, cls):
+        """cls: dict spec -> C_l (l = 0..>=1996, muK^2) -> model vector."""
+        return np.concatenate([self.B[s] @ cls[s][:LMAX_DATA + 1] for s, *_ in self.blocks])
+
+    def fg_cls(self, a):
+        out = {s: np.zeros(LMAX_DATA + 1) for s in SPECS}
+        for name, amp in zip(FG, a):
+            s, cl = self.fg_cl[name]
+            out[s] = out[s] + amp * cl
+        return out
+
+
+# ----------------------------------------------------------------------------------------------- CAMB
+def camb_settings_text():
+    return ("CAMB: lmax=%d, lens_potential_accuracy=1, AccuracyBoost=1, lAccuracyBoost=1, lSampleBoost=1, "
+            "NonLinear_lens with HMcode (mead2020), Recfast recombination, one massive neutrino 0.06 eV, "
+            "N_eff 3.044, YHe from the CAMB BBN table, lensed scalar C_l" % LMAX_CAMB)
+
+
+def camb_params(p):
+    import camb
+    from camb import model
+    pars = camb.CAMBparams()
+    pars.set_cosmology(ombh2=p[0], omch2=p[1], cosmomc_theta=p[2] / 100.0, mnu=0.06, nnu=3.044,
+                       num_massive_neutrinos=1, tau=p[5], omk=0.0)
+    pars.InitPower.set_params(As=math.exp(p[4]) * 1e-10, ns=p[3])
+    pars.set_for_lmax(LMAX_CAMB, lens_potential_accuracy=1)
+    pars.set_accuracy(AccuracyBoost=1.0, lAccuracyBoost=1.0, lSampleBoost=1.0)
+    pars.NonLinear = model.NonLinear_lens
+    pars.NonLinearModel.set_params(halofit_version="mead2020")
+    pars.WantTransfer = False
+    return pars
+
+
+def camb_cls_derived(p):
+    """Exact theory at cosmology p: lensed C_l (muK^2, l=0..1996) and derived (H0, 100theta*, rdrag)."""
+    import camb
+    pars = camb_params(p)
+    res = camb.get_results(pars)
+    tot = res.get_cmb_power_spectra(pars, CMB_unit="muK", raw_cl=True, lmax=LMAX_CAMB)["total"]
+    cls = {"TT": tot[:LMAX_DATA + 1, 0].copy(), "EE": tot[:LMAX_DATA + 1, 1].copy(),
+           "TE": tot[:LMAX_DATA + 1, 3].copy()}
+    der = res.get_derived_params()
+    return cls, {"H0": pars.H0, "theta_star": der["thetastar"], "rd": der["rdrag"]}
+
+
+def camb_derived(p):
+    """Background + thermal history only: (H0, 100theta*, rdrag)."""
+    import camb
+    pars = camb_params(p)
+    res = camb.get_background(pars)
+    der = res.get_derived_params()
+    return {"H0": pars.H0, "theta_star": der["thetastar"], "rd": der["rdrag"]}
+
+
+# ----------------------------------------------------------------------------------------------- covariance
+def beam2(fwhm_arcmin):
+    s = fwhm_arcmin / 60.0 * math.pi / 180.0 / math.sqrt(8.0 * math.log(2.0))
+    ell = np.arange(LMAX_DATA + 1, dtype=float)
+    return np.exp(-ell * (ell + 1.0) * s * s)
+
+
+def per_ell_cov(S, nT, nP, fT, fP, fwhm):
+    """Per-l covariance of the half-mission cross spectra TT=T1T2, TE=(T1E2+E1T2)/2, EE=E1E2 (Wick, Gaussian),
+    noise N_X(l) = n_X / B_l^2 per half-mission map, mode count (2l+1) f."""
+    ell = np.arange(LMAX_DATA + 1, dtype=float)
+    b2 = beam2(fwhm)
+    NT = nT / b2
+    NP = nP / b2
+    tt, te, ee = S["TT"], S["TE"], S["EE"]
+    f = {"TT": fT, "EE": fP, "TE": math.sqrt(fT * fP)}       # effective mode fraction per spectrum
+
+    def fx(a, b):                                           # pair: geometric mean of the two spectra's fractions
+        return math.sqrt(f[a] * f[b])
+    m = 2.0 * ell + 1.0
+    m[:2] = 1.0
+    v = {}
+    v[("TT", "TT")] = (tt * tt + (tt + NT) ** 2) / (m * fx("TT", "TT"))
+    v[("EE", "EE")] = (ee * ee + (ee + NP) ** 2) / (m * fx("EE", "EE"))
+    v[("TE", "TE")] = (te * te + tt * ee + 0.5 * (NT * ee + tt * NP + NT * NP)) / (m * fx("TE", "TE"))
+    v[("TT", "EE")] = 2.0 * te * te / (m * fx("TT", "EE"))
+    v[("TT", "TE")] = (2.0 * tt * te + NT * te) / (m * fx("TT", "TE"))
+    v[("EE", "TE")] = (2.0 * ee * te + NP * te) / (m * fx("EE", "TE"))
+    return v
+
+
+def band_cov(lay, S, nT, nP, fT, fP, fwhm):
+    """Covariance of the selected band powers (block structure: same-l-range bins of different spectra correlate)."""
+    v = per_ell_cov(S, nT, nP, fT, fP, fwhm)
+    w2 = lay.weights[:LMAX_DATA + 1] ** 2
+    C = np.zeros((lay.n, lay.n))
+    for i in range(lay.n):
+        for j in range(i, lay.n):
+            if lay.lmin[i] != lay.lmin[j] or lay.lmax[i] != lay.lmax[j]:
+                continue
+            a, b = lay.spec_of[i], lay.spec_of[j]
+            key = (a, b) if (a, b) in v else (b, a)
+            sl = slice(lay.lmin[i], lay.lmax[i] + 1)
+            C[i, j] = C[j, i] = float(np.sum(w2[sl] * v[key][sl]))
+    return C
+
+
+def spectrum_var(spec, lmin, lmax, weights, S, nT, nP, fT, fP, fwhm):
+    v = per_ell_cov(S, nT, nP, fT, fP, fwhm)[(spec, spec)]
+    w2 = weights[:LMAX_DATA + 1] ** 2
+    return np.array([np.sum(w2[a:c + 1] * v[a:c + 1]) for a, c in zip(lmin, lmax)])
+
+
+def second_diff_negloglike(resid, var):
+    """-2 ln L of r = D e, e ~ N(0, diag(var)), D the second-difference operator (exact banded covariance)."""
+    n = len(resid)
+    D = np.zeros((n - 2, n))
+    for k in range(n - 2):
+        D[k, k], D[k, k + 1], D[k, k + 2] = -0.5, 1.0, -0.5
+    r = D @ resid
+    Cr = (D * var) @ D.T
+    L = np.linalg.cholesky(Cr)
+    z = np.linalg.solve(L, r)
+    return float(z @ z + 2.0 * np.sum(np.log(np.diag(L))))
+
+
+def fit_noise(spec, bp_spec, model_spec, weights, S, fwhm, x0):
+    """ML fit of (f, n) for TT (-> fT, nT) or EE (-> fP, nP) on second differences of (data - fiducial model)."""
+    from scipy.optimize import minimize
+    lmin, lmax = bp_spec["lmin"], bp_spec["lmax"]
+    resid = bp_spec["C"] - model_spec
+
+    def obj(q):
+        f, lnn = math.exp(q[0]), q[1]
+        n = math.exp(lnn)
+        if spec == "TT":
+            var = spectrum_var("TT", lmin, lmax, weights, S, n, 1.0, f, 1.0, fwhm)
+        else:
+            var = spectrum_var("EE", lmin, lmax, weights, S, 1.0, n, 1.0, f, fwhm)
+        return second_diff_negloglike(resid, var)
+
+    r = minimize(obj, x0, method="Nelder-Mead", options={"xatol": 1e-7, "fatol": 1e-7, "maxiter": 4000})
+    r2 = minimize(obj, r.x, method="Nelder-Mead", options={"xatol": 1e-9, "fatol": 1e-9, "maxiter": 4000})
+    return math.exp(r2.x[0]), math.exp(r2.x[1]), float(r2.fun), bool(r2.success)
+
+
+def round_sig(x, s=4):
+    if x == 0:
+        return 0.0
+    return float("%.*g" % (s, x))
+
+
+# ----------------------------------------------------------------------------------------------- product file
+def write_product(path, lay, C, meta):
+    with open(path, "w") as f:
+        f.write("# L4 own Gaussian likelihood on the c0009 143x143 band powers (product of this check)\n")
+        for k in sorted(meta):
+            f.write("# %s: %s\n" % (k, json.dumps(meta[k], sort_keys=True)))
+        f.write("# DATA i spec lmin lmax ell_eff C_b[muK^2]\n")
+        for i in range(lay.n):
+            f.write("D %d %s %d %d %d %.10e\n" % (i, lay.spec_of[i], lay.lmin[i], lay.lmax[i], lay.leff[i], lay.d[i]))
+        f.write("# COV i j C_ij[muK^4] (i <= j, nonzero only)\n")
+        for i in range(lay.n):
+            for j in range(i, lay.n):
+                if C[i, j] != 0.0:
+                    f.write("C %d %d %.10e\n" % (i, j, C[i, j]))
+
+
+def read_product(path):
+    d, cov = {}, {}
+    for line in open(path):
+        if line.startswith("D "):
+            t = line.split()
+            d[int(t[1])] = float(t[6])
+        elif line.startswith("C "):
+            t = line.split()
+            cov[(int(t[1]), int(t[2]))] = float(t[3])
+    n = len(d)
+    dv = np.array([d[i] for i in range(n)])
+    C = np.zeros((n, n))
+    for (i, j), v in cov.items():
+        C[i, j] = C[j, i] = v
+    return dv, C
+
+
+# ----------------------------------------------------------------------------------------------- surrogate
+class Surrogate:
+    """Second-order Taylor model of the binned lensed CMB vector in the 6 cosmological parameters, built from
+    symmetric finite differences of exact CAMB (73 evaluations), stored in whitened units."""
+
+    def __init__(self, center, steps, m0, grad, hess, Wh):
+        self.center = np.asarray(center, float)
+        self.steps = np.asarray(steps, float)
+        self.m0 = m0
+        self.grad = grad          # n x 6  (per unit step)
+        self.hess = hess          # n x 6 x 6
+        self.Wh = Wh
+        self.y0 = Wh @ m0
+        self.Jw = Wh @ grad
+        self.Hw = np.einsum("ab,bij->aij", Wh, hess)
+        self.Hw2 = self.Hw.reshape(len(m0), NC * NC)
+
+    @staticmethod
+    def design(center, steps):
+        pts = [np.array(center, float)]
+        for i in range(NC):
+            for sgn in (1, -1):
+                q = np.array(center, float)
+                q[i] += sgn * steps[i]
+                pts.append(q)
+        for i in range(NC):
+            for j in range(i + 1, NC):
+                for si, sj in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+                    q = np.array(center, float)
+                    q[i] += si * steps[i]
+                    q[j] += sj * steps[j]
+                    pts.append(q)
+        return pts
+
+    @classmethod
+    def from_evals(cls, center, steps, vecs, Wh):
+        f0 = vecs[0]
+        n = len(f0)
+        g = np.zeros((n, NC))
+        H = np.zeros((n, NC, NC))
+        k = 1
+        fp, fm = {}, {}
+        for i in range(NC):
+            fp[i], fm[i] = vecs[k], vecs[k + 1]
+            k += 2
+            g[:, i] = (fp[i] - fm[i]) / 2.0
+            H[:, i, i] = fp[i] - 2.0 * f0 + fm[i]
+        for i in range(NC):
+            for j in range(i + 1, NC):
+                fpp, fpm, fmp, fmm = vecs[k:k + 4]
+                k += 4
+                H[:, i, j] = H[:, j, i] = (fpp - fpm - fmp + fmm) / 4.0
+        return cls(center, steps, f0, g, H, Wh)
+
+    def model_w(self, P):
+        """P: (K, 6) cosmological params -> whitened CMB model (K, n)."""
+        x = (np.atleast_2d(P) - self.center) / self.steps
+        xx = (x[:, :, None] * x[:, None, :]).reshape(len(x), NC * NC)
+        return self.y0 + x @ self.Jw.T + 0.5 * (xx @ self.Hw2.T)
+
+
+# ----------------------------------------------------------------------------------------------- posterior
+class Posterior:
+    def __init__(self, sur, dw, Tw, prior_box, tau_prior):
+        self.sur = sur
+        self.dw = dw              # whitened data
+        self.Tw = Tw              # whitened fg templates (n x 5)
+        self.lo = np.array([prior_box[k][0] for k in PARAMS])
+        self.hi = np.array([prior_box[k][1] for k in PARAMS])
+        self.tau_mu, self.tau_sig = tau_prior
+
+    def chi2_data(self, P):
+        P = np.atleast_2d(P)
+        r = self.dw - self.sur.model_w(P[:, :NC]) - P[:, NC:] @ self.Tw.T
+        return np.einsum("ka,ka->k", r, r)
+
+    def m2lnpost(self, P):
+        P = np.atleast_2d(P)
+        out = self.chi2_data(P) + ((P[:, 5] - self.tau_mu) / self.tau_sig) ** 2
+        bad = np.any(P < self.lo, axis=1) | np.any(P > self.hi, axis=1)
+        out[bad] = np.inf
+        return out
+
+
+def fisher_cov(post, P0):
+    """Gauss-Newton covariance at P0 (surrogate Jacobian incl. its curvature at P0, fg templates, tau prior)."""
+    x = (P0[:NC] - post.sur.center) / post.sur.steps
+    Jc = (post.sur.Jw + np.einsum("aij,j->ai", post.sur.Hw, x)) / post.sur.steps
+    J = np.hstack([Jc, post.Tw])
+    F = J.T @ J
+    F[5, 5] += 1.0 / post.tau_sig ** 2
+    return np.linalg.inv(F)
+
+
+def find_map(post, P0):
+    from scipy.optimize import minimize
+    C = fisher_cov(post, P0)
+    s = np.sqrt(np.diag(C))
+
+    def f(u):
+        v = post.m2lnpost(P0 + u * s)[0]
+        return v if np.isfinite(v) else 1e30
+
+    best = None
+    for meth in ("Powell", "Nelder-Mead", "Powell"):
+        start = np.zeros(len(P0)) if best is None else best.x
+        r = minimize(f, start, method=meth, options={"xtol": 1e-8, "ftol": 1e-10, "maxiter": 40000,
+                                                      "maxfev": 40000} if meth == "Powell" else
+                     {"xatol": 1e-8, "fatol": 1e-10, "maxiter": 40000, "maxfev": 40000})
+        if best is None or r.fun <= best.fun:
+            best = r
+    return P0 + best.x * s, float(best.fun)
+
+
+def _autocorr_time(x):
+    n = len(x)
+    x = x - x.mean()
+    f = np.fft.rfft(x, n=2 * n)
+    ac = np.fft.irfft(f * np.conjugate(f))[:n]
+    ac /= ac[0]
+    taus = 1.0 + 2.0 * np.cumsum(ac[1:])        # taus[M-1] = 1 + 2 sum_{t=1..M} rho_t
+    M = np.arange(1, n)
+    ok = np.nonzero(M >= 5.0 * taus)[0]          # Sokal's automatic window, c = 5
+    tau = taus[ok[0]] if len(ok) else taus[-1]
+    return max(float(tau), 1.0)
+
+
+def gelman_rubin(chains):
+    """chains: (m, n, d) -> R-1 per dimension."""
+    m, n, _ = chains.shape
+    means = chains.mean(axis=1)
+    W = chains.var(axis=1, ddof=1).mean(axis=0)
+    B = n * means.var(axis=0, ddof=1)
+    var = (n - 1) / n * W + B / n
+    return np.sqrt(var / W) - 1.0
+
+
+def run_mcmc(post, P0, seed, n_chains=4, n_burn=4000, n_prod=20000, thin=1, start_scale=1.5, extra=None):
+    """Own Metropolis sampler: Gaussian proposals with covariance from the Gauss-Newton matrix, re-estimated
+    from burn-in samples twice (after n_burn/2 and n_burn steps), then fixed for production (no adaptation in the
+    samples used). Deterministic given seed."""
+    rng = np.random.default_rng(seed)
+    d = len(P0)
+    C0 = fisher_cov(post, P0)
+    Lc = np.linalg.cholesky(C0)
+    X = np.empty((n_chains, d))
+    for c in range(n_chains):
+        for _ in range(1000):
+            q = P0 + start_scale * Lc @ rng.standard_normal(d)
+            if np.isfinite(post.m2lnpost(q)[0]):
+                break
+        X[c] = q
+    lp = post.m2lnpost(X)
+    scale = 2.38 ** 2 / d
+    prop = scale * C0
+    burn_samples = []
+
+    def step_block(nsteps, prop, store):
+        nonlocal X, lp
+        L = np.linalg.cholesky(prop)
+        acc = 0
+        out = np.empty((nsteps, n_chains, d)) if store else None
+        for t in range(nsteps):
+            Y = X + rng.standard_normal((n_chains, d)) @ L.T
+            lq = post.m2lnpost(Y)
+            u = rng.random(n_chains)
+            ok = np.log(u) < -0.5 * (lq - lp)
+            X = np.where(ok[:, None], Y, X)
+            lp = np.where(ok, lq, lp)
+            acc += ok.sum()
+            if store:
+                out[t] = X
+        return out, acc / (nsteps * n_chains)
+
+    half = n_burn // 2
+    b1, _ = step_block(half, prop, True)
+    prop = scale * np.cov(b1[half // 2:].reshape(-1, d).T) + 1e-12 * np.diag(np.diag(C0))
+    b2, _ = step_block(n_burn - half, prop, True)
+    prop = scale * np.cov(b2[(n_burn - half) // 4:].reshape(-1, d).T) + 1e-12 * np.diag(np.diag(C0))
+    S, acc = step_block(n_prod, prop, True)
+    S = np.transpose(S, (1, 0, 2))[:, ::thin, :]           # (chains, n, d)
+    return S, acc
+
+
+def chain_stats(S):
+    m, n, d = S.shape
+    rm1 = gelman_rubin(S)
+    ess = np.zeros(d)
+    for k in range(d):
+        ess[k] = sum(n / _autocorr_time(S[c, :, k]) for c in range(m))
+    flat = S.reshape(-1, d)
+    return {"mean": flat.mean(axis=0), "std": flat.std(axis=0, ddof=1), "R_minus_1": rm1, "ess": ess}
+
+
+# ----------------------------------------------------------------------------------------------- derived poly
+def poly_features(X):
+    """Full cubic in 3 standardized variables (20 terms)."""
+    X = np.atleast_2d(X)
+    a, b, c = X[:, 0], X[:, 1], X[:, 2]
+    one = np.ones_like(a)
+    return np.stack([one, a, b, c, a * a, b * b, c * c, a * b, a * c, b * c,
+                     a ** 3, b ** 3, c ** 3, a * a * b, a * a * c, b * b * a, b * b * c, c * c * a, c * c * b,
+                     a * b * c], axis=1)
+
+
+class DerivedPoly:
+    def __init__(self, center, scale, coefs):
+        self.center, self.scale, self.coefs = np.asarray(center), np.asarray(scale), coefs
+
+    def __call__(self, P3):
+        F = poly_features((np.atleast_2d(P3) - self.center) / self.scale)
+        return {k: F @ c for k, c in self.coefs.items()}
+
+    @classmethod
+    def fit(cls, center, scale, pts, vals):
+        F = poly_features((np.atleast_2d(pts) - center) / scale)
+        coefs = {}
+        for k in ("H0", "theta_star", "rd"):
+            y = np.array([v[k] for v in vals])
+            coefs[k] = np.linalg.lstsq(F, y, rcond=None)[0]
+        return cls(center, scale, coefs)

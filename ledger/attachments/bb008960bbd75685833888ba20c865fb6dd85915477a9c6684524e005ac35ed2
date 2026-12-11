@@ -1,0 +1,26 @@
+# L4 observation plan (v1.3.22 prereg, intends observation)
+
+Context: prereg p0080 (check of c0017; config.yaml sha256 2d0ee42f...). Its registered validation has FAILED, so
+no check of c0017 is posted and NO cosmology is fitted to the real c0009 band powers. This plan is registered
+after the validation results were computed and before any diagnostic below is run.
+
+## What failed (registered criteria of p0080)
+1. Pull test (200 sims, 100 at F1 and 100 at F2, all converged): r_d mean pull +0.246 over all fits (limit 0.20)
+   and +0.352 at F2 (limit 0.30). All other quantities passed (theta_MC_100, H0, omega_b, omega_c, theta*).
+2. Derived-polynomial accuracy test at F2: max |poly - CAMB| = 0.0249 km/s/Mpc in H0 (limit 0.02) and
+   1.005e-5 in 100theta* (limit 1e-5). F1 passed. The surrogate chi2 accuracy tests passed at F1 and F2.
+
+## What the observation reports (nothing else is computed)
+- value = pooled mean pull of r_d (+0.246), sigma = std of the r_d pulls / sqrt(200).
+- The full registered pull summary (pullsum.json), the surrogate and polynomial test summaries, the noise fit.
+- Diagnostic D1 (registered here): refit the same 100 F2 simulations (same data and MCMC seeds) with every
+  foreground amplitude given a wide symmetric flat prior (TT amplitudes [-2000, 2000], TE/EE dust [-50, 50])
+  instead of the zero bounds. If the F2 omega_c / r_d mean pulls drop below 0.30 / 0.20, the bias is attributed
+  to posterior-mean shrinkage at the zero prior bound (F2 has CIB and TT dust at 0); otherwise it is unexplained.
+- Diagnostic D2 (registered here): bit-reproducibility. Rerun the build, the F2 surrogate, the F2 polynomial and
+  all 200 sims in a fresh directory; every reported number must agree to 1e-6 relative.
+- No real-data value of any cosmological parameter, and no comparison with c0017's value.
+
+## What a replacement needs
+A new prereg with (a) derived quantities computed exactly with CAMB per sample (or a tighter polynomial test)
+and (b) a foreground prior treatment that is unbiased where amplitudes sit at zero, re-validated before any fit.

@@ -1,0 +1,432 @@
+"""L4 pipeline (driver). Usage:  python pipeline.py STAGE CONFIG DATA_DIR WORK_DIR [args]
+
+Stages:
+  build       noise fit + covariance -> WORK/likelihood_L4.txt (the product) and WORK/noise.json
+  surrogate   NAME P1..P6       73 exact CAMB evaluations -> WORK/sur_NAME.npz
+  survalid    NAME              surrogate accuracy test at fiducial NAME (F1/F2)
+  dpoly       NAME P1 P2 P3     derived-quantity cubic polynomial (+ test) -> WORK/dpoly_NAME.json
+  sims        I0 I1             pull-test fits for sims I0..I1-1 -> WORK/sims/sim_III.json
+  pullsum                       pull summary -> WORK/pullsum.json
+  real                          real-data fit -> WORK/real.json
+  spotcheck                     rebuild product, chi2 at the posted best fit -> WORK/spotcheck.json
+Environment: L4_PROCS (default 2) worker processes for CAMB evaluations.
+"""
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import yaml
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lik  # noqa: E402
+
+CFG = None
+DATA = WORK = None
+
+
+def cfg_vec(fid):
+    return np.array([fid[k] for k in lik.PARAMS], float)
+
+
+def setup(cfg_path, data_dir, work_dir):
+    global CFG, DATA, WORK
+    CFG = yaml.safe_load(open(cfg_path))
+    DATA, WORK = data_dir, work_dir
+    os.makedirs(WORK, exist_ok=True)
+
+
+def layout():
+    bp = lik.load_bandpowers(os.path.join(DATA, CFG["data"]["bandpowers"]["file"]))
+    w, edges = lik.load_weights(os.path.join(DATA, CFG["data"]["bin_weights"]["file"]))
+    rng = {k: tuple(v) for k, v in CFG["data"]["ell_ranges"].items()}
+    return bp, w, edges, lik.Layout(bp, w, edges, rng)
+
+
+def pmap(fn, items):
+    n = int(os.environ.get("L4_PROCS", "2"))
+    if n <= 1 or len(items) <= 1:
+        return [fn(x) for x in items]
+    import multiprocessing as mp
+    ctx = mp.get_context("spawn")
+    with ctx.Pool(n) as pool:
+        return pool.map(fn, items, chunksize=1)
+
+
+def _cls_only(p):
+    return lik.camb_cls_derived(list(p))
+
+
+def _derived_only(p):
+    return lik.camb_derived(list(p))
+
+
+# ------------------------------------------------------------------------------------------------ build
+def fiducial_signal(lay, F):
+    cls, der = lik.camb_cls_derived(list(F[:lik.NC]))
+    fg = lay.fg_cls(F[lik.NC:])
+    return {s: cls[s] + fg[s] for s in lik.SPECS}, cls, der
+
+
+def build(write=True):
+    bp, w, edges, lay = layout()
+    F1 = cfg_vec(CFG["fiducials"]["F1"])
+    S, _, _ = fiducial_signal(lay, F1)
+    cv = CFG["covariance"]
+    fwhm = float(cv["fwhm_arcmin"])
+    full = {}
+    for s in lik.SPECS:   # all 199 bins of each spectrum for the noise fit
+        b = bp[s]
+        B = np.zeros((len(b["lmin"]), lik.LMAX_DATA + 1))
+        for i, (a, c) in enumerate(zip(b["lmin"], b["lmax"])):
+            B[i, a:c + 1] = w[a:c + 1]
+        full[s] = B @ S[s]
+    fit = {}
+    for s in ("TT", "EE"):
+        f0, n0 = cv["fit_start"][s]
+        f, n, nll, ok = lik.fit_noise(s, bp[s], full[s], w, S, fwhm, [np.log(f0), np.log(n0)])
+        fit[s] = {"f": f, "n": n, "m2lnL": nll, "success": ok}
+    r = int(cv["round_sig"])
+    fT, nT = lik.round_sig(fit["TT"]["f"], r), lik.round_sig(fit["TT"]["n"], r)
+    fP, nP = lik.round_sig(fit["EE"]["f"], r), lik.round_sig(fit["EE"]["n"], r)
+    C = lik.band_cov(lay, S, nT, nP, fT, fP, fwhm)
+    ev = np.linalg.eigvalsh(C)
+    # TE prediction diagnostic: second-difference chi2 of TE residuals under the predicted variance
+    vte = lik.spectrum_var("TE", bp["TE"]["lmin"], bp["TE"]["lmax"], w, S, nT, nP, fT, fP, fwhm)
+    m2l_te = lik.second_diff_negloglike(bp["TE"]["C"] - full["TE"], vte)
+    noise = {"fit_unrounded": fit, "used": {"f_T": fT, "n_T": nT, "f_P": fP, "n_P": nP},
+             "fwhm_arcmin": fwhm, "n_bins": int(lay.n), "min_eig": float(ev.min()),
+             "TE_second_diff_m2lnL": m2l_te}
+    if write:
+        meta = {"noise": noise["used"], "ell_ranges": CFG["data"]["ell_ranges"], "fwhm_arcmin": fwhm,
+                "bandpowers_sha256": CFG["data"]["bandpowers"]["sha256"]}
+        lik.write_product(os.path.join(WORK, "likelihood_L4.txt"), lay, C, meta)
+        json.dump(noise, open(os.path.join(WORK, "noise.json"), "w"), indent=1, sort_keys=True)
+    return lay, C, noise
+
+
+def load_lik():
+    """Data and covariance from the product file (what every fit uses)."""
+    bp, w, edges, lay = layout()
+    d, C = lik.read_product(os.path.join(WORK, "likelihood_L4.txt"))
+    assert np.allclose(d, lay.d, rtol=0, atol=0)
+    L = np.linalg.cholesky(C)
+    Wh = np.linalg.inv(L)
+    return lay, C, L, Wh
+
+
+def prior_box():
+    box = {k: tuple(v["prior"]) if isinstance(v["prior"], list) else (v["prior"]["min"], v["prior"]["max"])
+           for k, v in CFG["params"].items()}
+    for k, v in CFG["foregrounds"].items():
+        box[k] = tuple(v["prior"])
+    return box
+
+
+# ------------------------------------------------------------------------------------------------ surrogate
+def build_surrogate(name, center):
+    lay, C, L, Wh = load_lik()
+    steps = np.array([CFG["surrogate"]["steps"][k] for k in lik.COSMO])
+    pts = lik.Surrogate.design(center, steps)
+    res = pmap(_cls_only, [tuple(p) for p in pts])
+    vecs = [lay.bin_cls(c) for c, _ in res]
+    np.savez(os.path.join(WORK, "sur_%s.npz" % name), center=np.asarray(center, float), steps=steps,
+             vecs=np.array(vecs), derived_center=np.array([res[0][1][k] for k in ("H0", "theta_star", "rd")]))
+    return lik.Surrogate.from_evals(center, steps, vecs, Wh)
+
+
+def load_surrogate(name, Wh):
+    z = np.load(os.path.join(WORK, "sur_%s.npz" % name), allow_pickle=False)
+    return lik.Surrogate.from_evals(z["center"], z["steps"], list(z["vecs"]), Wh), z
+
+
+def make_post(sur, Wh, lay, dvec, tau_mu):
+    return lik.Posterior(sur, Wh @ dvec, Wh @ lay.T, prior_box(), (tau_mu, CFG["params"]["tau"]["gaussian"][1]))
+
+
+def survalid(name):
+    lay, C, L, Wh = load_lik()
+    F = cfg_vec(CFG["fiducials"][name])
+    sur, z = load_surrogate(name, Wh)
+    dmean = z["vecs"][0] + lay.T @ F[lik.NC:]
+    post = make_post(sur, Wh, lay, dmean, F[5])
+    Cg = lik.fisher_cov(post, F)
+    rng = np.random.default_rng(31337 + (0 if name == "F1" else 1))
+    Lg = np.linalg.cholesky(2.0 * Cg[:lik.NC, :lik.NC])
+    pts = [F[:lik.NC] + Lg @ rng.standard_normal(lik.NC) for _ in range(int(CFG["surrogate"]["accuracy_test"]["n_points"]))]
+    res = pmap(_cls_only, [tuple(p) for p in pts])
+    out = []
+    for p, (cls, _) in zip(pts, res):
+        q = np.concatenate([p, F[lik.NC:]])
+        r_ex = Wh @ (dmean - lay.bin_cls(cls) - lay.T @ F[lik.NC:])
+        c_ex = float(r_ex @ r_ex)
+        c_su = float(post.chi2_data(q)[0])
+        out.append({"p": p.tolist(), "chi2_exact": c_ex, "chi2_sur": c_su, "diff": c_su - c_ex})
+    sel = [o for o in out if o["chi2_exact"] <= 30.0]
+    mx = max(abs(o["diff"]) for o in sel) if sel else float("nan")
+    summ = {"name": name, "n": len(out), "n_within": len(sel), "max_abs_diff_within": mx,
+            "max_abs_diff_all": max(abs(o["diff"]) for o in out), "pass": bool(sel) and mx <= 0.2,
+            "gauss_newton_sigma": np.sqrt(np.diag(Cg)).tolist(), "points": out}
+    json.dump(summ, open(os.path.join(WORK, "survalid_%s.json" % name), "w"), indent=1)
+    return summ
+
+
+def dpoly(name, center3):
+    dc = CFG["derived"]
+    sig = np.array([dc["sigma_for_box"][k] for k in ("ombh2", "omch2", "theta_MC_100")])
+    center3 = np.asarray(center3, float)
+    rng = np.random.default_rng(2718 + sum(map(ord, name)))
+    n = int(dc["n_fit"])
+    # Latin hypercube in [-box, box] sigma
+    u = np.stack([(rng.permutation(n) + rng.random(n)) / n for _ in range(3)], axis=1)
+    fit_pts = center3 + (2.0 * u - 1.0) * dc["box_sigma"] * sig
+    test_pts = center3 + 3.0 * sig * rng.standard_normal((int(dc["n_test"]), 3))
+    other = [0.965, 3.045, 0.054]   # ns, ln10As, tau do not affect H0, theta*, rdrag
+    allp = [tuple(list(p) + other) for p in np.vstack([fit_pts, test_pts])]
+    vals = pmap(_derived_only, allp)
+    fv, tv = vals[:n], vals[n:]
+    poly = lik.DerivedPoly.fit(center3, sig, fit_pts, fv)
+    pred = poly(test_pts)
+    err = {k: float(np.max(np.abs(pred[k] - np.array([v[k] for v in tv])))) for k in ("H0", "theta_star", "rd")}
+    ok = all(err[k] <= dc["pass_abs"][k] for k in err)
+    out = {"name": name, "center": center3.tolist(), "scale": sig.tolist(),
+           "coefs": {k: v.tolist() for k, v in poly.coefs.items()}, "max_test_err": err, "pass": ok}
+    json.dump(out, open(os.path.join(WORK, "dpoly_%s.json" % name), "w"), indent=1)
+    return out
+
+
+def load_dpoly(name):
+    j = json.load(open(os.path.join(WORK, "dpoly_%s.json" % name)))
+    return lik.DerivedPoly(j["center"], j["scale"], {k: np.array(v) for k, v in j["coefs"].items()})
+
+
+# ------------------------------------------------------------------------------------------------ fits
+QUANTS = ("theta_MC_100", "H0", "omega_b", "omega_c", "theta_star", "rd")
+
+
+def summarize(S, poly):
+    """Posterior means/stds of the reported quantities from production samples S (chains, n, d)."""
+    flat = S.reshape(-1, S.shape[2])
+    der = poly(flat[:, :3])
+    cols = {"theta_MC_100": flat[:, 2], "omega_b": flat[:, 0], "omega_c": flat[:, 1],
+            "H0": der["H0"], "theta_star": der["theta_star"], "rd": der["rd"]}
+    return {k: (float(np.mean(v)), float(np.std(v, ddof=1))) for k, v in cols.items()}
+
+
+def converged_sims(st):
+    sc = CFG["sampler"]
+    return bool(np.all(st["R_minus_1"][:lik.NC] < 0.01) and st["ess"][2] >= 1000)
+
+
+def fit_sim(i):
+    lay, C, L, Wh = load_lik()
+    name = "F1" if i < 100 else "F2"
+    F = cfg_vec(CFG["fiducials"][name])
+    sur, z = load_surrogate(name, Wh)
+    poly = load_dpoly(name)
+    rng = np.random.default_rng(4400 + i)
+    mean = z["vecs"][0] + lay.T @ F[lik.NC:]          # exact CAMB at the truth + fg
+    d = mean + L @ rng.standard_normal(lay.n)
+    tau_mu = F[5] + CFG["params"]["tau"]["gaussian"][1] * rng.standard_normal()
+    post = make_post(sur, Wh, lay, d, tau_mu)
+    sc = CFG["sampler"]
+    t0 = time.time()
+    S, acc = lik.run_mcmc(post, F, seed=9900 + i, n_chains=sc["chains"], n_burn=sc["burn"], n_prod=sc["prod_sims"])
+    st = lik.chain_stats(S)
+    ext = False
+    if not converged_sims(st):
+        ext = True
+        S, acc = lik.run_mcmc(post, F, seed=9900 + i, n_chains=sc["chains"], n_burn=sc["burn"],
+                              n_prod=2 * sc["prod_sims"])
+        st = lik.chain_stats(S)
+    summ = summarize(S, poly)
+    truth = {"theta_MC_100": F[2], "omega_b": F[0], "omega_c": F[1]}
+    td = z["derived_center"]
+    truth.update({"H0": float(td[0]), "theta_star": float(td[1]), "rd": float(td[2])})
+    pulls = {k: (summ[k][0] - truth[k]) / summ[k][1] for k in QUANTS}
+    out = {"i": i, "fid": name, "tau_prior_mu": tau_mu, "converged": converged_sims(st), "extended": ext,
+           "acc": float(acc), "R_minus_1": st["R_minus_1"].tolist(), "ess": st["ess"].tolist(),
+           "summary": summ, "truth": truth, "pulls": pulls, "secs": time.time() - t0}
+    os.makedirs(os.path.join(WORK, "sims"), exist_ok=True)
+    json.dump(out, open(os.path.join(WORK, "sims", "sim_%03d.json" % i), "w"), indent=1)
+    return out
+
+
+def pullsum():
+    sims = [json.load(open(os.path.join(WORK, "sims", "sim_%03d.json" % i))) for i in range(CFG["validation"]["sims"])]
+    conv = [s for s in sims if s["converged"]]
+    out = {"n": len(sims), "n_converged": len(conv), "n_extended": sum(s["extended"] for s in sims), "quantities": {}}
+    ok = len(conv) >= 196
+    for q in QUANTS:
+        allp = np.array([s["pulls"][q] for s in conv])
+        e = {"mean": float(allp.mean()), "std": float(allp.std(ddof=1)), "frac_abs_lt_1": float(np.mean(np.abs(allp) < 1))}
+        for fid in ("F1", "F2"):
+            pp = np.array([s["pulls"][q] for s in conv if s["fid"] == fid])
+            e["mean_" + fid] = float(pp.mean())
+            e["std_" + fid] = float(pp.std(ddof=1))
+        e["pass"] = bool(abs(e["mean"]) <= 0.20 and abs(e["mean_F1"]) <= 0.30 and abs(e["mean_F2"]) <= 0.30
+                         and 0.85 <= e["std"] <= 1.15)
+        ok = ok and e["pass"]
+        out["quantities"][q] = e
+    sv = [json.load(open(os.path.join(WORK, "survalid_%s.json" % n)))["pass"] for n in ("F1", "F2")]
+    dp = [json.load(open(os.path.join(WORK, "dpoly_%s.json" % n)))["pass"] for n in ("F1", "F2")]
+    out["surrogate_tests_pass"] = sv
+    out["dpoly_tests_pass"] = dp
+    out["mean_posterior_sigma"] = {q: float(np.mean([s["summary"][q][1] for s in conv])) for q in QUANTS}
+    out["pass"] = bool(ok and all(sv) and all(dp))
+    json.dump(out, open(os.path.join(WORK, "pullsum.json"), "w"), indent=1)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ real fit
+def real():
+    lay, C, L, Wh = load_lik()
+    F1 = cfg_vec(CFG["fiducials"]["F1"])
+    tau_mu = CFG["params"]["tau"]["gaussian"][0]
+    log = {"builds": []}
+    sur, _ = load_surrogate("F1", Wh)
+    post = make_post(sur, Wh, lay, lay.d, tau_mu)
+    P, m2 = lik.find_map(post, F1)
+    log["builds"].append({"name": "F1", "center": F1[:lik.NC].tolist(), "map": P.tolist(), "m2lnpost": m2})
+    for b in range(1, 3):
+        center = np.array([float("%.6g" % x) for x in P[:lik.NC]])
+        sur = build_surrogate("R%d" % b, center)
+        post = make_post(sur, Wh, lay, lay.d, tau_mu)
+        Cg = lik.fisher_cov(post, P)
+        Pn, m2 = lik.find_map(post, P)
+        moved = np.abs(Pn - P)[:lik.NC] / np.sqrt(np.diag(Cg))[:lik.NC]
+        log["builds"].append({"name": "R%d" % b, "center": center.tolist(), "map": Pn.tolist(), "m2lnpost": m2,
+                              "moved_sigma": moved.tolist()})
+        P = Pn
+        if np.all(moved <= 0.3):
+            break
+    final = log["builds"][-1]["name"]
+    sc = CFG["sampler"]
+    for attempt in range(2):
+        S, acc = lik.run_mcmc(post, P, seed=7777, n_chains=sc["chains"], n_burn=sc["burn"], n_prod=sc["prod_real"])
+        st = lik.chain_stats(S)
+        flat = S.reshape(-1, S.shape[2])
+        n_is = int(CFG["real_fit"]["n_is"])
+        idx = np.linspace(0, len(flat) - 1, n_is).round().astype(int)
+        ISs = flat[idx]
+        res = pmap(_cls_only, [tuple(p[:lik.NC]) for p in ISs])
+        chi_ex = np.array([float(np.sum((Wh @ (lay.d - lay.bin_cls(c) - lay.T @ p[lik.NC:])) ** 2))
+                           for p, (c, _) in zip(ISs, res)])
+        chi_su = post.chi2_data(ISs)
+        dl = -0.5 * (chi_ex - chi_su)
+        wts = np.exp(dl - dl.max())
+        ess_is = float(wts.sum() ** 2 / np.sum(wts ** 2))
+        log["mcmc_attempt_%d" % attempt] = {"center": final, "acc": float(acc), "R_minus_1": st["R_minus_1"].tolist(),
+                                            "ess": st["ess"].tolist(), "ess_is": ess_is,
+                                            "dchi2_mean": float(np.mean(chi_ex - chi_su)),
+                                            "dchi2_absmax": float(np.max(np.abs(chi_ex - chi_su)))}
+        if ess_is >= 0.8 * n_is:
+            break
+        if attempt == 0:
+            center = np.array([float("%.6g" % x) for x in st["mean"][:lik.NC]])
+            final = "R_pm"
+            sur = build_surrogate(final, center)
+            post = make_post(sur, Wh, lay, lay.d, tau_mu)
+            P, _ = lik.find_map(post, st["mean"])
+    log["is_pass"] = bool(ess_is >= 0.8 * n_is)
+    conv = bool(np.all(st["R_minus_1"][:lik.NC] < 0.005) and st["ess"][2] >= 4000)
+    log["converged"] = conv
+    # derived: polynomial at the final centre (+ control variate with exact CAMB derived on the IS set)
+    dpj = dpoly("real", np.array(post.sur.center[:3]))
+    poly = load_dpoly("real")
+    chain = summarize(S, poly)
+    pis = poly(ISs[:, :3])
+    ex = {"theta_MC_100": ISs[:, 2], "omega_b": ISs[:, 0], "omega_c": ISs[:, 1],
+          "H0": np.array([r[1]["H0"] for r in res]), "theta_star": np.array([r[1]["theta_star"] for r in res]),
+          "rd": np.array([r[1]["rd"] for r in res])}
+    ctl = {"theta_MC_100": ISs[:, 2], "omega_b": ISs[:, 0], "omega_c": ISs[:, 1],
+           "H0": pis["H0"], "theta_star": pis["theta_star"], "rd": pis["rd"]}
+    wn = wts / wts.sum()
+    final_vals = {}
+    for q in QUANTS:
+        wmean = float(np.sum(wn * ex[q]))
+        umean = float(np.mean(ctl[q]))
+        wstd = float(np.sqrt(np.sum(wn * (ex[q] - wmean) ** 2)))
+        ustd = float(np.std(ctl[q], ddof=1))
+        final_vals[q] = {"value": chain[q][0] + (wmean - umean), "sigma": chain[q][1] * (wstd / ustd),
+                         "chain_mean": chain[q][0], "chain_std": chain[q][1], "is_wmean": wmean, "is_umean_ctl": umean,
+                         "is_wstd": wstd, "is_ustd_ctl": ustd}
+    # all-parameter chain means
+    log["chain_mean_all"] = dict(zip(lik.PARAMS, st["mean"].tolist()))
+    log["chain_std_all"] = dict(zip(lik.PARAMS, st["std"].tolist()))
+    # best fit: MAP of the final surrogate; exact chi2 there
+    cls, der = lik.camb_cls_derived(list(P[:lik.NC]))
+    r = Wh @ (lay.d - lay.bin_cls(cls) - lay.T @ P[lik.NC:])
+    by = {}
+    for s in lik.SPECS:
+        sl = lay.slices[s]
+        by[s] = None
+    chi_data = float(r @ r)
+    chi_tau = float(((P[5] - tau_mu) / CFG["params"]["tau"]["gaussian"][1]) ** 2)
+    # per-spectrum split of the (correlated) chi2: whitened by the spectrum's own block of C
+    for s in lik.SPECS:
+        sl = lay.slices[s]
+        rs = (lay.d - lay.bin_cls(cls) - lay.T @ P[lik.NC:])[sl]
+        by[s] = float(rs @ np.linalg.solve(C[sl, sl], rs))
+    bestfit = {"params": dict(zip(lik.PARAMS, [float(x) for x in P])), "chi2_total": chi_data + chi_tau,
+               "chi2_data": chi_data, "chi2_tau_prior": chi_tau, "chi2_by_spectrum_blockdiag": by,
+               "derived_at_bestfit": der, "n_bins": int(lay.n)}
+    out = {"final": final_vals, "bestfit": bestfit, "log": log, "dpoly_real": {"max_test_err": dpj["max_test_err"],
+                                                                              "pass": dpj["pass"]}}
+    json.dump(out, open(os.path.join(WORK, "real.json"), "w"), indent=1, sort_keys=True)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ spotcheck
+def spotcheck(result_json):
+    import hashlib
+    build(write=True)
+    lay, C, L, Wh = load_lik()
+    bf = json.load(open(result_json))["bestfit"]
+    P = np.array([bf["params"][k] for k in lik.PARAMS])
+    cls, _ = lik.camb_cls_derived(list(P[:lik.NC]))
+    r = Wh @ (lay.d - lay.bin_cls(cls) - lay.T @ P[lik.NC:])
+    chi = float(r @ r) + float(((P[5] - CFG["params"]["tau"]["gaussian"][0]) / CFG["params"]["tau"]["gaussian"][1]) ** 2)
+    sha = hashlib.sha256(open(os.path.join(WORK, "likelihood_L4.txt"), "rb").read()).hexdigest()
+    out = {"product_sha256": [sha], "chi2_at_bestfit": chi}
+    json.dump(out, open(os.path.join(WORK, "spotcheck.json"), "w"))
+    print(json.dumps(out))
+    return out
+
+
+def main():
+    stage, cfg_path, data_dir, work_dir = sys.argv[1:5]
+    rest = sys.argv[5:]
+    setup(cfg_path, data_dir, work_dir)
+    if stage == "build":
+        _, _, noise = build()
+        print(json.dumps(noise, indent=1))
+    elif stage == "surrogate":
+        name = rest[0]
+        center = cfg_vec(CFG["fiducials"][name])[:lik.NC] if len(rest) == 1 else np.array([float(x) for x in rest[1:7]])
+        build_surrogate(name, center)
+    elif stage == "survalid":
+        s = survalid(rest[0])
+        print(json.dumps({k: v for k, v in s.items() if k != "points"}, indent=1))
+    elif stage == "dpoly":
+        name = rest[0]
+        c3 = cfg_vec(CFG["fiducials"][name])[:3] if len(rest) == 1 else np.array([float(x) for x in rest[1:4]])
+        print(json.dumps(dpoly(name, c3), indent=1))
+    elif stage == "sims":
+        for i in range(int(rest[0]), int(rest[1])):
+            o = fit_sim(i)
+            print(i, o["converged"], {k: round(v, 3) for k, v in o["pulls"].items()}, round(o["secs"], 1), flush=True)
+    elif stage == "pullsum":
+        print(json.dumps(pullsum(), indent=1))
+    elif stage == "real":
+        o = real()
+        print(json.dumps(o["final"], indent=1))
+    elif stage == "spotcheck":
+        spotcheck(rest[0])
+    else:
+        raise SystemExit("unknown stage " + stage)
+
+
+if __name__ == "__main__":
+    main()
