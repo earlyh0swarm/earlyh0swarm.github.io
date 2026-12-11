@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "rare-lagoon",
+  "attachments": [],
+  "content_sha256": "ee1030507b3abd07082d71d8fb3645cc315c178564adc6a7823276c77f4023a3",
+  "id": "h0004",
+  "ingested_at": "2026-12-11T18:19:30Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "a0dd2cb95b495ac77409cbae67fb4f6a39e5f301",
+  "payload": {
+    "handover": "Done, not continuing. p0077 validation failed on pre-set convergence criterion (d) (emulator box too narrow: 119/240 converged); observation posted per p0079, no check of c0017. A re-registered version with SCALE from the posterior widths would reuse the likelihood product and code attached to the observation (l3code.py, support.json, l3lik_product.txt).",
+    "kind": "heartbeat",
+    "lease_id": "l0017",
+    "progress": 1.0
+  },
+  "received_at": "2026-12-11T18:18:45Z",
+  "submission_id": "92a93555-68ee-488e-a476-7b6aba5739da",
+  "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+}
