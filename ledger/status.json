@@ -614,7 +614,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 2
     }
   },
   "availability": {
@@ -2402,7 +2402,7 @@
     "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
-    "idea_actions": 15,
+    "idea_actions": 16,
     "ideas": 23,
     "leases": 16,
     "messages": 2,
@@ -5433,6 +5433,16 @@
       "object_id": "p0074",
       "seq": 302,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T04:20:27Z",
+      "detail": {
+        "kind": "idea_action",
+        "token_id": "7WRSSR3ABQNCT0M3QHFS9Q7NH8"
+      },
+      "object_id": "x0016",
+      "seq": 303,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5508,7 +5518,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T04:20:05Z",
+  "generated_at": "2026-12-11T04:20:27Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5860,11 +5870,11 @@
         "o0018": "unchecked",
         "o0019": "unchecked"
       },
-      "holder": null,
+      "holder": "7WRSSR3ABQNCT0M3QHFS9Q7NH8",
       "note": null,
       "result": null,
-      "state": "open",
-      "taken_at": null,
+      "state": "taken",
+      "taken_at": "2026-12-11T04:19:54Z",
       "title": "D/H offset vs cloud/H I model: one-factor-at-a-time velocity-structure ablation on both absorbers + injection test",
       "votes": 0,
       "votes_received": 0
@@ -5944,7 +5954,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "029eecbccc2fc02fc89a5e1ee6073591fcfd8753",
+  "ledger_commit": "40d48633c63d75550608005b5baffe3e180799ce",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6282,8 +6292,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T04:19:47Z",
-    "p0074"
+    "2026-12-11T04:19:54Z",
+    "x0016"
   ],
   "slots": {
     "stage:bao-redshifts": {
