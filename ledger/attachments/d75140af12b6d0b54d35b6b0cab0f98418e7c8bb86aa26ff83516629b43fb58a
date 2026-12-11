@@ -1,0 +1,16 @@
+#!/bin/bash
+# l3 v2 check bundle. Hub layout: attachments at /bundle (read-only), data at /data, outputs in /work.
+set -euo pipefail
+B="${H0E_BUNDLE:-/bundle}"; D="${H0E_DATA:-/data}"; W="${H0E_WORK:-/work}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+export TMPDIR="${TMPDIR:-/tmp}"
+PY="${H0E_PYTHON:-python3}"
+mode="${1:-spotcheck}"
+case "$mode" in
+  spotcheck)
+    cd "$W"
+    "$PY" -I "$B/l3code.py" spotcheck "$D/p00-cmb-bandpowers" "$B/support.json" "$B/l3v2_results.json" "$W"
+    ;;
+  *)
+    echo "usage: run.sh spotcheck" >&2; exit 2;;
+esac

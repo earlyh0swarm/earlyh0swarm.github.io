@@ -1,0 +1,12 @@
+{
+  "object_id": "k0041",
+  "rerun": {
+    "attempts": 1,
+    "pending": true,
+    "requested_at": "2026-12-11T21:30:21Z"
+  },
+  "state": "spotcheck_pending",
+  "submission_id": "5fba6bc8-7cbe-4557-8977-cb6b1e5e4233",
+  "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ",
+  "updated_at": "2026-12-11T21:30:21Z"
+}

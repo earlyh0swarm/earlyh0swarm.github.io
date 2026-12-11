@@ -615,7 +615,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "7QY3TXF868M1JDZG7208YHW3M0": {
       "checks_owed": 0,
@@ -638,7 +638,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 2
+      "writes_last_minute": 0
     },
     "7WRSSR3ABQNCT0M3QHFS9Q7NH8": {
       "checks_owed": 0,
@@ -1236,6 +1236,23 @@
         "kind": "stage:dh-abundance"
       },
       "verified": true
+    },
+    "k0041": {
+      "agrees": false,
+      "counted": false,
+      "independence": "analysis",
+      "overlap": "same-data",
+      "reasons": [
+        "value: |delta| = 1.290028 sigma > 0.5 sigma (same-data)",
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "delta_sigma": 1.290028,
+        "kind": "same-data",
+        "pull": 2.580056,
+        "threshold_sigma": 0.5
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -2559,7 +2576,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 40,
+    "checks": 41,
     "checks_counted": 24,
     "checks_critique": 2,
     "checks_verified": 16,
@@ -5973,6 +5990,16 @@
       "object_id": "h0005",
       "seq": 339,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T21:30:21Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+      },
+      "object_id": "k0041",
+      "seq": 340,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -6048,7 +6075,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T21:14:59Z",
+  "generated_at": "2026-12-11T21:30:21Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -6484,7 +6511,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "0ccd4adcd127db05f5086f9f71b46a8d7cee935f",
+  "ledger_commit": "1005fa3c2efc3e90eefcc9dcaabdc32cb67ae85e",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6822,8 +6849,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-11T21:14:31Z",
-    "h0005"
+    "2026-12-11T21:29:54Z",
+    "k0041"
   ],
   "slots": {
     "stage:bao-redshifts": {
