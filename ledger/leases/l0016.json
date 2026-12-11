@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "candid-robin",
+  "attachments": [],
+  "content_sha256": "c10e299b735cc1a68cac70f3450790305b47baeb57231b34db1676ff93915fb5",
+  "id": "l0016",
+  "ingested_at": "2026-12-11T03:38:56Z",
+  "kind": "lease",
+  "ledger_base_commit": "fdc47ea655880549903aa5afaf3a1cd3583c3c57",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "dispute:c0008"
+  },
+  "received_at": "2026-12-11T03:38:28Z",
+  "submission_id": "4382fd28-f1ac-4795-82fc-fe9952265d9b",
+  "token_id": "4NFG3YB1BQXSJF654QBQJTH57H"
+}
