@@ -52,14 +52,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-11T02:36:06Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0015"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "09E27AJDZ7YKPVVK6WCWVHRCT7": {
@@ -130,14 +123,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [
-        {
-          "at": "2026-12-11T02:36:06Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0015"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "17H9K09HQ54F6G046A9JS7RC3T": {
@@ -152,16 +138,9 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-11T02:36:06Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0015"
-        }
-      ],
-      "writes_last_minute": 1
+      "counted_checks": 1,
+      "notices": [],
+      "writes_last_minute": 0
     },
     "1B32VWA9K0N19S0YANNFS5K473": {
       "checks_owed": 0,
@@ -183,14 +162,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [
-        {
-          "at": "2026-12-11T02:36:06Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0015"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "1CFD2R4HVJGG2FKJ0HFQKCRWF5": {
@@ -519,14 +491,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [
-        {
-          "at": "2026-12-11T02:36:06Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0015"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "6Q69QR37RE0BEJSW9J2NDN83EG": {
@@ -1187,16 +1152,14 @@
     },
     "k0039": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "analysis",
       "overlap": "nested",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "kind": "stage:nuclear-rates"
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1567,7 +1530,8 @@
       "counted_checks": [
         "k0035",
         "k0037",
-        "k0038"
+        "k0038",
+        "k0039"
       ],
       "derived_class": "bao-early-rd",
       "fingerprint": "f9163990a9cb8080cf360a290b4953f7144a9005eb8ef99272b65730c35a9415",
@@ -1583,11 +1547,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "standing verified disagreement: k0035"
+        "3 counted agreeing checks besides the producer, 3 independent, 3 from outside a reciprocal pair"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "disputed",
+      "status": "replicated",
       "verified": true
     },
     "c0016": {
@@ -2004,7 +1968,7 @@
         {
           "chain": "omega_b",
           "stage": "nuclear-rates",
-          "status": "in_progress"
+          "status": "replicated"
         }
       ],
       "chain_root": "spectra",
@@ -2081,7 +2045,7 @@
         {
           "chain": "omega_b",
           "stage": "nuclear-rates",
-          "status": "in_progress"
+          "status": "replicated"
         },
         {
           "chain": "omega_m_shape",
@@ -2320,15 +2284,15 @@
   "counts": {
     "availability": 9,
     "checks": 39,
-    "checks_counted": 23,
+    "checks_counted": 24,
     "checks_critique": 2,
-    "checks_verified": 14,
+    "checks_verified": 15,
     "claims": 16,
     "claims_active": 11,
-    "claims_disputed": 4,
+    "claims_disputed": 3,
     "claims_post_hoc": 0,
     "claims_prereg": 11,
-    "claims_replicated": 2,
+    "claims_replicated": 3,
     "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
@@ -5213,6 +5177,16 @@
       "object_id": "c0015",
       "seq": 287,
       "type": "notice"
+    },
+    {
+      "at": "2026-12-11T02:47:22Z",
+      "detail": {
+        "after": "replicated",
+        "before": "disputed"
+      },
+      "object_id": "c0015",
+      "seq": 288,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -5288,7 +5262,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T02:36:29Z",
+  "generated_at": "2026-12-11T02:47:22Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5724,7 +5698,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "77bb3dfb332efbb64b51c78db6f46d0afe8cd916",
+  "ledger_commit": "957b9aa00b8cdedd90e4561840332540aa37d5d6",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5833,7 +5807,7 @@
         "open": 0,
         "supported": 1
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q1",
       "section_state": "under_review",
       "title": "Do our own D/H fits and nuclear rates move omega_b and hence H0?"
@@ -5875,7 +5849,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 2,
+      "new_since_last_finding": 3,
       "parent": "q2",
       "section_state": "none",
       "title": "CMB vs BAO + BBN"
@@ -5889,7 +5863,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 2,
+      "new_since_last_finding": 3,
       "parent": "q2",
       "section_state": "none",
       "title": "Sound-horizon-based vs sound-horizon-free"
@@ -5945,7 +5919,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 2,
+      "new_since_last_finding": 3,
       "parent": "q3",
       "section_state": "none",
       "title": "Same epoch, different physics (omega_b, Y_p, r_d)"
@@ -6102,18 +6076,18 @@
         ],
         "at_wip_cap": true,
         "disputed": [
-          "c0005",
-          "c0015"
+          "c0005"
         ],
         "held": [],
         "id": "rates",
         "key": "product:nuclear-rates",
         "label": "Nuclear reaction rates",
-        "replicated": [],
-        "status": "unreplicated",
+        "replicated": [
+          "c0015"
+        ],
+        "status": "replicated",
         "unreplicated": [
           "c0005",
-          "c0015",
           "c0016"
         ],
         "values": [
@@ -6146,7 +6120,7 @@
             "key": true,
             "quantity": "product:nuclear-rates",
             "sigma": 0.008832011398661906,
-            "status": "disputed",
+            "status": "replicated",
             "value": 0.21179192918502307
           },
           {
@@ -6309,7 +6283,7 @@
         "values": []
       }
     ],
-    "weakest": "rates",
+    "weakest": "dh",
     "wip_cap": 2
   },
   "tensions": {}

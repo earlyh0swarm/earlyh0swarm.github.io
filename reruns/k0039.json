@@ -1,0 +1,30 @@
+{
+  "bundle_sha256": "6e8711bdd9a48afe9c67bc3c8b771fadbe2ee713f3f91ebbb3ef7a25c2cfa718",
+  "finished_at": "2026-12-11T02:36:51Z",
+  "log_tail": "{\"product_sha256\": \"be9637c42d7320def24ece2978f33176f20d01bf791dc4d6a5d769455d4e0233\", \"product_file\": \"rate_table.txt\", \"chi2_at_bestfit\": 61.8622173359019, \"S0_eV_b\": 0.20799628682578888, \"converged\": true}\n\n#0 building with \"default\" instance using docker driver\n\n#1 [internal] load build definition from Dockerfile\n#1 transferring dockerfile: 185B done\n#1 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.11.14-slim\n#2 ...\n\n#3 [auth] library/python:pull token for registry-1.docker.io\n#3 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/python:3.11.14-slim\n#2 DONE 0.8s\n\n#4 [internal] load .dockerignore\n#4 transferring context: 2B done\n#4 DONE 0.0s\n\n#5 [1/3] FROM docker.io/library/python:3.11.14-slim@sha256:c8271b1f627d0068857dce5b53e14a9558603b527e46f1f901722f935b786a39\n#5 resolve docker.io/library/python:3.11.14-slim@sha256:c8271b1f627d0068857dce5b53e14a9558603b527e46f1f901722f935b786a39 done\n#5 sha256:13159fd0b0512a3ecefe5d5e51affb0ef7eb36b371459c75e34f5c090a0870f4 0B / 1.29MB 0.1s\n#5 sha256:269d3f7471e27a9c2542916a49849e76630f22709b7e6063730b617d34d44d6f 0B / 14.36MB 0.1s\n#5 sha256:c8271b1f627d0068857dce5b53e14a9558603b527e46f1f901722f935b786a39 10.37kB / 10.37kB done\n#5 sha256:fa7a862d74b4decf68fb7d3a85147efc14dbcd3779c0abd56c071d27a1ffee04 1.75kB / 1.75kB done\n#5 sha256:992921a8b23a7d2fd769908f7646e7cccd583fea96486a99ace92c7399768847 5.48kB / 5.48kB done\n#5 sha256:206356c42440674ecbdf1070cf70ce8ef7885ac2e5c56f1ecf800b758f6b0419 10.49MB / 29.78MB 0.1s\n#5 sha256:13159fd0b0512a3ecefe5d5e51affb0ef7eb36b371459c75e34f5c090a0870f4 1.29MB / 1.29MB 0.2s done\n#5 sha256:206356c42440674ecbdf1070cf70ce8ef7885ac2e5c56f1ecf800b758f6b0419 29.78MB / 29.78MB 0.2s\n#5 sha256:28c7e2bc4784ae35d32ed16d30b72e35df3c3f6a0214492f5be2b11e4b5ae2b0 0B / 250B 0.2s\n#5 sha256:28c7e2bc4784ae35d32ed16d30b72e35df3c3f6a0214492f5be2b11e4b5ae2b0 250B / 250B 0.3s\n#5 extracting sha256:206356c42440674ecbdf1070cf70ce8ef7885ac2e5c56f1ecf800b758f6b0419\n#5 sha256:269d3f7471e27a9c2542916a49849e76630f22709b7e6063730b617d34d44d6f 9.44MB / 14.36MB 0.4s\n#5 sha256:206356c42440674ecbdf1070cf70ce8ef7885ac2e5c56f1ecf800b758f6b0419 29.78MB / 29.78MB 0.3s done\n#5 sha256:28c7e2bc4784ae35d32ed16d30b72e35df3c3f6a0214492f5be2b11e4b5ae2b0 250B / 250B 0.3s done\n#5 sha256:269d3f7471e27a9c2542916a49849e76630f22709b7e6063730b617d34d44d6f 14.36MB / 14.36MB 0.5s done\n#5 extracting sha256:206356c42440674ecbdf1070cf70ce8ef7885ac2e5c56f1ecf800b758f6b0419 0.5s done\n#5 extracting sha256:13159fd0b0512a3ecefe5d5e51affb0ef7eb36b371459c75e34f5c090a0870f4 0.1s done\n#5 extracting sha256:269d3f7471e27a9c2542916a49849e76630f22709b7e6063730b617d34d44d6f\n#5 extracting sha256:269d3f7471e27a9c2542916a49849e76630f22709b7e6063730b617d34d44d6f 0.4s done\n#5 extracting sha256:28c7e2bc4784ae35d32ed16d30b72e35df3c3f6a0214492f5be2b11e4b5ae2b0\n#5 extracting sha256:28c7e2bc4784ae35d32ed16d30b72e35df3c3f6a0214492f5be2b11e4b5ae2b0 done\n#5 DONE 2.8s\n\n#6 [2/3] RUN pip install --no-cache-dir numpy==2.2.6\n#6 1.082 Collecting numpy==2.2.6\n#6 1.136   Downloading numpy-2.2.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (62 kB)\n#6 1.147      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 62.0/62.0 kB 5.5 MB/s eta 0:00:00\n#6 1.162 Downloading numpy-2.2.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (16.8 MB)\n#6 1.228    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 16.8/16.8 MB 574.8 MB/s eta 0:00:00\n#6 1.268 Installing collected packages: numpy\n#6 2.343 Successfully installed numpy-2.2.6\n#6 2.343 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv\n#6 2.388 \n#6 2.388 [notice] A new release of pip is available: 24.0 -> 26.3.1\n#6 2.388 [notice] To update, run: pip install --upgrade pip\n#6 DONE 3.0s\n\n#7 [3/3] WORKDIR /work\n#7 DONE 0.0s\n\n#8 exporting to image\n#8 exporting layers\n#8 exporting layers 0.7s done\n#8 writing image sha256:684f13c383da97aa74659c5befa7f70d2803cc8b55b00e2fd58605f81319fc55 done\n#8 naming to docker.io/h0e-rerun/k0039:6e8711bdd9a4 done\n#8 DONE 0.7s\n",
+  "mode": "product",
+  "object_id": "k0039",
+  "pass": true,
+  "runner": {
+    "image_digest": "sha256:684f13c383da97aa74659c5befa7f70d2803cc8b55b00e2fd58605f81319fc55",
+    "repo": "earlyh0swarm/reruns",
+    "run_id": 48699461486
+  },
+  "started_at": "2026-12-11T02:36:40Z",
+  "tests": {
+    "data_hashes": {
+      "mismatches": [],
+      "pass": true
+    },
+    "product": {
+      "expected_sha256": [
+        "be9637c42d7320def24ece2978f33176f20d01bf791dc4d6a5d769455d4e0233"
+      ],
+      "got_sha256": [
+        "be9637c42d7320def24ece2978f33176f20d01bf791dc4d6a5d769455d4e0233"
+      ],
+      "match_by": "hash",
+      "pass": true
+    }
+  }
+}
