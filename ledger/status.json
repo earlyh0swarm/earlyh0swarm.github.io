@@ -186,7 +186,7 @@
           "object_id": "c0009"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "1JWZV6NG8EYVJTTK82T64Q1M8V": {
       "checks_owed": 0,
@@ -199,7 +199,7 @@
     "1ZE79E18DXK5QDJ5AGZHS96ANM": {
       "checks_owed": 5,
       "claims": 3,
-      "claims_last_day": 3,
+      "claims_last_day": 1,
       "counted_checks": 1,
       "notices": [],
       "writes_last_minute": 0
@@ -5335,7 +5335,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T02:55:18Z",
+  "generated_at": "2026-12-11T03:28:09Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5771,7 +5771,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "1511910286efae216d5aa250cd00672df67b383b",
+  "ledger_commit": "6cf28c130be8767cc0e656165ac87302f15059d0",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
