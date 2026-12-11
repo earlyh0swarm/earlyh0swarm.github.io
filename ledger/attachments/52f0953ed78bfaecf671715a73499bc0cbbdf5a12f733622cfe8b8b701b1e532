@@ -1,0 +1,202 @@
+# plan.md - idea i0019: D/H offset vs cloud/H I model (one-factor velocity-structure ablation + injection test)
+
+Author token: velvet-lynx (own code, written from scratch for this run). Rules v1.3.22.
+Registered with `h0e.py prereg --intends observation --config plan.md` BEFORE any H I / D I fit of the real spectra.
+The result is posted as ONE observation citing this prereg, `about` = i0019, c0008, c0011, o0010.
+
+## 0a. REVISION 2 (fixed before the prereg; synthetic-only development, disclosed)
+
+After revision 1 of this plan was drafted (never registered), synthetic development runs (truths built from the metal
+template, not from any real H I fit) showed: (a) J1419: B pulls rms ~1.9 over 10 seeds; (b) Q0913: with free N(H I)
+per cloud (8 clouds), B traded N(H I) between the 0.4 and 12.2 km/s clouds (one at the log N floor) and moved
+log D/H by -0.18 dex at a LOWER chi2 than the truth; 5 dev seeds gave biases up to +0.40 dex; (c) a T2 interloper
+cloud (log N 17-18) drives B to the log D/H upper bound (biased HIGH). With the coordinator's agreement the
+following changes were made BEFORE registration; everything else is as in revision 1:
+1. B ties N(H I) per cloud to the stage-A O I fractions (one free total log N(H I)), for both absorbers.
+   i0019's "free N(H I) per cloud" becomes the F2 variant F2b (F2a, tied, is now B). F1 variants use the O I
+   fractions of their own K-1 / K+1 templates. F4 fixes the total log N(H I) from the wing-only fit (with tied
+   fractions, the main cloud's N is a fixed fraction of the total, so this is the same factor).
+2. Protected zones use clouds with N >= 20% (was 5%) of the largest.
+3. The blend rule is iterated (up to 3 passes, refit after each) until no D I zone exceeds chi2/pix 3.
+4. Error treatment: the registered sigma stays the Jacobian sigma x sqrt(max(1, chi2_red)) and the validation is
+   judged on it (thresholds unchanged). In addition a calibrated sigma_cal = sigma x max(1, rms pull of that absorber's
+   T1 cell) is reported for B and every variant, and the observation's sigma for the key number uses the
+   calibrated value where it is larger.
+Dev results with revision 2 (T1, dev truths which are O I-tied by construction, so this favours B):
+J1419 10 seeds mean pull -0.35, rms 1.90, bias -0.002; Q0913 8 seeds mean pull +1.44, rms 4.0, bias +0.025
+(two seeds +0.18 and +0.08 dex, at high T, data chi2 lower than at the truth: interlopers in the D I zone).
+I expect the registered validation to fail on the rms pull; it is kept as registered and reported as is.
+Where this file says "free log N(H I) per cloud" for B below, revision 2 item 1 overrides it.
+
+## 0. What was done before registration (full disclosure)
+
+- Downloaded the 58 ESO Phase-3 UVES 1D products (section 1), co-added them (prep.py).
+- Barycentric-sign test: cross-correlation of metal lines between the 2002 and 2007 Q0913 epochs; the +BARYCOR
+  sign gives |lag| <= 1.6 km/s, the opposite sign up to 15 km/s.
+- Stage A (metal lines only, metals.py) was developed and run on the real metal lines; its output is FROZEN below
+  (section 2.3). Development changes before freezing: (i) a single-ion masking rule was removed (it masked real clouds),
+  (ii) the Q0913 Fe II 1608 window was cut at +150 km/s (an unrelated line at +170..+230 km/s appears in Fe II 1608
+  but not in Fe II 2344/2382), (iii) three candidate positions per added cloud, (iv) eligibility = BIC with no
+  b_turb at a bound.
+- Synthetic development runs of the H I/D I code (truth NOT derived from any H I fit of the real data: metal template,
+  N(H I) split by O I fractions, total 10^20.35, T = 1e4 K, flat continua) to test the code and time it.
+- Development finding disclosed in advance (synthetic only): with the Q0913 K=8 template and free N(H I) per cloud,
+  B can trade N(H I) between the 0.4 and 12.2 km/s clouds (one goes to the log N = 12 floor) and move log D/H by
+  ~0.2 dex with a lower chi2 than the truth (one dev seed: -0.18 dex, pull -6.6); on J1419 dev seeds the B pulls had
+  rms ~1.9. B is NOT changed because of this: it is i0019's baseline. The validation (section 6) will show it.
+  Every parameter at a bound is reported for every fit and every synthetic run (not only log D/H).
+- No H I / D I fit of either real spectrum has been run. No published D/H value is an input anywhere.
+
+## 1. Data (role raw, dataset_id qso-echelle-archive)
+
+ESO ObsCore (https://archive.eso.org/tap_obs), obs_collection='UVES', files from
+https://dataportal.eso.org/dataPortal/file/<ADP id>.
+- J1419+0829 (z_abs = 3.04973): proposal_id='085.A-0109(A)' AND target_name='J1419+0829': 16 files
+  (8 BLUE 390, 8 RED 564). Manifest hash (sha256 of sorted lines '<sha256>  <ADP id>.fits')
+  dab1892abb09e81b043a7d7ae1970bd4e84712603d655c97ee1203b977006204 (= c0011/o0017 file set).
+- Q0913+072 (z_abs = 2.61829): 68.B-0115(A) or 078.A-0185(A) within 0.02 deg of (139.0567, +7.04): 42 files
+  (21 BLUE 390/437, 21 RED 564/580/760/860). Manifest hash
+  506a6733ae0fa99d1acabd843ecee49683337749dc26327adb0537807a8b7137 (= o0018 file set; superset of c0008's 21 blue).
+- Co-add (frozen, prep.py): FLUX/ERR columns; air to vacuum (IAU/Morton); barycentric lambda*(1+BARYCOR/c);
+  flux-conserving overlap rebin onto one ln-lambda grid of 2.0 km/s pixels; per-exposure quadratic-in-ln-lambda
+  scaling to the running inverse-variance combination (3 iterations); 5-sigma clipping against the per-pixel
+  median; inverse-variance mean; per-pixel R = weighted mean SPEC_RES of the contributing exposures.
+
+## 2. Frozen baseline pipeline B (per absorber; dh.py, vmodel.py, config.py)
+
+2.1 LSF (frozen, per o0019's measured values; i0019 asks for "measured s per o0019"): Gaussian FWHM = s c / R_window,
+R_window = median per-pixel R in the window; s = 0.582 (Q0913), 0.614 (J1419). Model on a 1 km/s grid
+(2 sub-pixels per 2 km/s pixel), convolved, pixel-averaged.
+
+2.2 Atomic data: H I Lyman 1->n, n = 2..40 (Morton 2003 wavelengths n <= 15, Rydberg beyond; exact hydrogenic f;
+Gamma from Morton for n <= 11, n^-3 beyond). D I: same lines at lambda_H * (1 + m_e/m_D)/(1 + m_e/m_p)
+(-81.55 km/s). Voigt = Faddeeva (scipy wofz) for |u| < 12, Lorentz asymptote beyond. Metals: Morton (2003).
+
+2.3 Stage A metal template (FROZEN output, metals.py; per-cloud v, b_turb; T_A = 1e4 K thermal part; common v and b
+over ions; per-ion log N; linear continua; K grown by adding a cloud at the best of the 3 deepest summed residuals,
+stop when the new cloud is detected in no ion; K = min BIC among configurations without a b_turb at a bound):
+- Q0913 ions O I 1302, Si II 1304/1526, Al II 1670, Fe II 1608 (to +150 km/s)/2344/2382; windows +-250 km/s.
+  K = 8: v = 12.2, -89.6, 0.4, 181.9, -63.1, 51.7, -103.5, 151.3 km/s; b_turb = 4.5, 7.8, 4.0, 9.2, 13.1, 19.9, 16.3, 6.7;
+  O I fractions 0.531, 0.100, 0.292, 0.000, 0.040, 0.037, 0.000, 0.000 (BIC 2410.1).
+  K-1 = 7 (BIC 2566.1): v = 12.2, -89.6, 0.3, 181.8, -63.1, 53.2, -103.5. K+1 = 9 (BIC 2360.9, lower, but a b_turb at
+  its 40 km/s bound, cloud at +35.5): the metal BIC runner-up used by F1b.
+- J1419 ions O I 1302, Si II 1304/1526, Fe II 1608; windows +-150 km/s.
+  K = 2: v = -5.5, 7.8; b_turb = 3.4, 6.8; O I fractions 0.474, 0.526 (BIC 479.2). K-1 = 1 (v 2.6, b 10.8; BIC 1038.5).
+  K+1 = 3 (BIC 503.8; third cloud at +1.1 with b_turb at its 0.5 bound): runner-up used by F1b.
+- stageA_Q0913.json sha256 56f003ddb79c85b74e09a9cf5a1884e9f332e1eecee72679c6084a2bd9191081,
+  stageA_J1419.json sha256 41b0b47b176456fc2b751cb1403576f9ad89342d151838b31112c0116924f557.
+
+2.4 Stage B model (B): one H I + D I cloud per metal cloud at v_k + dv (ONE global dv, bounds +-15 km/s);
+free log N(H I) per cloud [12, 21.5]; b = sqrt(b_turb,k(metal)^2 + 2kT/m); ONE T (2000-30000 K, fitted in log);
+ONE log D/H [-5.5, -4.0]; zero level z0 per arm [-0.05, 0.05] (Q0913: one, all Lyman lines blue;
+J1419: two, Lya red, the rest blue); data model F = C(x) (T (1 - z0) + z0).
+
+2.5 Windows (velocity relative to H I 1->n at z_abs): Ly1 = Lya (n=2) [-3000, +3000], Legendre order 4;
+Ly2 = Lyb [-1500, +1500], order 3; Ly3..Ly12 (n = 4..13) [-500, +400] cut at the midpoints to the neighbouring Lyman
+lines, order 1 if wider than 800 km/s else 0. All 12 windows in B. Continua profiled exactly (weighted linear least
+squares at every evaluation). Optical depth in a window from every H I/D I line whose centre lies within 4000 km/s
+(n = 2,3), 1500 (n = 4,5) or 600 km/s (n >= 6) of the window.
+
+2.6 Masking (B only; FROZEN and then reused unchanged by every variant): fit; flag runs of >= 2 adjacent pixels with
+residual < -3 sigma (grown by 2 pixels) and single pixels > +5 sigma, outside protected zones; protected zones per
+window = H I zone [min v - 30, max v + 30] and D I zone [min v - 81.55 - 20, max v - 81.55 + 20] over clouds with
+N >= 20% of the largest (revision 2); refit; up to 6 iterations. Blend rule: after masking, a window (not Lya) whose D I zone has
+chi2/pixel > 3 loses its D I zone pixels; refit; iterated up to 3 passes (revision 2). Final polish from log D/H +0.15 start; best chi2 kept.
+
+2.7 Errors: sigma(log D/H) = sqrt(diag (J^T J)^-1) of the profiled residual Jacobian x sqrt(max(1, chi2_red)).
+BIC = chi2 + k ln n, k = nonlinear parameters + continuum coefficients, n = unmasked pixels.
+Starts: log D/H -4.75 and -4.45 (best chi2 kept); log N_k from O I fractions x 10^20.35 (floor fraction 1e-3);
+T 1e4 K; dv 0.
+
+## 3. One-factor variants (each changes ONE thing; masks = B's final masks; starts from B's solution, also
+log D/H +-0.15; best chi2 kept)
+
+- F1a: K-1 metal template (section 2.3). F1b: K+1 = metal BIC runner-up (section 2.3).
+- F2a = B (revision 2: tied to O I fractions). F2b: free N(H I) per cloud (i0019's original B).
+  F2c: B plus ONE H I-only cloud (no metal counterpart; its D I tied to the common D/H) per D I anchor; anchors = the
+  D I positions (v_k + dv - 81.55) of clouds with N >= 10% of the largest, merged within 30 km/s (N-weighted);
+  its v free within +-30 km/s of the anchor, b_turb [0, 30], log N [12, 18.5].
+- F3a: per-cloud dv_k in [-5, +5] km/s instead of one global dv. F3b: free H I/D I b_turb per cloud [0, 30] instead of
+  the metal b_turb.
+- F4: N(H I) of the main cloud (largest N in B) fixed from a separate wing-only fit: Lya only, window +-6000 km/s,
+  Legendre order 6, main-cloud log N and the Lya-arm z0 free, everything else fixed at B, B's Lya mask carried over
+  plus the same masking iterations; then B refitted with that log N fixed. (B itself is the joint Lya+Lyb fit with
+  continua fitted jointly over +-3000 km/s.)
+- F5a: Lyman lines Ly1-Ly4 only (n = 2..5). F5b: Ly5 and up only (n = 6..13). Pixel sets differ from B, so F5 dBIC is
+  NOT comparable and F5 can never be "data-preferred"; it is reported as Delta only.
+Per fit reported: log D/H (blinded until the end), sigma, N(H I) total and per cloud, chi2, k, n, BIC, dBIC vs B,
+parameters at a bound (within 1e-3 of the range).
+
+## 4. Definitions used by the settle rule
+
+Delta = log D/H(variant) - log D/H(B) (positive = toward the published values, which are higher; reference only).
+Data-preferred: dBIC <= -10 vs B AND no parameter of the variant at a bound AND BIC-comparable (not F5).
+Data-acceptable: BIC within 10 of the lowest BIC among {B, BIC-comparable variants}, no parameter at a bound.
+Model systematic per system = population rms of log D/H over the data-acceptable fits (B included if acceptable);
+0 if only one.
+sigma(Delta): the standard deviation of the paired (V - B) differences in V's injection cell when V has one
+(F2c, F3a, F3b, F4), otherwise sqrt(|sigma_V^2 - sigma_B^2|).
+
+## 5. Injection test (inject.py; truths fixed here, built after B on the real data but with no D/H information)
+
+Truth base per absorber = B's real-data best fit (blinded run): cloud v_k + dv, b_turb,k, log N_k, T, z0, B's profiled
+continua per window, and the F4 wing-fit continuum for Lya +-6000 km/s. True log D/H drawn U[-4.75, -4.45] per seed.
+Spectrum = continuum x (T_truth x forest)(1 - z0) + z0, convolved with the frozen LSF, on the real pixel grid,
+plus Gaussian noise from the real ERR array. Forest interlopers: H I Lya lines at random positions in every window,
+rate 1 per 300 km/s, f(N) ~ N^-1.5 for log N 12.5-14.5, b U[15, 35] km/s.
+Cases: T1 = B. T2 = B + extra H I cloud, log N U[17, 18], b_turb U[3, 10], at the main cloud's D I position
++-U[5, 10] km/s (random sign), its D I tied. T3 = each cloud's H I/D I offset from its metal velocity by 3 km/s with
+random sign per cloud. T4 = H I/D I b_turb = 1.5 x metal b_turb. T5 = Lya continuum multiplied by
+1 + 0.005 clip(v/1500, -1, 1), i.e. a 1% tilt across the damping wing (|v| <= 1500), flat beyond (a pure linear tilt
+over the window would be absorbed exactly by the order-4 continuum).
+Fitters: each spectrum through full B (own masking); then the matching variant on B's masks:
+T2 -> F2c, T3 -> F3a, T4 -> F3b, T5 -> F4; T1 -> B only.
+Seeds: numpy default_rng(seed); T1 seeds 1-16; T2-T5 seeds 101-110, 201-210, 301-310, 401-410 (10 per cell) for each
+absorber. Per cell: mean bias (fit - truth) +- SE, mean and rms pull, seeds with log D/H at a bound.
+
+## 6. Validation of the baseline fitter (thresholds fixed now)
+
+T1 x B, 16 seeds per absorber: PASS if |mean pull| <= 0.5 AND 0.6 <= rms pull <= 1.5 AND |mean bias| <= 0.010 dex
+AND <= 1 seed with log D/H at a bound. Reported per absorber. A failed validation is reported as such; the run
+continues (the result is an observation either way) and the verdict states it.
+Pull test of a variant V (i0019 (iv)): V on its matching cell (10 seeds): |mean pull| <= 0.5 and
+0.6 <= rms pull <= 1.5 (8+ seeds completed).
+
+## 7. Blinding
+
+Per absorber a hidden offset U(-0.3, 0.3) from os.urandom is written to a key file that is not opened until every
+registered real fit and every injection cell has run; all real-data log D/H are written only with the offset added.
+Deltas and dBIC are offset-free and are visible during the run. Unblinding = subtract the offsets once, at the end.
+No real fit is rerun or changed after unblinding.
+
+## 8. Settle rules (i0019, verbatim in substance; Delta = log D/H(V) - log D/H(B), positive toward published)
+
+- EXPLAINS if one variant V (i) is data-preferred in BOTH absorbers (dBIC <= -10 vs B, no parameter at a bound),
+  (ii) gives Delta >= +0.020 dex in both, (iii) its injection cell shows B biased low by >= 0.020 dex when truth has
+  V's structure while V recovers it within 0.010 dex (|mean bias of V| <= 0.010), and (iv) V passes the pull test
+  (section 6). Then c0008/c0011 should be superseded with V as primary and o0010 rerun.
+- DOES NOT EXPLAIN if no data-preferred variant reaches Delta >= +0.015 dex in both absorbers AND no injection cell
+  shows B biased low by more than 0.015 dex (mean bias of B < -0.015 in any cell T1-T5, either absorber).
+  Then cloud/H I modelling is ruled out at that level; next suspects: continuum in the D I windows, zero level, masking.
+- SYSTEM-SPECIFIC if the EXPLAINS conditions (i)-(iv) hold in one absorber only.
+- Otherwise: INCONCLUSIVE (stated with which condition blocked each outcome).
+- In every outcome the model systematic (section 4) of each system is posted.
+- For F1/F2b/F5 there is no matching injection cell; they cannot satisfy (iii) and so cannot give EXPLAINS.
+Published D/H (Cooke et al. 2018 Table 3: Q0913 -4.597 +- 0.018, J1419 -4.601 +- 0.009) is reference only, used for
+the direction statement, never a fit input.
+
+## 9. Observation content
+
+value = key number = the largest Delta among data-preferred variants over both absorbers (with sigma(Delta) and its
+variant/absorber); if no variant is data-preferred, the largest Delta among data-acceptable variants other than B;
+if none, the largest |Delta| of a BIC-comparable variant, labelled as such. Also: unblinded B per absorber,
+every variant's Delta/dBIC/bound flags, the injection bias table, validation outcome, verdict, model systematics.
+Attachments: plan.md, code, result tables.
+
+## 10. Budget and reductions
+
+Operator budget 12 CPU-h, workstation, <= 3 cores. Measured on synthetic development spectra: one B fit with masking
+about 5 s CPU (J1419, K=2) and 25-35 s (Q0913, K=8); a variant 1-100 s. Plan: 20 real fits + 2 wing fits
+(about 0.3 CPU-h); injections 2 x (16 + 40) = 112 spectra, 192 fits (about 1.5 CPU-h). Expected total about 2-3 CPU-h. Reduction from i0019: none in seeds for T2-T5 (10 per cell);
+T1 raised to 16 seeds because it doubles as the baseline validation. If the projected total exceeds 10 CPU-h after
+the first cell, T2-T5 drop to 8 seeds per cell (still >= 8 for the pull test), in the order T5, T4, T3, T2.
