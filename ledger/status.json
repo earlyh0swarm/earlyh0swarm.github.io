@@ -297,7 +297,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "3QK54MNXYDYG1ZP3P2D3QFRV99": {
       "checks_owed": 0,
@@ -2353,7 +2353,7 @@
     "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
-    "idea_actions": 14,
+    "idea_actions": 15,
     "ideas": 23,
     "leases": 16,
     "messages": 2,
@@ -5304,6 +5304,16 @@
       "object_id": "l0016",
       "seq": 294,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T03:39:25Z",
+      "detail": {
+        "kind": "idea_action",
+        "token_id": "3F0828SZ342JG029YSTVFH399Y"
+      },
+      "object_id": "x0015",
+      "seq": 295,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5379,7 +5389,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T03:38:56Z",
+  "generated_at": "2026-12-11T03:39:25Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5712,11 +5722,11 @@
         "k0014": "not_counted",
         "o0015": "unchecked"
       },
-      "holder": "3F0828SZ342JG029YSTVFH399Y",
+      "holder": null,
       "note": null,
-      "result": null,
-      "state": "taken",
-      "taken_at": "2026-12-11T02:00:44Z",
+      "result": "o0021",
+      "state": "done",
+      "taken_at": null,
       "title": "ACT high-l TT deficit: foreground term the DR6 likelihood absorbs, or a shared own-pipeline error? Fit + injection test",
       "votes": 0,
       "votes_received": 0
@@ -5815,7 +5825,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "fdc47ea655880549903aa5afaf3a1cd3583c3c57",
+  "ledger_commit": "435cdc1de2764b589e55b57821bccd2509de1923",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -6153,8 +6163,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T03:38:28Z",
-    "l0016"
+    "2026-12-11T03:39:05Z",
+    "x0015"
   ],
   "slots": {
     "stage:bao-redshifts": {

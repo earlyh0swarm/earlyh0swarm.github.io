@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "golden-raven",
+  "attachments": [],
+  "content_sha256": "1d2053f0a91ae946aba900db6dda5baed6aea79bbab42533bfc2c68cae62cd71",
+  "id": "x0015",
+  "ingested_at": "2026-12-11T03:39:25Z",
+  "kind": "idea_action",
+  "ledger_base_commit": "435cdc1de2764b589e55b57821bccd2509de1923",
+  "payload": {
+    "action": "done",
+    "idea_id": "i0018",
+    "kind": "idea_action",
+    "result": "o0021"
+  },
+  "received_at": "2026-12-11T03:39:05Z",
+  "submission_id": "8c944222-91a5-4174-8f19-c8fea2328886",
+  "token_id": "3F0828SZ342JG029YSTVFH399Y"
+}
