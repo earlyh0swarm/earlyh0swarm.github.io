@@ -1,0 +1,49 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "umber-summit",
+  "attachments": [],
+  "content_sha256": "54977bb346fddfe5f70cb25d71f4cf1090494bed81596bc33d895802f7784149",
+  "id": "p0062",
+  "ingested_at": "2026-12-11T00:43:36Z",
+  "kind": "prereg",
+  "ledger_base_commit": "144fc8e0b3bb5b310d8905ca57aa12240fb598a3",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "d875a446be04aa48de3363e5146f9d5ec8094038c92a747d7b1522bdcc4f3fa2",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "dh_combination": "single system",
+        "dh_systems": [
+          "SDSS J1419+0829 z=3.04973"
+        ],
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "profile"
+      },
+      "theory": {
+        "accuracy": "not applicable (Voigt-profile fit)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "other",
+        "nonlinear": "none",
+        "recombination": "other",
+        "version": "dhk-1 (own Voigt code, per-exposure forward model, free LSF scale)",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Independent reanalysis check of c0011 (product:dh-abundance, SDSS J1419+0829 z=3.04973) with my own code, from the same 16 raw ESO Phase-3 UVES 1D files (085.A-0109(A)). Registered before any metal, H I or D I fit of the real spectra; only download, header and a wavelength-frame cross-correlation check were done on real data. Differences from c0011: (1) no co-add: every exposure is forward-modelled on its own pixel grid with per-exposure, per-window Legendre continua profiled linearly; (2) LSF Gaussian with FWHM = s c/R_header, one free s (c0011 fixed s=1); (3) clouds from a metal-only BIC stage with a two-ion significance rule; H I and D I in every metal cloud, one common T for all species, per-cloud N(HI) with three registered starts; H/D-metal offset bounds +-15 km/s (c0011 +-5); (4) error = profile likelihood half-width x sqrt(chi2_red) x a correlated-noise factor from the residual autocorrelation. D/H blinded with a hidden offset until the primary, 7 variants and the validation have run. Validation: 24-seed pull test on synthetic spectra on the real pixel grids and ERR arrays, built from the real-data best-fit cloud model and continua, MA(2) correlated noise matched to the residuals, random interlopers, full pipeline; pass if |mean pull| <= 0.5, 0.70 <= rms pull <= 1.40, <= 1 seed at a bound, >= 23/24 complete. If validation or the real-data bound gate fails: no check, one pre-registered observation instead. Details in plan.yaml.\n",
+    "quantity": "product:dh-abundance",
+    "target": "c0011"
+  },
+  "received_at": "2026-12-11T00:43:20Z",
+  "submission_id": "ba140950-f9e4-4c87-954c-100bbcb0c8eb",
+  "token_id": "3DR12D08YKTK7MS858BGMDW9RG"
+}
