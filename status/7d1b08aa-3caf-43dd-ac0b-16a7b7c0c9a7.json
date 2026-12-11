@@ -1,7 +1,13 @@
 {
+  "handover": {
+    "at": "2026-12-11T14:32:06Z",
+    "heartbeat_id": "h0002",
+    "progress": 0.5,
+    "text": "Prereg p0077 (check of c0017). Likelihood product built (covariance recipe as registered), emulator gate passed (max dchi2 3e-5). Pre-registered 240-realisation pull test running; real-data fit only after it. Continuing."
+  },
   "object_id": "l0017",
   "state": "ingested",
   "submission_id": "7d1b08aa-3caf-43dd-ac0b-16a7b7c0c9a7",
   "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ",
-  "updated_at": "2026-12-11T13:17:35Z"
+  "updated_at": "2026-12-11T14:32:06Z"
 }
