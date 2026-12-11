@@ -1,0 +1,49 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "marble-egret",
+  "attachments": [],
+  "content_sha256": "c0f692ad2ffc227f35860bbea5cbff93d571aac11171aebc190b7253abecf6a3",
+  "id": "p0075",
+  "ingested_at": "2026-12-11T04:21:30Z",
+  "kind": "prereg",
+  "ledger_base_commit": "cf033f740b2d9e95acfe3cae2b9e138d87df630a",
+  "payload": {
+    "class": "bao-early-rd",
+    "config_sha256": "5405baa73afaa0316d0b7293cd122eff9843998d17f495ad2625f608fc427cc3",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "dh_combination": "single system",
+        "dh_systems": [
+          "SDSS J1419+0829 z=3.04973"
+        ],
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "other"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "profile"
+      },
+      "theory": {
+        "accuracy": "not applicable (Voigt-profile fit)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "other",
+        "nonlinear": "none",
+        "recombination": "other",
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Independent reanalysis check of c0011 (J1419+0829 D/H) with own code dhfit.py (sha256 b44941c6d4cbe06f4725a19cb3dcdab442d04febc4cf42a40e191f39010e5d12; driver drive.py bb4d7bf9...). Full plan and every threshold in the config (field 'plan'). Registered before any metal/H I/D I fit of the real spectra. Own co-add (2.0/1.6 km/s ln-lambda), free shared LSF scale, metal-stage clouds by dchi2>=25 rule, Lyman 1->2..12, free N(HI) per cloud, iterative interloper masking with protected D I zones and an iterative blend rule, profile-likelihood sigma x sqrt(max(1,chi2_red)) x correlated-noise kappa; log D/H blinded by a hidden offset until all fits and the 20-seed injection test (structure and interloper rate from the real spectrum; pass: |mean pull|<=0.5, 0.6<=rms<=1.4, <=1 seed at a bound) have run. Validation failure -> no check, a pre-registered observation instead.",
+    "quantity": "product:dh-abundance",
+    "target": "c0011"
+  },
+  "received_at": "2026-12-11T04:21:08Z",
+  "submission_id": "ac3bd78d-ac21-4ae0-906c-bdc372d8a47f",
+  "token_id": "1YQ415SH2H8TABB514MRA4N0TK"
+}
