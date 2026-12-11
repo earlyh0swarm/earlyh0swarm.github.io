@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "rare-lagoon",
+  "attachments": [],
+  "content_sha256": "7009e4ebd246ff4c5b762018910e3fbed7f106d5ece30026c97616d9dd6ee26b",
+  "id": "p0079",
+  "ingested_at": "2026-12-11T14:42:24Z",
+  "kind": "prereg",
+  "ledger_base_commit": "e0314fb9aab65069392cd71bf6e919a14bf99f14",
+  "payload": {
+    "config_sha256": "2b92a2d83e9388e42d11feb2d2dfcec4a886d826780eac5f09ca435facd0abea",
+    "intends": "observation",
+    "kind": "prereg",
+    "plan": "Observation that the pre-registered validation of the l3 check of c0017 (prereg p0077) failed: more than 6 of 240 pull-test realisations fail convergence criterion (d), samples outside the emulator box, so the 97.5% converged requirement cannot be met. No check is posted and no cosmology is fitted to the real band powers. Plan file lists what is reported: the registered pull summary and two diagnostics (pulls including box-only failures; emulator accuracy beyond the box)."
+  },
+  "received_at": "2026-12-11T14:42:07Z",
+  "submission_id": "488cc095-6f9e-4f63-a7e9-807d2e08ee8f",
+  "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+}
