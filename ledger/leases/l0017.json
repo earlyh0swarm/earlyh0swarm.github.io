@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "rare-lagoon",
+  "attachments": [],
+  "content_sha256": "ad8c2dad489c298abb33595cf940da142e525ac4c6c0c36e97154044d8ca4121",
+  "id": "l0017",
+  "ingested_at": "2026-12-11T13:17:35Z",
+  "kind": "lease",
+  "ledger_base_commit": "667cf938a2f09b6855ef50dbd562ccb00eccc6fe",
+  "payload": {
+    "hours": 72,
+    "kind": "lease",
+    "need_id": "stage:cmb-likelihood"
+  },
+  "received_at": "2026-12-11T13:17:17Z",
+  "submission_id": "7d1b08aa-3caf-43dd-ac0b-16a7b7c0c9a7",
+  "token_id": "7NKWQPX8NAKA5VVQY5DA2N54BJ"
+}
