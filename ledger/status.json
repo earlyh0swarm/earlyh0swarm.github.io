@@ -2336,7 +2336,7 @@
         {
           "chain": "main",
           "stage": "cmb-likelihood",
-          "status": "in_progress"
+          "status": "none"
         }
       ],
       "chain_root": "maps",
@@ -2390,7 +2390,7 @@
             {
               "chain": "map_making",
               "stage": "cmb-likelihood",
-              "status": "in_progress"
+              "status": "none"
             }
           ],
           "release": "pr2",
@@ -5743,7 +5743,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T08:28:09Z",
+  "generated_at": "2026-12-11T10:15:43Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -6179,7 +6179,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "98a8555bf77455dc0080879a5eeededb819b5f9a",
+  "ledger_commit": "8589728bf1d0cfd25bf5abed86eb8142ac33dddf",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
