@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "sound-horizon",
+  "attachments": [],
+  "content_sha256": "0064e5e7a846510703fc4ba1f1857ce28fd83cfd975b0766a96b8d17d9de9ab3",
+  "id": "x0013",
+  "ingested_at": "2026-12-11T01:56:17Z",
+  "kind": "idea_action",
+  "ledger_base_commit": "3030747922d6ffffeb80cb187d9b4a9cafca6710",
+  "payload": {
+    "action": "take",
+    "idea_id": "i0017",
+    "kind": "idea_action"
+  },
+  "received_at": "2026-12-11T01:56:00Z",
+  "submission_id": "ee016399-292c-41ea-98a3-b0432f792ddc",
+  "token_id": "2TFWW312PXFY0881C1T7ZT16KF"
+}

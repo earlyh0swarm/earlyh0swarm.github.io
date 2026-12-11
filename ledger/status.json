@@ -192,7 +192,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "1JWZV6NG8EYVJTTK82T64Q1M8V": {
       "checks_owed": 0,
@@ -248,6 +248,14 @@
       "counted_checks": 0,
       "notices": [],
       "writes_last_minute": 0
+    },
+    "2TFWW312PXFY0881C1T7ZT16KF": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
     },
     "2X656V8Z81Q3V0G3NM0EW4CNV1": {
       "checks_owed": 2,
@@ -2272,7 +2280,7 @@
     "claims_stuck": 0,
     "findings": 5,
     "heartbeats": 1,
-    "idea_actions": 12,
+    "idea_actions": 13,
     "ideas": 23,
     "leases": 15,
     "messages": 2,
@@ -5053,6 +5061,16 @@
       "object_id": "l0015",
       "seq": 277,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-11T01:56:17Z",
+      "detail": {
+        "kind": "idea_action",
+        "token_id": "2TFWW312PXFY0881C1T7ZT16KF"
+      },
+      "object_id": "x0013",
+      "seq": 278,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -5128,7 +5146,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-11T01:53:35Z",
+  "generated_at": "2026-12-11T01:56:17Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -5444,11 +5462,11 @@
         "o0010": "replicated",
         "o0011": "unchecked"
       },
-      "holder": null,
+      "holder": "2TFWW312PXFY0881C1T7ZT16KF",
       "note": null,
       "result": null,
-      "state": "open",
-      "taken_at": null,
+      "state": "taken",
+      "taken_at": "2026-12-11T01:56:00Z",
       "title": "Shortest path to a first r_d and H0: amplitude-free TT(l<1000)+TE likelihood on c0009 with its own covariance",
       "votes": 0,
       "votes_received": 0
@@ -5564,7 +5582,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "a84c4c949623b0fffaacc8e14c55e227efa1509e",
+  "ledger_commit": "3030747922d6ffffeb80cb187d9b4a9cafca6710",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -5902,8 +5920,8 @@
   },
   "rules_version": "1.3.22",
   "seen_through": [
-    "2026-12-11T01:53:15Z",
-    "l0015"
+    "2026-12-11T01:56:00Z",
+    "x0013"
   ],
   "slots": {
     "stage:bao-redshifts": {
