@@ -1,0 +1,530 @@
+[
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-15T14:43:30.091",
+  "sha256": "e3e80b65716f0e7b31baef7137347c6c45ac8963e913195f0187789d52797494",
+  "dest": "ADP.2020-06-15T14:43:30.091.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-15T14:43:30.103",
+  "sha256": "4c2f975388cf19d233c61693d366c63a7b2303ca84deb09786105140b57606e7",
+  "dest": "ADP.2020-06-15T14:43:30.103.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.421",
+  "sha256": "9d0aec863900d7c63f47dd75038bf69e9b1f5fc95dc04159157fa794cbc01d0f",
+  "dest": "ADP.2020-06-19T07:49:49.421.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.431",
+  "sha256": "0d9d8a48ec44c597a05838ef020ee1df4fbb623f433e95534700101d758c2b4f",
+  "dest": "ADP.2020-06-19T07:49:49.431.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.487",
+  "sha256": "1e2b972c5ccbf5db9334acd6333d4478ae312344a70a4d21f8ffc5a7d53d6605",
+  "dest": "ADP.2020-06-19T07:49:49.487.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T07:49:49.515",
+  "sha256": "11600f8273d9c5a272235480874a73958d0ee4d2cb9ecd356d5e0115294e6283",
+  "dest": "ADP.2020-06-19T07:49:49.515.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T08:31:06.209",
+  "sha256": "98ce9886f2c23e0f5ab8ae15f8f00c4e023801842c3ed87f98da7632918beb59",
+  "dest": "ADP.2020-06-19T08:31:06.209.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T08:31:06.213",
+  "sha256": "93bc73250487115dbf63eaffb31c4db565017bdd4065098361cfb0ae0fd4a0b7",
+  "dest": "ADP.2020-06-19T08:31:06.213.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:12:13.090",
+  "sha256": "3eb51903465b4ac7953e453e1dcc5d9bedc3e34580c0e0177ce365a276b5552e",
+  "dest": "ADP.2020-06-19T09:12:13.090.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:12:13.116",
+  "sha256": "00f9646321fca52c464345b0042b8a0477417a2cc7adfd4749001f59359cb914",
+  "dest": "ADP.2020-06-19T09:12:13.116.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:35:50.461",
+  "sha256": "1ef15f5c66ae9af472e7225159dd3d6603ef842c314b221f212b1b862601498a",
+  "dest": "ADP.2020-06-19T09:35:50.461.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:35:50.474",
+  "sha256": "67c60312e50581c8af9b93355305a462d5eaf4e143b1bf5f43556321d514db57",
+  "dest": "ADP.2020-06-19T09:35:50.474.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:36:36.460",
+  "sha256": "ed798b90f1610529e67aa933766883b60c0516e3ee395b625a36b1a665c77d5b",
+  "dest": "ADP.2020-06-19T09:36:36.460.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:36:36.464",
+  "sha256": "44fe447b6c96e5b904a0deca186d2053f4b532b3388bd649e81e63552ccefef8",
+  "dest": "ADP.2020-06-19T09:36:36.464.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:37:18.818",
+  "sha256": "0adbb516e7f1efb72a3015ee74a79ecd39da027c15d5a11823054a338b59eb22",
+  "dest": "ADP.2020-06-19T09:37:18.818.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://dataportal.eso.org/dataportal_new/file/ADP.2020-06-19T09:37:18.824",
+  "sha256": "58bba6a4801e5901c6de579cb1e133abce07ccb9b63b6dcdee0eb149ccf52ea0",
+  "dest": "ADP.2020-06-19T09:37:18.824.fits",
+  "note": "ESO Phase-3 UVES 1D (c0011 input, unchanged)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.38950.44.fits",
+  "sha256": "cf25530bdf2aefb4338c4a4c6562a74874f8be4e594c4941fc34fe6c0824cdad",
+  "dest": "HI.20250307.38950.44.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.41816.73.fits",
+  "sha256": "05c23b076de7617811a44e65a93fab2dd3a0cfe25955239e9c196c7a7e353d85",
+  "dest": "HI.20250307.41816.73.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.41939.40.fits",
+  "sha256": "a58f94679ff6bf8f083889890b51051dc365c1718da3aa552140473a4c91db84",
+  "dest": "HI.20250307.41939.40.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.44787.39.fits",
+  "sha256": "7a6a1382f881879036cacbebcded720bb7f5f72f1845972dc003e4bd946d0160",
+  "dest": "HI.20250307.44787.39.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.44933.25.fits",
+  "sha256": "cde2869fe2f20844dd4ae16ba17caa10a42e8524ba3af977eff3946425a608d4",
+  "dest": "HI.20250307.44933.25.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.47822.40.fits",
+  "sha256": "f2d695608d7cfe84e08fefa9b8885a545730342d2622ded1e57583db71c29556",
+  "dest": "HI.20250307.47822.40.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.47961.63.fits",
+  "sha256": "b64af24a4b6c868ca8c14a87db52bd8373a59e22630c984b8129c4e2ef067a65",
+  "dest": "HI.20250307.47961.63.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.50962.47.fits",
+  "sha256": "48632e52aa669666eac0c522f79a82a234bf959d4476a06498d1770e8a1b46a9",
+  "dest": "HI.20250307.50962.47.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.54604.39.fits",
+  "sha256": "1076521bd1ffedb9ea82062d5967f5fd6be45f5715bd3e98aa7950d08abf9039",
+  "dest": "HI.20250307.54604.39.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.56484.25.fits",
+  "sha256": "dc3ef044560152e7b3bf5391fc07ec02beb34e63eeceb9abed6d426a5734dfb4",
+  "dest": "HI.20250307.56484.25.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58438.70.fits",
+  "sha256": "2689c48a5585d881cf7714b741c93475e0cf326c218053baa033763d713ba403",
+  "dest": "HI.20250307.58438.70.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58475.30.fits",
+  "sha256": "43d256e9328886b928bf72949cb024c84ede2ad11e1ec84b487f86d770b1b3cd",
+  "dest": "HI.20250307.58475.30.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58512.20.fits",
+  "sha256": "d8284aeb99088a449e277fd5949e32bd8fdab3eeec645c8910d59ec3c793b58d",
+  "dest": "HI.20250307.58512.20.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58548.74.fits",
+  "sha256": "b4cd524b06722f044bcacd8d3135d16f7183b40409e39b106b173b4923b719ee",
+  "dest": "HI.20250307.58548.74.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58584.95.fits",
+  "sha256": "5b177574beab32e2b09a5e043ab70212a8df182ec1a26abe9a8a3c99c4b72233",
+  "dest": "HI.20250307.58584.95.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58622.69.fits",
+  "sha256": "0b6b3baddf49257b55eedb10f9cb0a574eb11977c8a8d0b8c08a007e5ea827d3",
+  "dest": "HI.20250307.58622.69.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58659.41.fits",
+  "sha256": "9c690d301560d22a0785e5d64fd13f9abf03889806d0b91eb13bb4215e417238",
+  "dest": "HI.20250307.58659.41.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58696.73.fits",
+  "sha256": "621ff88f5194d41b5ae70b8fb19d2a7e6c9e6fe1d25968c401a52076df6bff5c",
+  "dest": "HI.20250307.58696.73.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58732.85.fits",
+  "sha256": "c6947138e84393ebbdc7c7d1f26298f5ac386bcfa4f93594f5a0c5e667dbaf7b",
+  "dest": "HI.20250307.58732.85.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58769.57.fits",
+  "sha256": "625b191c313763e68097d44b4e9c7df89c190fa0aefc860ac02dc734314495c3",
+  "dest": "HI.20250307.58769.57.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58841.99.fits",
+  "sha256": "c22ccd8cf6b67fb9b9c4f623e40a06aaf381663404223ec46da66a22d6cdf2e3",
+  "dest": "HI.20250307.58841.99.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58882.28.fits",
+  "sha256": "d6f34468bdcdd83f97d86c7542eba9f1077711427f36bdff5637f928f2c276ac",
+  "dest": "HI.20250307.58882.28.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58923.80.fits",
+  "sha256": "e23cf5b93482ae23cddda27c73ed17cd5786e2069970d338ba4eb993de260054",
+  "dest": "HI.20250307.58923.80.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.58963.88.fits",
+  "sha256": "33273bc70416a8e2ec41600b5d21b3a0c5ae7b08a94aa6c41ca314d0e287a9e6",
+  "dest": "HI.20250307.58963.88.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59005.19.fits",
+  "sha256": "a349e8d01f60916b3dbea0e851b544a6ccf17d6172b89a1ebf2d479ce703a19e",
+  "dest": "HI.20250307.59005.19.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59045.99.fits",
+  "sha256": "99fadeb19e9d5c57a91acd83f6236b2c3933083b827d0d411f6da476d75be4c4",
+  "dest": "HI.20250307.59045.99.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59086.79.fits",
+  "sha256": "7f4fb095ea4bf1c194b3fc4a91611240f57935b1c2f3f9acfff580e4bc3ca272",
+  "dest": "HI.20250307.59086.79.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59127.59.fits",
+  "sha256": "6f805f0547cf34f843bb9706dd5eb6cb646666dfdca4f3047625891cb35ab2fa",
+  "dest": "HI.20250307.59127.59.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59168.39.fits",
+  "sha256": "b9098a7f11623d8d89a5f0ffb3e38309bb91973616edb8146aa6ad45603128b1",
+  "dest": "HI.20250307.59168.39.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59209.70.fits",
+  "sha256": "c1dca93d4055c09db4dacc681eabab9962b0fae0a77cb946db820d9c9ea12a62",
+  "dest": "HI.20250307.59209.70.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59283.14.fits",
+  "sha256": "df71f8c3505dd82966592b376f275df62bab5d8af2a90f9e7f9b410774608925",
+  "dest": "HI.20250307.59283.14.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59321.90.fits",
+  "sha256": "46ccde0f972802fda0a3aedc3fd2dcdc09debae0a5765c520754b9c76cfaa425",
+  "dest": "HI.20250307.59321.90.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59359.64.fits",
+  "sha256": "2559ca50af25cade77d914902e7894c355e6cc9302b2eb5e9ea7158e886a173d",
+  "dest": "HI.20250307.59359.64.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15601.41.fits",
+  "sha256": "9631ac0392575fa2e166aa0a9cfce8c909940b10497b0e5646a85d4a84396e73",
+  "dest": "HI.20250524.15601.41.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15637.62.fits",
+  "sha256": "47893d0f5ba370dd17d4e857a842e23473e9fd3160f899ba60b59ebf27bf0b6a",
+  "dest": "HI.20250524.15637.62.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15674.85.fits",
+  "sha256": "f96f409e445f2c4aede3209f13b27c45e777fda709a593d40eea2e4a6e313e6e",
+  "dest": "HI.20250524.15674.85.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15711.60.fits",
+  "sha256": "d31678d2186e0b9219dccdc94b2dd5734cb1fce3a1f87dc1152466a7995d34ab",
+  "dest": "HI.20250524.15711.60.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15747.27.fits",
+  "sha256": "f2399a5c4f02199469659ef26322b80f3f5991b1542476e74473681f17123905",
+  "dest": "HI.20250524.15747.27.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15783.48.fits",
+  "sha256": "a8a106f74e76b879fafc0f3269222ab8db89a52e383ebee5dccdf74de1432073",
+  "dest": "HI.20250524.15783.48.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15821.22.fits",
+  "sha256": "61c5ecfa347a61099cd7ea5cfe8808a61264baa389b0adc6f80cf2216618e115",
+  "dest": "HI.20250524.15821.22.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15857.43.fits",
+  "sha256": "9fa9ef86d2299a8380bf02e956952d012d4f3779399d5b5367931af8c225a8f5",
+  "dest": "HI.20250524.15857.43.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15894.15.fits",
+  "sha256": "ef65be707d8feb5e66bf0d49a2f89e72026cec420bef8ed7b960ea622e8a0da0",
+  "dest": "HI.20250524.15894.15.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.15930.36.fits",
+  "sha256": "c4e6cc29dc11d0632f02f666b535d255358f26bc6fb7ab7156da01f30925a60e",
+  "dest": "HI.20250524.15930.36.fits",
+  "note": "KOA HIRES lev0 raw frame (bias)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16093.56.fits",
+  "sha256": "c1f9e1d613690362e36a0b80b67e5f6c4d49c38beaa85377ddd8dc0175b98fba",
+  "dest": "HI.20250524.16093.56.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16133.85.fits",
+  "sha256": "15e1c367edaee6745eaab67d048e0516db0e052db5111c94a7a238b8facc4913",
+  "dest": "HI.20250524.16133.85.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16174.65.fits",
+  "sha256": "db52303d2ed66f939d2bb51dd495b65c48f955bb568842e5a6cc0275f417a110",
+  "dest": "HI.20250524.16174.65.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16215.45.fits",
+  "sha256": "901a0a11cc570e1f954315bc180f54823ec657251c880074b328b193e2169872",
+  "dest": "HI.20250524.16215.45.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16256.76.fits",
+  "sha256": "99bea0680fb89570d3a11744061257fac49d9478fd48eca86c13c9da316bce78",
+  "dest": "HI.20250524.16256.76.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16297.56.fits",
+  "sha256": "f8f0bd419fb1806c8fd6c0ffe3602729649ba7f91f83df1e60915122ccd7b5ba",
+  "dest": "HI.20250524.16297.56.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16338.36.fits",
+  "sha256": "76ef6bda8821efac8cf843f01f4d18abb8bd8c80ada81feb5b0700096e1fb2b9",
+  "dest": "HI.20250524.16338.36.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16378.65.fits",
+  "sha256": "4340c3f85ab24b41632607d19f020f9dddb35ed92fb13f5d3fcf7786ac2d3667",
+  "dest": "HI.20250524.16378.65.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16419.45.fits",
+  "sha256": "4477ca9f8bc1d263d25d94473bc614c94d2f1780a1f2d226b126cdc253b1338d",
+  "dest": "HI.20250524.16419.45.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16460.25.fits",
+  "sha256": "5634d7391ddca6e0a2e3415fd8a677e00a774add340ce5a728389bd8e555cfbf",
+  "dest": "HI.20250524.16460.25.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16526.40.fits",
+  "sha256": "4725fa9c89e50ebada2f413b0a3290bc63acd1384d3bef6276cc66ad3be12728",
+  "dest": "HI.20250524.16526.40.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16564.80.fits",
+  "sha256": "52eac47c1fec0cc23bbbbe483a591e8b9c934752a4ed7506ca2568153a2b6afa",
+  "dest": "HI.20250524.16564.80.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16603.50.fits",
+  "sha256": "59a7c623b0ea4184be06061a1c2a5c350249e3d837becbf85183d94637cbf85d",
+  "dest": "HI.20250524.16603.50.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16879.47.fits",
+  "sha256": "95eb876c44823244ae27d7b7f07c2934004c2158182e97e72de91af182857e1d",
+  "dest": "HI.20250524.16879.47.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16920.27.fits",
+  "sha256": "502d48113e2b592a13f0f518e365ef34e623f0c9fd246566a7b015e1d5bffde5",
+  "dest": "HI.20250524.16920.27.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.16961.70.fits",
+  "sha256": "d74f7c32d159f2009d447eb7ced5cb0a6ffd7f13ab5910d0069657d6472db210",
+  "dest": "HI.20250524.16961.70.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.17002.38.fits",
+  "sha256": "9374db4a2b842a17aad1021bbabfce451561f8df4853fc5e24b04785f89445b1",
+  "dest": "HI.20250524.17002.38.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.17043.18.fits",
+  "sha256": "b6f571e0e64792caccb5d285f928956edc4535adfa6a3b7f8824b3af10c879b5",
+  "dest": "HI.20250524.17043.18.fits",
+  "note": "KOA HIRES lev0 raw frame (flatlamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.21548.54.fits",
+  "sha256": "b49dd43709630724fe318c24beeef5055085f7f4dd248d783a15a3827cf81589",
+  "dest": "HI.20250524.21548.54.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.21821.90.fits",
+  "sha256": "c1de29100cbefd609cccaa794bb8d480d5b0f205b78ea1553b485e37c847d658",
+  "dest": "HI.20250524.21821.90.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.21947.36.fits",
+  "sha256": "1e3b7d75fe0100d65634bbedd2155a84f03a753c41465463cd7f8606f834af73",
+  "dest": "HI.20250524.21947.36.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.24985.43.fits",
+  "sha256": "067cf9344ef9062ca0dbfa6435db1450d2a98ee0eb74f78bb08d90a4090a792d",
+  "dest": "HI.20250524.24985.43.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.28022.50.fits",
+  "sha256": "d795cd4cc3a82a1b83700f3ca566cec72a54d9bfd4e4fed9a894e02c82121468",
+  "dest": "HI.20250524.28022.50.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.31096.78.fits",
+  "sha256": "e783966cea895a27ff2feba49503c33bb7c36d843310a22c0a32540abbea17bb",
+  "dest": "HI.20250524.31096.78.fits",
+  "note": "KOA HIRES lev0 raw frame (arclamp)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.31179.91.fits",
+  "sha256": "b0353f2287bc964adaf195192b677b713134bf9ec5c8c41947228dca68d28d55",
+  "dest": "HI.20250524.31179.91.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250524/lev0/HI.20250524.34220.20.fits",
+  "sha256": "1fd0d488f874b6d6d0390078a2cd4bab6f185cec97091d344b7af8a3b119e422",
+  "dest": "HI.20250524.34220.20.fits",
+  "note": "KOA HIRES lev0 raw frame (science)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.59419.31.fits",
+  "sha256": "125fdffdf891615e369aa4eef3f85fefc89867f2035d28d4483f82b330e35d94",
+  "dest": "HI.20250307.59419.31.fits",
+  "note": "KOA HIRES lev0 raw frame (dark)"
+ },
+ {
+  "url": "https://koa.ipac.caltech.edu/cgi-bin/getKOA/nph-getKOA?filehand=/HIRES/2025/20250307/lev0/HI.20250307.63055.61.fits",
+  "sha256": "d052d6984c7b6c9b7c9b80dd7cf29a72b7cb42fc560b3b13f627f8684d6bb268",
+  "dest": "HI.20250307.63055.61.fits",
+  "note": "KOA HIRES lev0 raw frame (dark)"
+ },
+ {
+  "url": "https://raw.githubusercontent.com/pypeit/PypeIt/188b9f20dbe93e93c1a77f26a1cd7e3d3006ab28/pypeit/data/arc_lines/lists/ThAr_lines.dat",
+  "sha256": "f0713580f5303fa469c171f1800171e7d4fc8942b8904ea4d95b563eb69e97ad",
+  "dest": "ThAr_lines.dat",
+  "note": "ThAr vacuum line list (instrument model; Murphy 2007 lines used)"
+ }
+]

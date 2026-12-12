@@ -1,0 +1,17 @@
+# Observation plan (v1.3.22 observation prereg) -- J1419+0829 D/H with UVES + OWN HIRES C310 reduction
+
+Context: check prereg for c0011 registered 2026-12-11T23:22:56Z (config dh_config.json sha256 a10d8b82...; code dh_fit.py c0fd18dc...,
+hires_reduce.py d9d62c3c...) before any fit of real spectra. The primary, all 5 registered variants and all 20 registered validation seeds
+have run with log D/H blinded. The registered validation FAILED (pass needed |mean pull| <= 0.5, 0.6 <= rms <= 1.4, <= 1 seed at a bound):
+mean pull +1.85, rms pull 2.04, 17/20 seeds with a key parameter at a bound. Therefore NO check of c0011 will be posted.
+
+This plan is registered after that failure and BEFORE unblinding. With no further fit and no code or config change, the observation will:
+1. remove the hidden offset once and report the primary log10(D/H) and its sigma as a RECORD-ONLY value
+   (quantity "log10(D/H) J1419+0829, UVES+own HIRES C310 reduction, self-validation failed"), with N(H I), T, dv_HD, s_UVES, s_HIRES,
+   dv_HIRES, zero levels, K, blend-rule drops, chi2_red, kappa;
+2. report the 5 variants unblinded (UVES only, HIRES Lyman only, continuum +1, no blend rule, K+1) and all 20 seeds as they are;
+3. report the reduction quality results (Q1-Q5, all fixed before any D/H fit) and whether HIRES reaches the Lyman limit;
+4. compare, for information only: c0011 (-4.6337 +- 0.0095), k0040 (-4.6770 +- 0.0268), o0027 (-4.6994 +- 0.0567) and the
+   published Cooke et al. 2018 value (-4.601 +- 0.009, reference only);
+5. state what failed, with post-hoc readings labelled as such.
+Inputs: the 16 UVES Phase-3 files of c0011 (dab1892a...) + 71 KOA HIRES lev0 frames (sorted-manifest-line hash 3371c065...).

@@ -1,0 +1,1132 @@
+#!/usr/bin/env python3
+"""Own echelle reduction of Keck/HIRES 3-CCD mosaic frames (2x2 binned), written from scratch.
+
+Stages: overscan + master bias, master flat, order tracing, inter-order scattered light, pixel flat,
+optimal extraction with simultaneous sky, ThAr wavelength solution, barycentric correction, errors.
+Deterministic: no random numbers; numpy/scipy only (+ astropy for FITS and barycentric correction).
+"""
+import json
+import os
+import sys
+import time
+import numpy as np
+from astropy.io import fits
+from scipy import ndimage, signal, interpolate
+from numpy.polynomial import legendre as L
+from numpy.polynomial import chebyshev as C
+
+NX, NY = 1024, 2048          # trimmed binned CCD size (x = cross-dispersion, y = dispersion)
+GAIN = [1.95, 2.09, 2.09]    # header CCDGN01..03 (e-/ADU); checked against headers at read time
+CKMS = 299792.458
+
+
+# ----------------------------------------------------------------------------- basic frame handling
+def read_frame(path):
+    """Return list of 3 overscan-subtracted, trimmed float arrays (ADU) and the primary header."""
+    with fits.open(path, memmap=False) as h:
+        hdr = h[0].header.copy()
+        out = []
+        for i in range(3):
+            r = h[i + 1].data.astype(np.float64)
+            os_row = np.median(r[:, 1034:1068], axis=1)
+            os_s = ndimage.median_filter(os_row, size=31, mode='nearest')
+            ds = h[i + 1].header['DATASEC']  # '[7:1030,1:2048]'
+            x0, x1 = [int(v) for v in ds.strip('[]').split(',')[0].split(':')]
+            out.append(r[:, x0 - 1:x1] - os_s[:, None])
+            g = hdr.get('CCDGN0%d' % (i + 1))
+            if g is not None and abs(float(g) - GAIN[i]) > 1e-3:
+                raise RuntimeError('unexpected gain %s in %s' % (g, path))
+    return out, hdr
+
+
+def master_median(paths, bias=None):
+    stacks = [[], [], []]
+    for p in paths:
+        fr, _ = read_frame(p)
+        for i in range(3):
+            stacks[i].append(fr[i] - (bias[i] if bias is not None else 0.0))
+    return [np.median(np.array(s), axis=0) for s in stacks], [np.array(s) for s in stacks]
+
+
+def bad_pixel_mask(bias_stack, flat_stack):
+    """True = bad. Hot/unstable pixels from the bias stack; dead/hot pixels from the flat ratio."""
+    bad = []
+    for i in range(3):
+        b = bias_stack[i]
+        mb = np.median(b, axis=0)
+        sb = 1.4826 * np.median(np.abs(b - mb), axis=0)
+        rn = np.median(sb)
+        m1 = (np.abs(mb - np.median(mb)) > 25 * rn) | (sb > 6 * rn)
+        f = np.median(flat_stack[i], axis=0)
+        sm = ndimage.median_filter(f, size=(9, 1), mode='nearest')
+        ratio = np.where(sm > 200, f / np.maximum(sm, 1), 1.0)
+        m2 = (sm > 200) & ((ratio < 0.7) | (ratio > 1.3))
+        bad.append(m1 | m2)
+    return bad
+
+
+# ----------------------------------------------------------------------------- tracing
+def find_orders(flat, thr=0.5):
+    """Order edges at the central row block from the master flat (per CCD). Returns list of (xl, xr)."""
+    prof = np.median(flat[NY // 2 - 8:NY // 2 + 8], axis=0)
+    prof = ndimage.median_filter(prof, 3)
+    # local plateau level: running max over 60 px
+    lev = ndimage.maximum_filter1d(prof, 61)
+    lo = ndimage.minimum_filter1d(prof, 61)
+    on = prof > lo + thr * (lev - lo)
+    on &= (lev - lo) > 30 * 1.0 + 0.05 * np.median(lev)
+    edges = []
+    x = 0
+    while x < NX:
+        if on[x]:
+            x0 = x
+            while x < NX and on[x]:
+                x += 1
+            if x - x0 >= 8:
+                edges.append((x0, x - 1))
+        x += 1
+    return edges, prof
+
+
+def _edge_pos(row, guess, rising, halfwin=6):
+    """Sub-pixel position of a 50% crossing near guess in a 1D profile."""
+    g = int(round(guess))
+    a, b = max(g - halfwin, 1), min(g + halfwin, NX - 2)
+    seg = row[a:b + 1]
+    if seg.size < 4:
+        return np.nan
+    hi, lo = np.max(seg), np.min(seg)
+    if hi - lo < 20:
+        return np.nan
+    half = lo + 0.5 * (hi - lo)
+    idx = np.arange(a, b + 1)
+    s = seg - half
+    if rising:
+        cand = np.where((s[:-1] < 0) & (s[1:] >= 0))[0]
+    else:
+        cand = np.where((s[:-1] >= 0) & (s[1:] < 0))[0]
+    if cand.size == 0:
+        return np.nan
+    k = cand[np.argmin(np.abs(idx[cand] - guess))]
+    return idx[k] + (-s[k]) / (s[k + 1] - s[k])
+
+
+def trace_orders(flat, step=16, deg=4):
+    edges, _ = find_orders(flat)
+    ys = np.arange(step // 2, NY, step)
+    traces = []
+    for (xl0, xr0) in edges:
+        if xl0 <= 1 or xr0 >= NX - 2:
+            continue
+        res = {}
+        for direction in (1, -1):
+            xl, xr = float(xl0), float(xr0)
+            yc = NY // 2
+            order_ys = ys[ys >= yc] if direction == 1 else ys[ys < yc][::-1]
+            hist = []
+            for y in order_ys:
+                row = np.median(flat[max(y - step // 2, 0):y + step // 2], axis=0)
+                a = _edge_pos(row, xl - 0.5, True)
+                b = _edge_pos(row, xr + 0.5, False)
+                if np.isfinite(a) and np.isfinite(b) and abs((b - a) - (xr0 - xl0 + 1)) < 4:
+                    xl, xr = a + 0.5, b - 0.5
+                    res[y] = (a, b)
+                    hist.append(y)
+        if len(res) < 0.35 * ys.size:
+            continue
+        yy = np.array(sorted(res))
+        al = np.array([res[y][0] for y in yy])
+        ar = np.array([res[y][1] for y in yy])
+        ok = np.ones(yy.size, bool)
+        for _ in range(4):
+            cl = L.legfit(yy[ok] / NY * 2 - 1, al[ok], deg)
+            cr = L.legfit(yy[ok] / NY * 2 - 1, ar[ok], deg)
+            rl = al - L.legval(yy / NY * 2 - 1, cl)
+            rr = ar - L.legval(yy / NY * 2 - 1, cr)
+            s = 1.4826 * np.median(np.abs(np.r_[rl[ok], rr[ok]])) + 0.02
+            ok = (np.abs(rl) < 4 * s) & (np.abs(rr) < 4 * s)
+        traces.append({'cl': cl.tolist(), 'cr': cr.tolist(), 'rms': float(s), 'n': int(ok.sum()),
+                       'y0': int(max(yy[ok].min() - step, 0)), 'y1': int(min(yy[ok].max() + step, NY - 1))})
+    # sort by centre at mid row
+    traces.sort(key=lambda t: L.legval(0.0, t['cl']))
+    return traces
+
+
+def trace_eval(t, y=None):
+    if y is None:
+        y = np.arange(NY)
+    u = y / NY * 2 - 1
+    return L.legval(u, t['cl']), L.legval(u, t['cr'])
+
+
+def order_masks(traces, pad=2.0):
+    """Boolean image: True where a pixel lies within pad px of any slit (to exclude from background)."""
+    m = np.zeros((NY, NX), bool)
+    xx = np.arange(NX)
+    for t in traces:
+        xl, xr = trace_eval(t)
+        m |= (xx[None, :] >= (xl - pad)[:, None]) & (xx[None, :] <= (xr + pad)[:, None])
+    return m
+
+
+# ----------------------------------------------------------------------------- scattered light
+def scattered_light(img, inslit, bad, block=32, degx=6, degy=6):
+    """Smooth 2D Legendre surface through block medians of inter-order pixels."""
+    pts = []
+    xx = np.arange(NX)
+    gapmask = (~inslit) & (~bad)
+    for y0 in range(0, NY, block):
+        sub = img[y0:y0 + block]
+        gm = gapmask[y0:y0 + block]
+        col_ok = gm.all(axis=0)
+        # contiguous gap runs
+        x = 0
+        while x < NX:
+            if col_ok[x]:
+                x0 = x
+                while x < NX and col_ok[x]:
+                    x += 1
+                if x - x0 >= 3:
+                    v = np.median(sub[:, x0:x])
+                    pts.append((0.5 * (x0 + x - 1), y0 + 0.5 * (sub.shape[0] - 1), v))
+            x += 1
+    pts = np.array(pts)
+    u = pts[:, 0] / NX * 2 - 1
+    w = pts[:, 1] / NY * 2 - 1
+    z = pts[:, 2]
+    V = L.legvander2d(u, w, [degx, degy])
+    ok = np.ones(z.size, bool)
+    for _ in range(5):
+        c, *_ = np.linalg.lstsq(V[ok], z[ok], rcond=None)
+        r = z - V @ c
+        s = 1.4826 * np.median(np.abs(r[ok]))
+        ok = np.abs(r) < 3.5 * max(s, 1e-6)
+    uu = xx / NX * 2 - 1
+    ww = np.arange(NY) / NY * 2 - 1
+    surf = L.leggrid2d(uu, ww, c.reshape(degx + 1, degy + 1)).T
+    return surf, {'npts': int(ok.sum()), 'rms': float(s)}
+
+
+# ----------------------------------------------------------------------------- flats
+def pixel_flat_and_blaze(flat_e, traces, rn_e, snr_min=50.0):
+    """Pixel flat (1 outside usable region) and per-order blaze (boxcar central slit, smoothed)."""
+    pf = np.ones_like(flat_e)
+    sm = ndimage.uniform_filter1d(flat_e, 21, axis=0, mode='nearest')
+    snr = flat_e / np.sqrt(np.maximum(flat_e, 0) + rn_e ** 2)
+    xx = np.arange(NX)
+    blazes = []
+    y = np.arange(NY)
+    for t in traces:
+        xl, xr = trace_eval(t)
+        inner = (xx[None, :] >= (xl + 2)[:, None]) & (xx[None, :] <= (xr - 2)[:, None])
+        use = inner & (snr >= snr_min) & (sm > 0)
+        pf[use] = flat_e[use] / sm[use]
+        xc = 0.5 * (xl + xr)
+        box = (np.abs(xx[None, :] - xc[:, None]) <= 5)
+        bl = np.sum(np.where(box, sm, 0.0), axis=1)
+        bl = ndimage.median_filter(bl, 15, mode='nearest')
+        cfit = L.legfit(y / NY * 2 - 1, bl, 12)
+        blz = L.legval(y / NY * 2 - 1, cfit)
+        blz = np.maximum(blz, 1e-3 * np.max(blz))
+        blazes.append(blz / np.median(blz))
+    pf = np.where((pf > 0.5) & (pf < 1.5), pf, 1.0)
+    return pf, blazes
+
+
+# ----------------------------------------------------------------------------- extraction
+def boxcar_extract(img, t, half=None, centre_off=0.0):
+    xl, xr = trace_eval(t)
+    xc = 0.5 * (xl + xr) + centre_off
+    if half is None:
+        half = 0.5 * (xr - xl) - 1.5
+    xx = np.arange(NX)
+    lo = xc - half
+    hi = xc + half
+    w = np.clip(np.minimum(xx[None, :] + 0.5, hi[:, None]) - np.maximum(xx[None, :] - 0.5, lo[:, None]), 0, 1)
+    return np.sum(img * w, axis=1)
+
+
+def object_profile(img_e, var_e, t, bad, nb=8):
+    """Locate the object along the slit: Gaussian fits to median-collapsed profiles in nb row blocks."""
+    from scipy.optimize import curve_fit
+    xl, xr = trace_eval(t)
+    xc = 0.5 * (xl + xr)
+    hw = 0.5 * (xr - xl)
+    xx = np.arange(NX)
+    us, ys, sig = [], [], []
+    blk = NY // nb
+    y0, y1 = t.get('y0', 0), t.get('y1', NY - 1)
+    ugrid = np.arange(-np.floor(hw.mean()) + 1.5, np.floor(hw.mean()) - 1.5 + 1e-9, 0.5)
+    for b in range(nb):
+        rows = np.arange(max(b * blk, y0), min((b + 1) * blk, y1 + 1))
+        rows = rows[(xl[rows] > 0.5) & (xr[rows] < NX - 1.5)] if rows.size else rows
+        if rows.size < blk // 2:
+            continue
+        stack = np.array([np.interp(ugrid, xx - xc[y], np.where(bad[y], np.nan, img_e[y])) for y in rows])
+        prof = np.nanmedian(stack, axis=0)
+        if not np.all(np.isfinite(prof)):
+            continue
+        g = lambda x, A, mu, sg, c0, c1: A * np.exp(-0.5 * ((x - mu) / sg) ** 2) + c0 + c1 * x
+        k = np.argmax(ndimage.uniform_filter1d(prof, 5))
+        try:
+            p, cv = curve_fit(g, ugrid, prof, p0=[prof[k] - np.median(prof), ugrid[k], 1.4, np.median(prof), 0.0],
+                              maxfev=2000)
+        except Exception:
+            continue
+        resid = prof - g(ugrid, *p)
+        noise = 1.4826 * np.median(np.abs(resid)) + 1e-9
+        if not (p[0] > 5 * noise and 0.6 < abs(p[2]) < 3.5 and abs(p[1]) < hw.mean() - 3):
+            continue
+        us.append(p[1])
+        ys.append(rows.mean())
+        sig.append(abs(p[2]))
+    return np.array(ys), np.array(us), np.array(sig)
+
+
+def build_profile(img_e, sky_guess, t, uobj, bad, ubin=0.25, uhalf=9.0):
+    """Empirical normalised spatial profile P(u - uobj) for one order (single shape for the whole order)."""
+    xl, xr = trace_eval(t)
+    xc = 0.5 * (xl + xr)
+    hw = 0.5 * (xr - xl)
+    xx = np.arange(NX)
+    edges = np.arange(-uhalf, uhalf + 1e-9, ubin)
+    num = np.zeros(edges.size - 1)
+    den = np.zeros(edges.size - 1)
+    for y in range(0, NY, 1):
+        du = xx - xc[y] - uobj[y]
+        m = (np.abs(xx - xc[y]) < hw[y] - 1) & (np.abs(du) < uhalf) & (~bad[y])
+        if m.sum() < 6:
+            continue
+        d = img_e[y, m] - sky_guess[y]
+        tot = d.sum()
+        if tot <= 0:
+            continue
+        idx = np.digitize(du[m], edges) - 1
+        ok = (idx >= 0) & (idx < num.size)
+        np.add.at(num, idx[ok], d[ok])
+        np.add.at(den, idx[ok], tot)
+    p = np.where(den > 0, num / np.maximum(den, 1e-30), 0.0)
+    p = ndimage.uniform_filter1d(p, 3)
+    centres = 0.5 * (edges[1:] + edges[:-1])
+    p = np.maximum(p, 0)
+    # normalise to unit integral per pixel
+    p = p / (np.sum(p) * ubin)
+    return centres, p
+
+
+def optimal_extract(img_e, rn_e, t, uobj, pc, pv, bad, niter=3, clip=5.0, bkg=None):
+    """Joint per-row least squares D = f*P + a + b*u; variance from the model (Horne 1986 style)."""
+    xl, xr = trace_eval(t)
+    xc = 0.5 * (xl + xr)
+    hw = 0.5 * (xr - xl)
+    xx = np.arange(NX)
+    flux = np.full(NY, np.nan)
+    err = np.full(NY, np.nan)
+    sky = np.full(NY, np.nan)
+    nrej = 0
+    for y in range(NY):
+        u = xx - xc[y]
+        m = (np.abs(u) < hw[y] - 1.0) & (~bad[y])
+        if m.sum() < 8:
+            continue
+        uu = u[m]
+        d = img_e[y, m]
+        P = np.interp(uu - uobj[y], pc, pv, left=0.0, right=0.0)
+        v0 = rn_e ** 2 + (np.maximum(bkg[y, m], 0) if bkg is not None else 0.0)
+        A = np.vstack([P, np.ones_like(uu), uu / max(hw[y], 1)]).T
+        w = np.ones_like(d, bool)
+        var = np.maximum(np.abs(d), 0) + v0
+        for it in range(niter + 2):
+            Aw = A[w] / np.sqrt(var[w])[:, None]
+            bw = d[w] / np.sqrt(var[w])
+            try:
+                cov = np.linalg.inv(Aw.T @ Aw)
+            except np.linalg.LinAlgError:
+                break
+            p = cov @ (Aw.T @ bw)
+            model = A @ p
+            var = np.maximum(model, 0) + v0
+            r2 = (d - model) ** 2 / var
+            r2[~w] = 0
+            k = np.argmax(r2)
+            if r2[k] > clip ** 2 and w.sum() > 8:
+                w[k] = False
+                nrej += 1
+            elif it >= 1:
+                break
+        flux[y] = p[0]
+        err[y] = np.sqrt(cov[0, 0])
+        sky[y] = p[1]
+    return flux, err, sky, nrej
+
+
+# ----------------------------------------------------------------------------- wavelength
+def load_linelist(path, murphy_only=True):
+    wl, amp = [], []
+    with open(path) as f:
+        for line in f:
+            if not line.startswith('|') or 'wave' in line:
+                continue
+            c = [s.strip() for s in line.strip().strip('|').split('|')]
+            try:
+                ion, w, nist, ins, a, src = c[:6]
+                w = float(w)
+                a = float(a)
+            except (ValueError, IndexError):
+                continue
+            if ion == 'UNKNWN':
+                continue
+            if murphy_only and 'MURPHY' not in src:
+                continue
+            wl.append(w)
+            amp.append(a)
+    return np.array(wl), np.array(amp)
+
+
+def find_lines(spec, nsig=8.0, fwhm=2.5):
+    """Detect emission lines; return centroid (Gaussian fit) positions and peak heights."""
+    y = np.arange(spec.size)
+    cont = ndimage.minimum_filter1d(ndimage.median_filter(spec, 9), 41)
+    cont = ndimage.uniform_filter1d(cont, 41)
+    s = spec - cont
+    noise = 1.4826 * np.median(np.abs(s - np.median(s))) + 1e-9
+    noise_pix = np.sqrt(np.maximum(spec, 0) + 4.0)
+    pk, _ = signal.find_peaks(s, height=nsig * np.maximum(noise, 0), distance=3)
+    out = []
+    for p in pk:
+        a, b = p - 3, p + 4
+        if a < 2 or b > spec.size - 2:
+            continue
+        yy = y[a:b].astype(float)
+        ss = s[a:b]
+        if ss.max() <= 0:
+            continue
+        # Gaussian fit via least squares on log is fragile; use 3-iteration weighted centroid + parabola
+        try:
+            from scipy.optimize import curve_fit
+            g = lambda x, A, mu, sg, c0: A * np.exp(-0.5 * ((x - mu) / sg) ** 2) + c0
+            popt, pcov = curve_fit(g, yy, ss, p0=[ss.max(), float(p), fwhm / 2.355, 0.0],
+                                   sigma=noise_pix[a:b], maxfev=400)
+            if not (abs(popt[1] - p) < 1.5 and 0.4 < popt[2] < 3.0 and popt[0] > 0):
+                continue
+            emu = np.sqrt(pcov[1, 1]) if np.isfinite(pcov[1, 1]) else 1.0
+            out.append((popt[1], popt[0], popt[2], emu))
+        except Exception:
+            continue
+    return np.array(out).reshape(-1, 4)
+
+
+def synth_lines_lnl(wl, amp, lnl_grid, sig_pix):
+    s = np.zeros(lnl_grid.size)
+    idx = np.searchsorted(lnl_grid, np.log(wl))
+    ok = (idx > 0) & (idx < lnl_grid.size)
+    np.add.at(s, idx[ok], np.log10(1 + amp[ok]))
+    return ndimage.gaussian_filter1d(s, sig_pix)
+
+
+def first_guess_order(spec, wl, amp, lam_range=(3000.0, 7500.0), vpix_grid=None):
+    """Cross-correlate one order against the line list over central wavelength x velocity-per-pixel."""
+    if vpix_grid is None:
+        vpix_grid = np.arange(1.80, 2.90, 0.01)
+    dv = 0.5  # km/s grid
+    lnl = np.arange(np.log(lam_range[0]), np.log(lam_range[1]), dv / CKMS)
+    nfft = 1 << int(np.ceil(np.log2(lnl.size + 4096)))
+    tpl = synth_lines_lnl(wl, amp, lnl, 2.0)
+    T = np.fft.rfft(tpl, nfft)
+    lines = find_lines(spec, nsig=6)
+    if lines.shape[0] < 5:
+        return None
+    best = (-1, None, None)
+    for vp in vpix_grid:
+        # observed lines mapped to ln lambda offsets relative to pixel 1024
+        off = (lines[:, 0] - NY / 2) * vp / CKMS
+        obs = np.zeros(nfft)
+        k = np.round(off / (dv / CKMS)).astype(int)
+        k0 = -k.min() + 10
+        np.add.at(obs, k + k0, np.log10(1 + np.maximum(lines[:, 1], 0)))
+        obs = ndimage.gaussian_filter1d(obs, 2.0)
+        cc = np.fft.irfft(T * np.conj(np.fft.rfft(obs, nfft)), nfft)
+        j = int(np.argmax(cc[:lnl.size]))
+        if cc[j] > best[0]:
+            best = (cc[j], vp, lnl[0] + (j + k0) * dv / CKMS)
+    score, vp, lnc = best
+    return {'score': float(score), 'vpix': float(vp), 'lam_c': float(np.exp(lnc)), 'nlines': int(lines.shape[0])}
+
+
+def fit_order_solution(lines, wl, lam_c, vpix, tol_pix=0.6, deg=4):
+    """Iteratively identify lines and fit lambda(y) for one order starting from a log-linear guess."""
+    y = lines[:, 0]
+    lam = lam_c * np.exp((y - NY / 2) * vpix / CKMS)
+    coef = None
+    for it in range(6):
+        disp = lam * vpix / CKMS  # A per pix
+        j = np.searchsorted(wl, lam)
+        j = np.clip(j, 1, wl.size - 1)
+        cand = np.where(np.abs(wl[j] - lam) < np.abs(wl[j - 1] - lam), j, j - 1)
+        dpx = (wl[cand] - lam) / disp
+        # require unambiguous identification
+        jj = np.clip(cand + np.where(wl[cand] > lam, -1, 1), 0, wl.size - 1)
+        unamb = np.abs(wl[jj] - wl[cand]) / disp > 2.0 * tol_pix
+        tol = tol_pix * (2.0 if it == 0 else (1.0 if it < 3 else 0.5))
+        ok = (np.abs(dpx) < tol) & unamb
+        if ok.sum() < deg + 3:
+            return None
+        u = y[ok] / NY * 2 - 1
+        d = min(deg, max(1, ok.sum() // 4))
+        coef = L.legfit(u, wl[cand[ok]], d)
+        lam = L.legval(y / NY * 2 - 1, coef)
+    return {'coef': coef, 'ident': cand, 'ok': ok, 'lam_id': wl[cand]}
+
+
+def global_solution(per_order, degy=5, degm=4, clip=3.0, floor_px=0.03):
+    """m*lambda = sum c_ij T_i(y) T_j(m-scaled); per CCD. per_order: list of (m, y, lam_true, height, ey).
+    Weighted by 1/(ey^2 + floor^2) (ey = centroid error in px)."""
+    ms = np.concatenate([np.full(len(o[1]), o[0]) for o in per_order]).astype(float)
+    ys = np.concatenate([o[1] for o in per_order])
+    lt = np.concatenate([o[2] for o in per_order])
+    ey = np.concatenate([o[4] for o in per_order])
+    mmin, mmax = ms.min(), ms.max()
+    u = ys / NY * 2 - 1
+    v = (ms - mmin) / max(mmax - mmin, 1) * 2 - 1 if mmax > mmin else np.zeros_like(ms)
+    V = C.chebvander2d(u, v, [degy, degm])
+    z = ms * lt
+    disp_kms = 2.6
+    sig_kms = np.sqrt(ey ** 2 + floor_px ** 2) * disp_kms
+    wt = 1.0 / sig_kms
+    ok = np.ones(z.size, bool)
+    for _ in range(10):
+        c, *_ = np.linalg.lstsq(V[ok] * wt[ok, None], z[ok] * wt[ok], rcond=None)
+        lam_fit = (V @ c) / ms
+        rv = (lam_fit - lt) / lt * CKMS
+        chi = rv / sig_kms
+        s = 1.4826 * np.median(np.abs(chi[ok]))
+        new = np.abs(chi) < clip * max(s, 1.0)
+        if np.array_equal(new, ok):
+            break
+        ok = new
+    good = ok & (ey < 0.05)
+    rms_good = float(np.sqrt(np.mean(rv[good] ** 2))) if good.sum() > 3 else float('nan')
+    wrms = float(np.sqrt(np.sum((rv[ok] / sig_kms[ok]) ** 2 * sig_kms[ok] ** 2 * wt[ok] ** 2) / np.sum(wt[ok] ** 2)))
+    return {'c': c.tolist(), 'degy': degy, 'degm': degm, 'mmin': mmin, 'mmax': mmax,
+            'rms_kms': float(np.sqrt(np.mean(rv[ok] ** 2))), 'rms_bright_kms': rms_good,
+            'n_bright': int(good.sum()), 'wrms_kms': wrms, 'chi_mad': float(s),
+            'nused': int(ok.sum()), 'ntot': int(ok.size),
+            'resid_kms': rv.tolist(), 'ok': ok.tolist(), 'm': ms.tolist(), 'ey': ey.tolist(), 'y': ys.tolist()}
+
+
+def eval_global(sol, m, y):
+    u = np.asarray(y) / NY * 2 - 1
+    mm = np.full_like(u, float(m))
+    v = (mm - sol['mmin']) / max(sol['mmax'] - sol['mmin'], 1) * 2 - 1 if sol['mmax'] > sol['mmin'] else 0 * u
+    c = np.array(sol['c']).reshape(sol['degy'] + 1, sol['degm'] + 1)
+    return C.chebval2d(u, v, c) / m
+
+
+# ----------------------------------------------------------------------------- barycentric
+def barycentric_kms(hdr):
+    from astropy.utils import iers
+    iers.conf.auto_download = False
+    iers.conf.iers_degraded_accuracy = 'warn'
+    from astropy.coordinates import SkyCoord, EarthLocation
+    from astropy.time import Time
+    import astropy.units as u
+    loc = EarthLocation.from_geodetic(lon=-155.4783 * u.deg, lat=19.8283 * u.deg, height=4160 * u.m)
+    ra, dec = hdr['RA'], hdr['DEC']
+    sc = SkyCoord(ra, dec, unit=(u.hourangle, u.deg), frame='fk5', equinox='J2000')
+    tb = Time('%s %s' % (hdr['DATE-OBS'], hdr['UTC']), format='iso', scale='utc')
+    te = Time('%s %s' % (hdr['DATE-END'], hdr['UTC-END']), format='iso', scale='utc')
+    tm = tb + 0.5 * (te - tb)
+    v = sc.radial_velocity_correction(kind='barycentric', obstime=tm, location=loc)
+    return float(v.to(u.km / u.s).value), tm.isot
+
+
+# ----------------------------------------------------------------------------- order numbering
+# Echelle relation at the central row: m * lambda(y=1024) ~ K for every order (same beta).
+# K and the absolute order numbers were found from an unconstrained cross-correlation of one arc
+# (night 1): CCD1 orders give lambda_c * m = 356741 A for m = 81..99, CCD2 m = 65..78, CCD3 m = 56..64.
+K_CENTRE = 356741.0
+
+
+def assign_orders(traces_by_ccd):
+    """Absolute order numbers by CCD and trace index (bluer orders at larger x)."""
+    top = {0: 99, 1: 78, 2: 64}  # order number of the highest-x fully traced order per CCD
+    out = []
+    for i, tr in enumerate(traces_by_ccd):
+        n = len(tr)
+        out.append([top[i] - (n - 1 - k) for k in range(n)])
+    return out
+
+
+def identify_order(spec, wl, amp, m, vpix_grid=None, win=0.006):
+    lam_c0 = K_CENTRE / m
+    if vpix_grid is None:
+        vpix_grid = np.arange(2.30, 2.95, 0.005)
+    lo = lam_c0 * (1 - win) * np.exp(-1100 * 2.95 / CKMS)
+    hi = lam_c0 * (1 + win) * np.exp(1100 * 2.95 / CKMS)
+    sel = (wl > lo) & (wl < hi)
+    dv = 0.5
+    lines = find_lines(spec, nsig=6)
+    if lines.shape[0] < 8:
+        return None, lines
+    lnl = np.arange(np.log(lo), np.log(hi), dv / CKMS)
+    nfft = 1 << int(np.ceil(np.log2(lnl.size * 2 + 4096)))
+    T = np.fft.rfft(synth_lines_lnl(wl[sel], amp[sel], lnl, 2.0), nfft)
+    best = (-1, None, None)
+    for vp in vpix_grid:
+        off = (lines[:, 0] - NY / 2) * vp / CKMS
+        obs = np.zeros(nfft)
+        k = np.round(off / (dv / CKMS)).astype(int)
+        k0 = -k.min() + 10
+        np.add.at(obs, k + k0, np.log10(1 + np.maximum(lines[:, 1], 0)))
+        obs = ndimage.gaussian_filter1d(obs, 2.0)
+        cc = np.fft.irfft(T * np.conj(np.fft.rfft(obs, nfft)), nfft)
+        # only shifts that keep the centre within +-win of the prediction
+        js = np.arange(lnl.size)
+        lc = lnl[0] + (js + k0) * dv / CKMS
+        okj = np.abs(np.exp(lc) / lam_c0 - 1) < win
+        if not okj.any():
+            continue
+        j = js[okj][np.argmax(cc[:lnl.size][okj])]
+        if cc[j] > best[0]:
+            best = (cc[j], vp, lnl[0] + (j + k0) * dv / CKMS)
+    if best[1] is None:
+        return None, lines
+    sol = fit_order_solution(lines, wl[sel], float(np.exp(best[2])), best[1])
+    return sol, lines
+
+
+def wavecal_arc(arc_e, traces, ms, wlM, ampM, wlF, ampF, init=None, half=8, degy=5, degm=4):
+    """Global per-CCD ThAr solution. init: optional previous solution (dict) to start from.
+    Returns solution dict incl. per-line residuals and per-order line counts."""
+    spectra, alllines = [], []
+    for k, t in enumerate(traces):
+        sp = boxcar_extract(arc_e, t, half=half)
+        y0, y1 = t.get('y0', 0), t.get('y1', NY - 1)
+        sp[:y0] = 0
+        sp[y1 + 1:] = 0
+        spectra.append(sp)
+        ln = find_lines(sp, nsig=8)
+        if ln.size:
+            # isolation in the detected list
+            iso = np.ones(len(ln), bool)
+            for j in range(len(ln)):
+                d = np.abs(ln[:, 0] - ln[j, 0])
+                d[j] = 99
+                iso[j] = d.min() > 4.0
+            ln = ln[iso]
+        alllines.append(ln)
+    # starting per-order guesses
+    pts = []
+    if init is None:
+        for k, t in enumerate(traces):
+            sol, _ = identify_order(spectra[k], wlM, ampM, ms[k])
+            if sol is None:
+                continue
+            ln = alllines[k]
+            lam = L.legval(ln[:, 0] / NY * 2 - 1, sol['coef'])
+            pts.append((ms[k], ln[:, 0], lam, ln[:, 1], ln[:, 3]))
+        cur = None
+    else:
+        cur = init
+    # brightness threshold for the full list: ignore very faint list lines when testing ambiguity
+    sched_tol = [1.0, 0.6, 0.45, 0.35, 0.3, 0.3, 0.3, 0.3]
+    sched_deg = [(3, 3), (4, 3), (4, 3), (5, 4), (5, 4), (5, 4), (degy, degm), (degy, degm)]
+    for it in range(len(sched_tol)):
+        per = []
+        for k, t in enumerate(traces):
+            ln = alllines[k]
+            if ln.size == 0:
+                continue
+            if cur is None:
+                found = [p for p in pts if p[0] == ms[k]]
+                if not found:
+                    continue
+                lam = found[0][2]
+            else:
+                lam = eval_global(cur, ms[k], ln[:, 0])
+            disp = lam * 2.6 / CKMS
+            j = np.clip(np.searchsorted(wlF, lam), 1, wlF.size - 1)
+            cand = np.where(np.abs(wlF[j] - lam) < np.abs(wlF[j - 1] - lam), j, j - 1)
+            dpx = (wlF[cand] - lam) / disp
+            tol = sched_tol[it]
+            ok = np.abs(dpx) < tol
+            # ambiguity: another list line with amplitude >= 10% within 1.5 px
+            amb = np.zeros(ok.size, bool)
+            for q in np.where(ok)[0]:
+                lo = np.searchsorted(wlF, wlF[cand[q]] - 1.5 * disp[q])
+                hi = np.searchsorted(wlF, wlF[cand[q]] + 1.5 * disp[q])
+                nb = [r for r in range(lo, hi) if r != cand[q] and ampF[r] >= 0.1 * ampF[cand[q]]]
+                amb[q] = len(nb) > 0
+            ok &= ~amb
+            per.append((ms[k], ln[ok, 0], wlF[cand[ok]], ln[ok, 1], ln[ok, 3]))
+        per = [p for p in per if len(p[1]) > 0]
+        cur = global_solution(per, degy=min(sched_deg[it][0], degy), degm=min(sched_deg[it][1], degm))
+    okk = np.array(cur['ok'])
+    mm = np.array(cur['m'])
+    cur['nlines_per_order'] = {int(q): int(np.sum(okk & (mm == q))) for q in sorted(set(mm))}
+    cur['lines'] = [[int(p[0]), float(yv), float(lv)] for p in per for yv, lv in zip(p[1], p[2])]
+    return cur, spectra, alllines
+
+
+def prep_science(raw_adu, mbias, traces, gain, bad, pflat):
+    img = (raw_adu - mbias) * gain
+    inslit = order_masks(traces, pad=2.0)
+    scat, sinfo = scattered_light(img, inslit, bad)
+    return (img - scat) / pflat, scat, sinfo
+
+
+def cr_masks(imgs, traces, rn_e, nsig=5.0, frac=0.15):
+    """Multi-frame cosmic-ray masks for frames of one night/CCD (same setting): each frame is compared with
+    the scaled median of the frames. Returns list of boolean masks (True = CR), dilated by 1 px."""
+    inslit = order_masks(traces, pad=0.0)
+    arr = np.array(imgs)
+    ref = np.median(arr, axis=0)
+    hi = inslit & (ref > np.percentile(ref[inslit], 80))
+    scales = np.array([np.median(a[hi]) / np.median(ref[hi]) for a in arr])
+    med = np.median(arr / scales[:, None, None], axis=0)
+    out = []
+    for a, s in zip(arr, scales):
+        e = s * med
+        var = np.abs(e) + rn_e ** 2 + (frac * np.abs(e)) ** 2
+        cr = (a - e) > nsig * np.sqrt(var)
+        cr = ndimage.binary_dilation(cr, iterations=1)
+        out.append(cr)
+    return out, scales
+
+
+def reduce_science_ccd(img, traces, bad, rn_e, blazes, poly_deg=2, sinfo=None, scat=None, bkg=None):
+    """img: prepared (bias, gain, scattered light, pixel flat) image; bad includes the CR mask."""
+    # object position along slit: block centroids for every order, then one smooth 2D fit (order idx, y)
+    allu = []
+    for k, t in enumerate(traces):
+        ys, us, sg = object_profile(img, None, t, bad)
+        for a, b, c in zip(ys, us, sg):
+            allu.append((k, a, b, c))
+    allu = np.array(allu)
+    kk = allu[:, 0] / max(len(traces) - 1, 1) * 2 - 1
+    yy = allu[:, 1] / NY * 2 - 1
+    V = L.legvander2d(kk, yy, [poly_deg, poly_deg])
+    ok = np.ones(len(allu), bool)
+    for _ in range(5):
+        c, *_ = np.linalg.lstsq(V[ok], allu[ok, 2], rcond=None)
+        r = allu[:, 2] - V @ c
+        s = 1.4826 * np.median(np.abs(r[ok])) + 0.02
+        ok = np.abs(r) < 3.5 * s
+    fwhm = 2.355 * float(np.median(allu[ok, 3]))
+    # orders with a clearly detected object in >= 6 of 8 blocks build one CCD-wide empirical profile
+    nblk = np.bincount(allu[:, 0].astype(int), minlength=len(traces))
+    xx = np.arange(NX)
+    prep = []
+    num = None
+    for k, t in enumerate(traces):
+        kv = np.full(NY, k / max(len(traces) - 1, 1) * 2 - 1)
+        uobj = L.legval2d(kv, np.arange(NY) / NY * 2 - 1, c.reshape(poly_deg + 1, poly_deg + 1))
+        xl, xr = trace_eval(t)
+        xc = 0.5 * (xl + xr)
+        hw = 0.5 * (xr - xl)
+        skyg = np.zeros(NY)
+        for y in range(NY):
+            u = xx - xc[y]
+            m = (np.abs(u) < hw[y] - 1) & (np.abs(u - uobj[y]) > 1.5 * fwhm) & (~bad[y])
+            skyg[y] = np.median(img[y, m]) if m.sum() >= 3 else 0.0
+        skyg = ndimage.median_filter(skyg, 9, mode='nearest')
+        prep.append((uobj, skyg))
+        if nblk[k] >= 6:
+            pc, pv_k = build_profile(img, skyg, t, uobj, bad)
+            num = pv_k if num is None else num + pv_k
+    pv = num / (np.sum(num) * (pc[1] - pc[0]))
+    out = []
+    for k, t in enumerate(traces):
+        uobj, skyg = prep[k]
+        xl, xr = trace_eval(t)
+        f, e, sk, nrej = optimal_extract(img, rn_e, t, uobj, pc, pv, bad, bkg=bkg)
+        rows = np.zeros(NY, bool)
+        rows[t.get('y0', 0):t.get('y1', NY - 1) + 1] = True
+        rows &= (xl > 0.5) & (xr < NX - 1.5) & np.isfinite(f)
+        out.append({'flux': f, 'err': e, 'sky': sk, 'blaze': blazes[k], 'rows': rows, 'uobj': uobj,
+                    'nrej': nrej, 'profile': (pc, pv), 'nblk_detected': int(nblk[k])})
+    return out, {'scatter': sinfo, 'fwhm_px': fwhm, 'uobj_rms': float(s),
+                 'scat_med': float(np.median(scat)) if scat is not None else None}
+
+
+def cr_mask_single(img, rn_e, nsig=6.0, ratio=0.5, bkg=None):
+    """Single-frame cosmic-ray detection from the spatial (x) second difference. Noise from a 5x5 median
+    of the image (so the threshold does not depend on the pixel's own fluctuation). True = CR."""
+    med = ndimage.median_filter(img, size=5, mode='nearest')
+    var = np.maximum(med, 0) + rn_e ** 2 + (np.maximum(bkg, 0) if bkg is not None else 0.0)
+    d2 = img - 0.5 * (np.roll(img, 1, axis=1) + np.roll(img, -1, axis=1))
+    exc = img - med
+    cr = (d2 > nsig * np.sqrt(1.5 * var)) & (exc > nsig * np.sqrt(var)) & (d2 > ratio * exc)
+    cr[:, 0] = cr[:, -1] = False
+    # grow: neighbours that are themselves > 3 sigma above the median
+    grow = ndimage.binary_dilation(cr, iterations=1) & (exc > 3 * np.sqrt(var))
+    return ndimage.binary_dilation(cr | grow, iterations=1)
+
+
+def xcorr_shift(spec, ref, maxlag=6):
+    """Sub-pixel shift (px) of spec relative to ref (positive: features of spec at larger y)."""
+    def prep(s):
+        s = np.nan_to_num(s)
+        c = ndimage.minimum_filter1d(ndimage.median_filter(s, 9), 41)
+        x = np.sqrt(np.maximum(s - ndimage.uniform_filter1d(c, 41), 0))
+        return x - x.mean()
+    a, b = prep(spec), prep(ref)
+    lags = np.arange(-maxlag, maxlag + 1)
+    cc = np.array([np.sum(a[maxlag + l:a.size - maxlag + l] * b[maxlag:b.size - maxlag]) for l in lags])
+    j = int(np.argmax(cc))
+    if j == 0 or j == lags.size - 1:
+        return np.nan, 0.0
+    d = 0.5 * (cc[j - 1] - cc[j + 1]) / (cc[j - 1] - 2 * cc[j] + cc[j + 1])
+    return lags[j] + d, float(cc[j])
+
+
+def master_solution(per_arc_lines, shifts_px, ms, init, wl, degy=5, degm=4):
+    """per_arc_lines: list over arcs of list over orders of line arrays (y, height, sigma, ey);
+    shifts_px: list over arcs of per-order shifts relative to the reference arc. Lines are moved to the
+    reference frame and matched against the list starting from the reference solution `init`."""
+    cur = init
+    for it, tol in enumerate([0.6, 0.45, 0.35, 0.3, 0.3, 0.3]):
+        per = []
+        for k, m in enumerate(ms):
+            ys, lt, hh, ee = [], [], [], []
+            for a, lines in enumerate(per_arc_lines):
+                ln = lines[k]
+                if ln.size == 0 or not np.isfinite(shifts_px[a][k]):
+                    continue
+                y = ln[:, 0] - shifts_px[a][k]
+                lam = eval_global(cur, m, y)
+                disp = lam * 2.6 / CKMS
+                j = np.clip(np.searchsorted(wl, lam), 1, wl.size - 1)
+                cand = np.where(np.abs(wl[j] - lam) < np.abs(wl[j - 1] - lam), j, j - 1)
+                dpx = (wl[cand] - lam) / disp
+                jj = np.clip(cand + np.where(wl[cand] > lam, -1, 1), 0, wl.size - 1)
+                unamb = np.abs(wl[jj] - wl[cand]) / disp > 2.0 * tol
+                ok = (np.abs(dpx) < tol) & unamb
+                ys.append(y[ok]); lt.append(wl[cand[ok]]); hh.append(ln[ok, 1]); ee.append(ln[ok, 3])
+            if ys:
+                per.append((m, np.concatenate(ys), np.concatenate(lt), np.concatenate(hh), np.concatenate(ee)))
+        per = [p for p in per if len(p[1]) > 0]
+        cur = global_solution(per, degy=degy, degm=degm)
+    okk = np.array(cur['ok'])
+    mm = np.array(cur['m'])
+    cur['nlines_per_order'] = {int(q): int(np.sum(okk & (mm == q))) for q in sorted(set(mm))}
+    # distinct lines per order (same lab wavelength counted once)
+    lt_all = np.concatenate([p[2] for p in per])
+    cur['ndistinct_per_order'] = {int(q): int(np.unique(lt_all[okk & (mm == q)]).size) for q in sorted(set(mm))}
+    yy = np.array(cur['y'])
+    cur['yrange_per_order'] = {int(q): [float(yy[okk & (mm == q)].min()), float(yy[okk & (mm == q)].max())]
+                               for q in sorted(set(mm))}
+    return cur
+
+
+# ----------------------------------------------------------------------------- physically constrained wavelength init
+def physical_init(spectra, ms, wl, amp, c1_range=(2500, 3900), c2_range=(-700, 700), nc1=57, nc2=57,
+                  maxshift=460):
+    """Find m*lambda(y) = c0 + c1*u + c2*u^2 (u = (y-1024)/1024), common to all orders of a CCD, by a joint
+    cross-correlation of every order's arc spectrum with a synthetic arc built from the line list (both signs of
+    c1 tried). A change of c0 is a common velocity shift, i.e. an (almost) common pixel shift, found by FFT."""
+    y = np.arange(NY)
+    u = (y - NY / 2) / (NY / 2)
+    nfft = 4096
+    obs_f = []
+    for sp in spectra:
+        s = np.nan_to_num(sp)
+        c = ndimage.minimum_filter1d(ndimage.median_filter(s, 9), 41)
+        x = np.sqrt(np.maximum(s - ndimage.uniform_filter1d(c, 41), 0))
+        x = x - x.mean()
+        obs_f.append((np.fft.rfft(x, nfft), np.linalg.norm(x) + 1e-9))
+    wamp = np.log10(1 + amp)
+    best = None
+    for sgn in (1, -1):
+        for c1 in np.linspace(*c1_range, nc1) * sgn:
+            for c2 in np.linspace(*c2_range, nc2):
+                P = K_CENTRE + c1 * u + c2 * u ** 2
+                dP = np.diff(P)
+                if np.any(dP * sgn <= 0):
+                    continue
+                tot = np.zeros(nfft)
+                for k, m in enumerate(ms):
+                    lam = P / m
+                    lo, hi = min(lam[0], lam[-1]), max(lam[0], lam[-1])
+                    sel = (wl > lo) & (wl < hi)
+                    if sel.sum() < 5:
+                        continue
+                    xs = lam if sgn > 0 else lam[::-1]
+                    ys = y if sgn > 0 else y[::-1]
+                    yl = np.interp(wl[sel], xs, ys)
+                    syn = np.zeros(nfft)
+                    np.add.at(syn, np.round(yl).astype(int), wamp[sel])
+                    syn = ndimage.gaussian_filter1d(syn, 1.0)
+                    syn[:NY] -= syn[:NY].mean()
+                    syn[NY:] = 0
+                    Fo, no = obs_f[k]
+                    cc = np.fft.irfft(Fo * np.conj(np.fft.rfft(syn, nfft)), nfft)
+                    tot += cc / (no * (np.linalg.norm(syn) + 1e-9))
+                # shifts -maxshift..maxshift (obs features at syn position + shift)
+                cand = np.r_[tot[:maxshift + 1], tot[-maxshift:]]
+                lagv = np.r_[np.arange(0, maxshift + 1), np.arange(-maxshift, 0)]
+                j = int(np.argmax(cand))
+                if best is None or cand[j] > best[0]:
+                    best = (cand[j], c1, c2, int(lagv[j]))
+    score, c1, c2, lag = best
+    # a pixel shift 'lag' means lambda_true(y) = P(y - lag)
+    P = lambda uu: K_CENTRE + c1 * uu + c2 * uu ** 2
+    du = lag / (NY / 2)
+    # re-expand P(u - du) as a polynomial in u
+    c0n = P(-du)
+    c1n = c1 - 2 * c2 * du
+    return {'c0': float(c0n), 'c1': float(c1n), 'c2': float(c2), 'score': float(score), 'lag_px': lag}
+
+
+def phys_to_sol(init, ms):
+    """Express m*lambda = c0 + c1 u + c2 u^2 as a global_solution-like dict (Chebyshev in y, m)."""
+    mmin, mmax = float(min(ms)), float(max(ms))
+    c = np.zeros((6, 5))
+    # T0=1, T1=u, T2=2u^2-1 -> u^2 = (T2+T0)/2
+    c[0, 0] = init['c0'] + init['c2'] / 2
+    c[1, 0] = init['c1']
+    c[2, 0] = init['c2'] / 2
+    return {'c': c.ravel().tolist(), 'degy': 5, 'degm': 4, 'mmin': mmin, 'mmax': mmax}
+
+
+def wavecal_phys(spectra, alllines, ms, wl, amp, final_deg=(5, 2)):
+    """Arc solution from the physical joint init, then iterative matching of all orders' lines, growing the
+    row range from the centre outwards (the init is a quadratic and is least accurate at the order ends)."""
+    ini = physical_init(spectra, ms, wl, amp)
+    cur = phys_to_sol(ini, ms)
+    sched = [(1.5, (2, 0), 0.5), (1.0, (3, 1), 0.65), (0.8, (3, 1), 0.8), (0.6, (4, 1), 0.9), (0.5, (4, 1), 1.01),
+             (0.4, final_deg, 1.01), (0.3, final_deg, 1.01), (0.3, final_deg, 1.01), (0.3, final_deg, 1.01)]
+    for tol, (dy, dm), umax in sched:
+        per = []
+        for k, m in enumerate(ms):
+            ln = alllines[k]
+            if ln.size == 0:
+                continue
+            uu = np.abs(ln[:, 0] - NY / 2) / (NY / 2)
+            lam = eval_global(cur, m, ln[:, 0])
+            disp = lam * 2.6 / CKMS
+            j = np.clip(np.searchsorted(wl, lam), 1, wl.size - 1)
+            cand = np.where(np.abs(wl[j] - lam) < np.abs(wl[j - 1] - lam), j, j - 1)
+            dpx = (wl[cand] - lam) / disp
+            jj = np.clip(cand + np.where(wl[cand] > lam, -1, 1), 0, wl.size - 1)
+            unamb = np.abs(wl[jj] - wl[cand]) / disp > 2.0 * min(tol, 0.6)
+            ok = (np.abs(dpx) < tol) & unamb & (uu <= umax)
+            if ok.any():
+                per.append((m, ln[ok, 0], wl[cand[ok]], ln[ok, 1], ln[ok, 3]))
+        cur = global_solution(per, degy=dy, degm=dm)
+    okk = np.array(cur['ok'])
+    mm = np.array(cur['m'])
+    cur['nlines_per_order'] = {int(q): int(np.sum(okk & (mm == q))) for q in sorted(set(mm))}
+    cur['init'] = ini
+    return cur
+
+
+def arc_lines(arc_e, traces, half=8):
+    spectra, alllines = [], []
+    for k, t in enumerate(traces):
+        sp = boxcar_extract(arc_e, t, half=half)
+        y0, y1 = t.get('y0', 0), t.get('y1', NY - 1)
+        sp[:y0] = 0
+        sp[y1 + 1:] = 0
+        spectra.append(sp)
+        ln = find_lines(sp, nsig=8)
+        if ln.size:
+            iso = np.ones(len(ln), bool)
+            for j in range(len(ln)):
+                d = np.abs(ln[:, 0] - ln[j, 0])
+                d[j] = 99
+                iso[j] = d.min() > 4.0
+            ln = ln[iso]
+        alllines.append(ln)
+    return spectra, alllines
+
+
+# ----------------------------------------------------------------------------- driver (one night)
+def reduce_night(raw_dir, selfile, linelist, night, outdir):
+    """Reduce one night (CCD1 + CCD2): calibrations, master wavelength solutions, extracted science spectra."""
+    H = sys.modules[__name__]
+    import time
+    from astropy.time import Time
+    os.makedirs(outdir, exist_ok=True)
+    CCDS = [0, 1]          # CCD3 excluded (Q1: too few identified ThAr lines per order)
+    RN_E = [None, None, None]
+    t0 = time.time()
+    sel = [l.rstrip('\n').split('\t')[:2] for l in open(selfile) if l.strip()]
+    P = lambda ty, nt=night: [os.path.join(raw_dir, k) for k, t in sel if k[3:11] == nt and t == ty]
+    log = {'night': night}
+
+    bias_paths = P('bias')
+    flat_paths = P('flatlamp')
+    arc_paths = P('arclamp')
+    sci_paths = P('science')
+    dark_paths = P('dark', '20250307')
+    mb, bs = H.master_median(bias_paths)
+    mf, fs = H.master_median(flat_paths, mb)
+    bad = H.bad_pixel_mask(bs, fs)
+    # read noise from bias pairs (MAD of differences)
+    for i in range(3):
+        d = bs[i][0] - bs[i][1]
+        RN_E[i] = float(1.4826 * np.median(np.abs(d - np.median(d))) / np.sqrt(2) * H.GAIN[i])
+    # hot pixels from the two 3600 s darks of night 1 (used for both nights)
+    darks = [H.read_frame(p)[0] for p in dark_paths]
+    mb1 = mb if night == '20250307' else H.master_median(P('bias', '20250307'))[0]
+    hot = []
+    for i in range(3):
+        a = (darks[0][i] - mb1[i]) * H.GAIN[i]
+        b = (darks[1][i] - mb1[i]) * H.GAIN[i]
+        m = np.minimum(a, b)
+        sm = H.ndimage.median_filter(m, size=15, mode='nearest')
+        s = 1.4826 * np.median(np.abs(m - sm))
+        hot.append((m - sm) > max(6 * s, 25.0))
+    bad = [bad[i] | hot[i] for i in range(3)]
+    log['rn_e'] = RN_E
+    log['bad_frac'] = [float(b.mean()) for b in bad]
+    log['n_frames'] = {'bias': len(bias_paths), 'flat': len(flat_paths), 'arc': len(arc_paths), 'sci': len(sci_paths)}
+    print('calib done', time.time() - t0, flush=True)
+
+    wlM, ampM = H.load_linelist(linelist)
+    traces, orders, pflat, blazes = {}, {}, {}, {}
+    for i in CCDS:
+        tr = H.trace_orders(mf[i])
+        traces[i] = tr
+        flat_e = mf[i] * H.GAIN[i]
+        sc, si = H.scattered_light(flat_e, H.order_masks(tr), bad[i])
+        pf, bl = H.pixel_flat_and_blaze(flat_e - sc, tr, RN_E[i])
+        pflat[i], blazes[i] = pf, bl
+        log['flat_scatter_ccd%d' % (i + 1)] = si
+        log['flat_scatter_frac_ccd%d' % (i + 1)] = float(np.median(sc[H.order_masks(tr, 0.0)]) /
+                                                         np.median(flat_e[H.order_masks(tr, 0.0)]))
+        log['trace_rms_ccd%d' % (i + 1)] = [t['rms'] for t in tr]
+    orders = H.assign_orders([traces.get(0, []), traces.get(1, []), []])
+    log['orders'] = {str(i + 1): orders[i] for i in CCDS}
+
+    # ---- arcs: per-arc solutions, a reference arc, per-order shifts, one master solution per night and CCD
+    arcs = {}
+    arc_mjd = {}
+    for p in arc_paths:
+        fr, hdr = H.read_frame(p)
+        key = os.path.basename(p)
+        arc_mjd[key] = float(hdr['MJD']) + 0.5 * float(hdr.get('ELAPTIME', 1)) / 86400.0
+        arcs[key] = {}
+        for i in CCDS:
+            img = (fr[i] - mb[i]) * H.GAIN[i]
+            sc, _ = H.scattered_light(img, H.order_masks(traces[i]), bad[i])
+            spectra, lines = H.arc_lines(img - sc, traces[i])
+            sol = H.wavecal_phys(spectra, lines, orders[i], wlM, ampM)
+            sol.pop('resid_kms', None)
+            arcs[key][i] = (sol, spectra, lines)
+            print(key, 'ccd', i + 1, 'own rms', round(sol['rms_kms'], 3), 'bright', round(sol['rms_bright_kms'], 3),
+                  sol['n_bright'], 'min/order', min(sol['nlines_per_order'].values()), time.time() - t0, flush=True)
+    keys = sorted(arcs, key=lambda k: arc_mjd[k])
+    master, ref_key, shifts, arc_dpx = {}, {}, {}, {}
+    log['arc_own'] = {}
+    for i in CCDS:
+        cand = [k for k in keys if min(arcs[k][i][0]['nlines_per_order'].values()) >= 5] or keys
+        rk = max(cand, key=lambda k: arcs[k][i][0]['n_bright'])
+        ref_key[i] = rk
+        shifts[i] = {}
+        for k in keys:
+            sh = [H.xcorr_shift(arcs[k][i][1][o], arcs[rk][i][1][o])[0] for o in range(len(orders[i]))]
+            shifts[i][k] = np.array(sh)
+        ms_ = master_sol = H.master_solution([arcs[k][i][2] for k in keys], [shifts[i][k] for k in keys],
+                                             orders[i], arcs[rk][i][0], wlM, degy=5, degm=2)
+        master[i] = master_sol
+        arc_dpx[i] = {k: (float(np.nanmedian(shifts[i][k])),
+                          float(1.4826 * np.nanmedian(np.abs(shifts[i][k] - np.nanmedian(shifts[i][k]))))) for k in keys}
+        log['arc_own'][str(i + 1)] = {k: [arcs[k][i][0]['rms_kms'], arcs[k][i][0]['rms_bright_kms'],
+                                          arcs[k][i][0]['n_bright'], min(arcs[k][i][0]['nlines_per_order'].values())]
+                                      for k in keys}
+        print('ccd', i + 1, 'ref', rk, 'master rms', round(master_sol['rms_kms'], 3), 'bright',
+              round(master_sol['rms_bright_kms'], 3), master_sol['n_bright'], 'used', master_sol['nused'],
+              'min distinct/order', min(master_sol['ndistinct_per_order'].values()), flush=True)
+        for k in keys:
+            print('   shift', k, [round(v, 4) for v in arc_dpx[i][k]], flush=True)
+    log['ref_arc'] = {str(i + 1): ref_key[i] for i in CCDS}
+    log['master_solution'] = {str(i + 1): {kk: master[i][kk] for kk in ['rms_kms', 'rms_bright_kms', 'n_bright', 'wrms_kms',
+                                                                        'chi_mad', 'nused', 'ntot', 'nlines_per_order',
+                                                                        'ndistinct_per_order', 'degy', 'degm',
+                                                                        'yrange_per_order']}
+                              for i in CCDS}
+    log['arc_shift_px'] = {str(i + 1): arc_dpx[i] for i in CCDS}
+    log['arc_mjd'] = arc_mjd
+    json.dump({str(i + 1): {kk: master[i][kk] for kk in ['c', 'degy', 'degm', 'mmin', 'mmax', 'resid_kms', 'y', 'm', 'ok',
+                                                         'ey']} for i in CCDS},
+              open(os.path.join(outdir, 'wavesol_%s.json' % night), 'w'))
+    # arc-line FWHM (resolution) from the reference arc with the master solution
+    fw_out = {}
+    for i in CCDS:
+        fw = []
+        for k, ln in enumerate(arcs[ref_key[i]][i][2]):
+            m = orders[i][k]
+            if ln.size == 0:
+                continue
+            good = (ln[:, 1] > 500) & (ln[:, 1] < 40000) & (ln[:, 3] < 0.05)
+            if good.sum() < 1:
+                continue
+            lam = H.eval_global(master[i], m, ln[good, 0])
+            dlam = np.abs(H.eval_global(master[i], m, ln[good, 0] + 0.5) - H.eval_global(master[i], m, ln[good, 0] - 0.5))
+            fwhm_kms = 2.3548 * ln[good, 2] * dlam / lam * H.CKMS
+            fw += [(int(m), float(a), float(b)) for a, b in zip(lam, fwhm_kms)]
+        fw_out[str(i + 1)] = fw
+        print('ccd', i + 1, 'arc FWHM median km/s', round(float(np.median([f[2] for f in fw])), 3), len(fw), flush=True)
+    json.dump(fw_out, open(os.path.join(outdir, 'arc_fwhm_%s.json' % night), 'w'))
+
+    # ---- science
+    log['science'] = {}
+    for p in sci_paths:
+        fr, hdr = H.read_frame(p)
+        key = os.path.basename(p)
+        mjd = float(hdr['MJD'])
+        vb, tmid = H.barycentric_kms(hdr)
+        # bracketing arcs (linear interpolation in time), else nearest
+        before = [k for k in keys if arc_mjd[k] <= mjd]
+        after = [k for k in keys if arc_mjd[k] > mjd]
+        from astropy.time import Time
+        tm = Time(tmid, format='isot', scale='utc').mjd
+        if before and after:
+            ka, kb = before[-1], after[0]
+            wb = (tm - arc_mjd[ka]) / (arc_mjd[kb] - arc_mjd[ka])
+            wb = float(min(max(wb, 0.0), 1.0))
+            arcs_used = [(ka, 1 - wb), (kb, wb)]
+        else:
+            kn = min(keys, key=lambda k: abs(arc_mjd[k] - tm))
+            arcs_used = [(kn, 1.0)]
+        info_all = {'vbary_kms': vb, 'tmid': tmid, 'arcs': arcs_used}
+        res = {}
+        for i in CCDS:
+            img, scat, sinfo = H.prep_science(fr[i], mb[i], traces[i], H.GAIN[i], bad[i], pflat[i])
+            bkg = np.maximum(scat, 0) / pflat[i] ** 2
+            cr = H.cr_mask_single(img, RN_E[i], bkg=bkg)
+            out, info = H.reduce_science_ccd(img, traces[i], bad[i] | cr, RN_E[i], blazes[i], scat=scat, bkg=bkg)
+            dpx = sum(w * arc_dpx[i][a][0] for a, w in arcs_used)
+            info['arc_shift_px'] = dpx
+            info['cr_frac'] = float(cr.mean())
+            info['scatter_fit'] = sinfo
+            info_all['ccd%d' % (i + 1)] = info
+            y = np.arange(H.NY)
+            for k, o in enumerate(out):
+                m = orders[i][k]
+                lam = H.eval_global(master[i], m, y - dpx)
+                # only rows inside the range covered by identified arc lines (+-20 px): no extrapolated wavelengths
+                yr = master[i]['yrange_per_order'][m]
+                o['rows'] = o['rows'] & (y >= yr[0] - 20) & (y <= yr[1] + 20)
+                # relativistic barycentric correction of vacuum wavelengths
+                beta = vb / H.CKMS
+                lam = lam * np.sqrt((1 + beta) / (1 - beta))
+                res['c%d_m%d' % (i + 1, m)] = np.vstack([lam, o['flux'], o['err'], o['blaze'], o['sky'],
+                                                        o['rows'].astype(float)])
+        np.savez_compressed(os.path.join(outdir, 'spec_%s.npz' % key.replace('.fits', '')), **res)
+        log['science'][key] = info_all
+        print(key, 'done', round(vb, 3), arcs_used, time.time() - t0, flush=True)
+
+    log['cpu_s'] = time.process_time()
+    json.dump(log, open(os.path.join(outdir, 'log_%s.json' % night), 'w'), indent=1, default=float)
+    print('all done', time.time() - t0)
+
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'reduce':
+        reduce_night(*sys.argv[3:8])
+    else:
+        raise SystemExit('usage: hires_reduce.py reduce <code_dir> <raw_dir> <selection.tsv> <linelist> <night> <outdir>')

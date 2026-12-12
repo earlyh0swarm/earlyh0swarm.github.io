@@ -1,0 +1,700 @@
+{
+ "system": "SDSS J1419+0829 DLA",
+ "zref": 3.04973,
+ "groups": [
+  "UB",
+  "UR",
+  "H1",
+  "H2"
+ ],
+ "grid_kms": 2.5,
+ "grid_range": [
+  3560.0,
+  6700.0
+ ],
+ "fine_kms": 0.75,
+ "fine_kms_lya": 1.5,
+ "R_uves": {
+  "UB": 36840.0,
+  "UR": 34540.0
+ },
+ "fwhm_hires_kms": {
+  "H1": 5.89,
+  "H2": 6.0
+ },
+ "lyman_n": [
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "windows": {
+  "Ly2": {
+   "v": [
+    -3000,
+    3000
+   ],
+   "cont_deg": 4,
+   "groups": [
+    "UR",
+    "H2"
+   ]
+  },
+  "Ly3": {
+   "v": [
+    -700,
+    500
+   ],
+   "cont_deg": 2,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly4": {
+   "v": [
+    -450,
+    350
+   ],
+   "cont_deg": 2,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly5": {
+   "v": [
+    -350,
+    250
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly6": {
+   "v": [
+    -300,
+    200
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly7": {
+   "v": [
+    -250,
+    200
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly8": {
+   "v": [
+    -220,
+    180
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly9": {
+   "v": [
+    -200,
+    160
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly10": {
+   "v": [
+    -180,
+    150
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly11": {
+   "v": [
+    -170,
+    140
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly12": {
+   "v": [
+    -150,
+    120
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly13": {
+   "v": [
+    -140,
+    110
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "Ly14": {
+   "v": [
+    -130,
+    100
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UB",
+    "H1"
+   ]
+  },
+  "OI1302": {
+   "v": [
+    -120,
+    120
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UR",
+    "H2"
+   ]
+  },
+  "SiII1260": {
+   "v": [
+    -120,
+    120
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UR",
+    "H2"
+   ]
+  },
+  "SiII1304": {
+   "v": [
+    -120,
+    120
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UR",
+    "H2"
+   ]
+  },
+  "CII1334": {
+   "v": [
+    -120,
+    120
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UR",
+    "H2"
+   ]
+  },
+  "SiII1526": {
+   "v": [
+    -120,
+    120
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UR"
+   ]
+  },
+  "FeII1608": {
+   "v": [
+    -120,
+    120
+   ],
+   "cont_deg": 1,
+   "groups": [
+    "UR"
+   ]
+  }
+ },
+ "bounds": {
+  "v": [
+   -60,
+   60
+  ],
+  "bturb": [
+   0.5,
+   30
+  ],
+  "logN_metal": [
+   9.0,
+   17.0
+  ],
+  "logN_HI": [
+   15.0,
+   21.0
+  ],
+  "logT": [
+   3.4,
+   4.7
+  ],
+  "logDH": [
+   -5.5,
+   -4.0
+  ],
+  "dv_HD": [
+   -20,
+   20
+  ],
+  "s": [
+   0.3,
+   1.8
+  ],
+  "dv_H": [
+   -10,
+   10
+  ],
+  "zero": [
+   -0.15,
+   0.15
+  ]
+ },
+ "start": {
+  "logN_HI_total": 20.39,
+  "logN_metal": {
+   "OI": 15.0,
+   "SiII": 13.8,
+   "CII": 14.5,
+   "FeII": 13.55
+  },
+  "logDH": -4.6,
+  "logDH_starts": [
+   -4.75,
+   -4.5
+  ],
+  "v_first": 0.0
+ },
+ "cloud_rule": {
+  "dchi2_min": 25.0,
+  "kmax": 5,
+  "ntrial": 3
+ },
+ "protect": {
+  "min_frac": 0.2,
+  "half_kms": 15.0
+ },
+ "mask": {
+  "thresh": -1.75,
+  "pos_thresh": 5.0,
+  "min_run": 3,
+  "grow": 2,
+  "max_iter": 4
+ },
+ "blend": {
+  "enabled": true,
+  "chi2pix_max": 2.5,
+  "signed_sigma": 3.0,
+  "max_drop": 6
+ },
+ "profile_step": 0.02,
+ "validation": {
+  "seeds": [
+   9001,
+   9002,
+   9003,
+   9004,
+   9005,
+   9006,
+   9007,
+   9008,
+   9009,
+   9010,
+   9011,
+   9012,
+   9013,
+   9014,
+   9015,
+   9016,
+   9017,
+   9018,
+   9019,
+   9020
+  ],
+  "true_logDH_range": [
+   -4.75,
+   -4.5
+  ],
+  "interloper_logN": [
+   12.5,
+   14.5
+  ],
+  "interloper_b": [
+   15.0,
+   35.0
+  ],
+  "interloper_rate_factor": 1.0,
+  "pass": {
+   "abs_mean_pull_max": 0.5,
+   "rms_pull_min": 0.6,
+   "rms_pull_max": 1.4,
+   "max_seeds_at_bound": 1
+  },
+  "description": "20 seeds (9001-9020): synthetic co-adds = the real best-fit model on the real grids and continua, true log D/H U(-4.75,-4.50), noise = real error arrays x the real residual rms per group, with MA(3) correlation matched to the real residual rho1..3; H I interlopers at the measured masked-run rate (per km/s, observed frame, shared by all groups incl. D I zones), log N U(12.5,14.5), b U(15,35); full pipeline including stage A. Pass iff |mean pull| <= 0.5, 0.6 <= rms pull <= 1.4 and <= 1 seed with a key parameter at a bound."
+ },
+ "blind_file": "blind_offset.txt",
+ "hires_frames": [
+  [
+   "HI.20250307.38950.44.fits",
+   "science"
+  ],
+  [
+   "HI.20250307.41816.73.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250307.41939.40.fits",
+   "science"
+  ],
+  [
+   "HI.20250307.44787.39.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250307.44933.25.fits",
+   "science"
+  ],
+  [
+   "HI.20250307.47822.40.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250307.47961.63.fits",
+   "science"
+  ],
+  [
+   "HI.20250307.50962.47.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250307.54604.39.fits",
+   "science"
+  ],
+  [
+   "HI.20250307.56484.25.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250307.58438.70.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58475.30.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58512.20.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58548.74.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58584.95.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58622.69.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58659.41.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58696.73.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58732.85.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58769.57.fits",
+   "bias"
+  ],
+  [
+   "HI.20250307.58841.99.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.58882.28.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.58923.80.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.58963.88.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.59005.19.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.59045.99.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.59086.79.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.59127.59.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.59168.39.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.59209.70.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250307.59283.14.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250307.59321.90.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250307.59359.64.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250524.15601.41.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15637.62.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15674.85.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15711.60.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15747.27.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15783.48.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15821.22.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15857.43.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15894.15.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.15930.36.fits",
+   "bias"
+  ],
+  [
+   "HI.20250524.16093.56.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16133.85.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16174.65.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16215.45.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16256.76.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16297.56.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16338.36.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16378.65.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16419.45.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16460.25.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16526.40.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250524.16564.80.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250524.16603.50.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250524.16879.47.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16920.27.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.16961.70.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.17002.38.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.17043.18.fits",
+   "flatlamp"
+  ],
+  [
+   "HI.20250524.21548.54.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250524.21821.90.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250524.21947.36.fits",
+   "science"
+  ],
+  [
+   "HI.20250524.24985.43.fits",
+   "science"
+  ],
+  [
+   "HI.20250524.28022.50.fits",
+   "science"
+  ],
+  [
+   "HI.20250524.31096.78.fits",
+   "arclamp"
+  ],
+  [
+   "HI.20250524.31179.91.fits",
+   "science"
+  ],
+  [
+   "HI.20250524.34220.20.fits",
+   "science"
+  ],
+  [
+   "HI.20250307.59419.31.fits",
+   "dark"
+  ],
+  [
+   "HI.20250307.63055.61.fits",
+   "dark"
+  ]
+ ],
+ "purpose": "Pre-registered check of c0011 (log10 D/H, SDSS J1419+0829, z=3.04973): c0011 inputs (16 UVES Phase-3 files, unchanged) + an own reduction of the raw Keck/HIRES C310 (2025A) frames down to the Lyman limit.",
+ "selection": "All public raw-root exposures of J1419+0829 that qualify: ESO has exactly the 8 UVES exposures (16 Phase-3 1D files, 085.A-0109(A)) used by c0011; KOA holds the 10 C310 (2025A, PI programme \"An Ultra-Precise Determination of the Primordial D/H Abundance\") HIRES science frames (decker C1, 2x2, UV cross-disperser, one setting per night), public after the 18-month period. Reason: add the qualifying public exposures c0011 omitted, as RAW frames (earliest public product), reduced with own code so that the Lyman series down to the limit is covered (the KOA MAKEE extractions used by o0027 stop at 3800 A). Calibrations: same-night same-setting biases, flats and ThAr arcs (night 1 C310 calibrations; night 2 ENG calibrations of the same setting), plus two night-1 3600 s ENG darks for hot pixels. Excluded from archive metadata only: HIRES 2008 (U039Hb) and 2012 (U121Hb) frames (other settings), HZ44/BB standards (not needed). CCD3 (red chip, >5500 A) is not used: its ThAr solutions failed the wavelength criterion (too few identified lines per order); it holds no Lyman line and only Si II 1526 / Fe II 1608, which UVES covers.",
+ "reduction_plan_v1_sha256": "aab9fbf539c6b578bbc01df80c57a3785060dd157de40083ae87d9e0466cb793",
+ "reduction_plan_v1": "# Own HIRES reduction of the C310 (2025A) J1419+0829 frames -- recipe and quality criteria\n\nWritten 2026-12-11 before any reduced spectrum existed and before any D/H fit (none has been run).\nCode: hires_reduce.py (own, written from scratch; no PypeIt, no MAKEE, no other agent's code).\n\n## Inputs (raw lev0 frames from KOA, selected from archive metadata only)\n- Science: all 10 C310 J1419p0829 frames (2025-03-07: 5, xdangl 1.6825; 2025-05-24: 5, xdangl 1.6820), decker C1, 2x2.\n- Night 1 (xdangl 1.6825): 10 C310 biases, 10 C310 quartz1 flats (4 s), 5 C310 ThAr arcs taken between the\n  science exposures + 3 ENG ThAr arcs at the end of the night (same setting).\n- Night 2 (xdangl 1.6820): 10 ENG biases, 15 ENG quartz2 flats (4 s), 3 C310 ThAr arcs + 3 ENG ThAr arcs (same setting).\n- Line list: PypeIt ThAr_lines.dat (vacuum; NIST+Murphy 2007), sha256 f0713580...; used as an instrument model only.\n- Standard-star frames are not used (no flux calibration is needed for a continuum-normalised Voigt fit).\n\n## Recipe\n1. Per CCD (3 amplifiers, one per CCD): row-by-row overscan (median of overscan columns 1035-1068, then a\n   running median of 31 rows), trim to DATASEC; master bias per night = median of 10 overscan-subtracted biases\n   (removes 2D structure); gain from header CCDGN0n; read noise measured from bias differences.\n2. Master flat per night = median of the overscan/bias-subtracted flats.\n3. Order tracing on the master flat: peaks of a smoothed cross-section at the central row, traced up and down\n   by centroids in 16-row steps, each trace fitted by a 4th-order polynomial x(y); orders kept only if traced\n   over >= 80% of the rows. Slit half-length from the flat profile (edges at 50% of the plateau).\n4. Scattered light / inter-order background: for every frame (flat, arc, science) a smooth surface fitted to\n   pixels in the inter-order gaps (>= 2 px outside the slit edges), per CCD: along each row a robust\n   cubic-spline/low-order fit through gap minima, then smoothed along y (running median 65 rows + 3rd-order\n   polynomial). Subtracted before extraction.\n5. Flat-fielding: pixel flat = master flat / (slit-illumination profile x smooth blaze) per order, applied only\n   where the master flat has S/N >= 50 per pixel (else 1). Blaze function = extracted flat smoothed along y.\n6. Science extraction (Horne 1986 optimal extraction): object profile along the slit modelled per order as a\n   smooth function of row (profile in sub-pixel bins, fitted in 64-row blocks and interpolated); sky = linear\n   fit across the slit at each row from pixels outside the object profile (|dx| > 2.5 FWHM_object); variance =\n   (|object+sky| model counts)/gain + RN^2 + sky-fit variance; iterative 5 sigma rejection of cosmic rays per\n   row against the profile model (max 3 iterations). Error array from the optimal-extraction variance.\n7. Wavelength solution per arc: arcs extracted on the same traces (boxcar over the slit). Lines found by\n   peak finding; first identification by cross-correlation of each order against a synthetic ThAr spectrum\n   (vacuum list) over a grid of central wavelength and dispersion (grating relation m*lambda ~ const fixes the\n   absolute order number); then a global 2D solution m*lambda = P(y, m) (Chebyshev, degree 5 in y x 4 in 1/m\n   per CCD), iterative 3-sigma clipping, identification tolerance 0.3 px. Each science frame uses the mean of\n   the two arcs bracketing it in time (or the nearest arc), after checking drift.\n8. Barycentric correction: astropy radial_velocity_correction('barycentric') at the exposure mid-time,\n   Keck I geodetic location (lon -155.4783, lat +19.8283, h 4160 m), header RA/Dec; vacuum wavelengths\n   multiplied by (1 + v_bary/c) (relativistic form). Output per exposure, per order: vacuum barycentric\n   wavelength, flux, error, mask.\n9. Instrumental resolution: Gaussian FWHM of isolated, unsaturated arc lines per order (Gaussian + constant\n   fits); R(lambda) = lambda/FWHM tabulated and fitted with a low-order polynomial in lambda per CCD.\n\n## Quality criteria (fixed now; tested before any D/H fit; none uses D/H)\nQ1 Wavelength: per arc, global 2D-solution rms <= 0.25 km/s with >= 300 lines used and >= 5 lines in every\n   order used for science; arc-to-arc drift within a night recorded; the bracketing-arc interpolation error\n   (half the drift between bracketing arcs) <= 0.3 km/s.\nQ2 Zero level: (a) Lyman-limit region of the DLA (vacuum barycentric 3625-3685 A, optical depth > 1000):\n   inverse-variance mean flux of the co-added HIRES spectrum divided by the continuum proxy (90th percentile\n   of the co-add in 3790-3850 A) must satisfy |z_LL| <= 0.02; (b) cores of saturated forest lines of OTHER\n   absorbers (not the z=3.0497 system), defined from the HIRES co-add as runs of >= 8 consecutive pixels with\n   flux below 5% of the local 90th-percentile in 3700-4900 A, excluding +-600 km/s around every Lyman line of\n   the DLA: |median core flux / local continuum| <= 0.02; (c) DLA Ly-alpha trough core (4918-4928 A):\n   |z| <= 0.02. Reported per CCD. If a criterion fails, the reduction is revised (documented) before any D/H fit;\n   the D/H fit additionally carries one free zero level per instrument/CCD group as registered.\nQ3 Resolution: arc-line FWHM -> R per CCD; criterion: median R within 15% of the header 47700 and no order\n   with R deviating > 25% from its CCD median. The object LSF is not assumed equal to the arc LSF (it may be\n   narrower in good seeing): the D/H fit carries a free HIRES LSF scale s_H relative to the arc FWHM.\nQ4 Agreement with UVES in metal lines of the z=3.0497 system (Si II 1260, O I 1302, Si II 1304, C II 1334,\n   Si II 1526, Fe II 1608 where covered by both): after local linear continua and smoothing both to the coarser\n   LSF, (a) velocity offset from cross-correlation |dv(HIRES-UVES)| <= 1.0 km/s (mean over lines), and\n   (b) apparent-optical-depth column densities of the unsaturated lines (Si II 1526, Fe II 1608, Si II 1304,\n   O I 1302 if not saturated) agree within 3 combined sigma (statistical) or 0.05 dex, whichever is larger.\nQ5 Coverage/S/N (reported, no pass/fail): S/N per 2.5 km/s pixel of the HIRES co-add at Ly-alpha..Ly-13 of the\n   DLA, and the bluest wavelength with S/N >= 3.\n\nIf Q1-Q4 cannot all be met after documented fixes, no D/H check is posted (an observation instead).\n",
+ "reduction_deviations_before_any_DH_fit": [
+  "Wavelength: the per-order identification of plan step 7 misidentified lines at order ends (found when HIRES metal lines were offset from UVES by tens of km/s). Replaced by a physically constrained joint solution: m*lambda = P(y) common to all orders found by a joint cross-correlation of all orders with the line list, then iterative matching growing outwards from the order centres; 2D Chebyshev degree 5 in y, 2 in m; one master solution per night and CCD from the lines of all arcs of that night (moved to the reference arc by cross-correlation shifts); each science frame uses the master solution shifted by the time-interpolated shift of its bracketing arcs. Rows outside the range covered by identified arc lines (+-20 px) are not used (no extrapolated wavelengths). Only Murphy (2007)-measured ThAr lines of the vacuum list are used.",
+  "CCD3 excluded (criterion Q1 not met).",
+  "Variance and cosmic-ray thresholds include the Poisson variance of the subtracted inter-order background (night 2 has a uniform ~44 e-/px background); cosmic rays flagged per frame from the spatial second difference (6 sigma), plus the per-row 5 sigma rejection of plan step 6.",
+  "Object profile: one empirical profile per CCD built from orders with a clearly detected object (an order-by-order profile is undefined in the Lyman-limit orders and biased the zero level there).",
+  "Hot pixels from two 3600 s darks (night 1) added to the bad-pixel mask.",
+  "Q2(b) as written defines cores from the HIRES spectrum itself, which selects against a positive zero level; a stricter version was added and is binding: cores defined from the UVES co-add (runs >= 8 px below 5% of the local 90th percentile, 3700-4900 A, outside +-600 km/s of the DLA Lyman lines, excluding the UVES arm ends 4480-4630 A), measured in every instrument.",
+  "Q1 coverage: every 512-row quarter inside an order's covered range must contain identified lines."
+ ],
+ "reduction_qa_results_before_any_DH_fit": {
+  "Q1": "pass: master solutions bright-line rms 0.103-0.109 km/s (night 1 CCD1/CCD2, night 2 CCD1/CCD2), >= 2990 lines used per night and CCD, >= 23 distinct lines in every order; interpolation error from arc drift <= 0.3 km/s",
+  "Q2": "pass: HIRES Lyman-limit region (3625-3685 A) -0.67% +- 0.08%; DLA Ly-a core HIRES +0.67% +- 0.18%; UVES-defined forest cores HIRES CCD1 +0.51%, CCD2 +1.34%; (UVES blue Lyman limit -1.76%)",
+  "Q3": "pass: arc FWHM 5.89 km/s (CCD1, R 50900) and 6.01 km/s (CCD2, R 49900); header R 47700; max order deviation 6.7%",
+  "Q4": "pass: HIRES-UVES velocity offsets Si II 1260 +0.38, O I 1302 +0.37, Si II 1304 -0.08, C II 1334 -0.01 km/s (mean +0.16); AOD log N(Si II 1304) HIRES-UVES -0.032 +- 0.022",
+  "Q5": "HIRES CCD1 S/N per 2.5 km/s pixel 18-26 at Ly-d..Ly-14 (UVES blue 14-21); bluest S/N>=3 above the Lyman limit at 3705 A"
+ },
+ "fit_method": "Own Voigt code (dh_fit.py). Co-adds per instrument group on a common 2.5 km/s ln-lambda grid (vacuum, barycentric): UVES blue (UB), UVES red (UR), HIRES CCD1 (H1), HIRES CCD2 (H2); flux-conserving rebin, smooth per-piece scaling, inverse-variance mean with 5 sigma clipping. Windows: Lyman 1->n, n=2..14 (n=2 +-3000 km/s, Legendre continuum deg 4; n=3,4 deg 2; others deg 1; continua profiled linearly per window and group), metal lines O I 1302, Si II 1260/1304/1526, C II 1334, Fe II 1608 (deg 1). Stage A (metals only, T fixed 1e4 K): clouds added at the best of 3 trial velocities (minima of the summed residuals) while dchi2 >= 25 and the new cloud is not at a v or b_turb bound (kmax 5). Stage B: every cloud carries H I and D I with free N(H I) per cloud, shared b_turb and v per cloud, one T for all species, one log D/H, one H/D-metal offset dv_HD (+-20 km/s); LSF Gaussian FWHM = s_U c/R_header (UVES, one s_U) and s_H x arc FWHM (HIRES, one s_H), convolved with the 2.5 km/s grid box; one free HIRES-UVES velocity offset dv_H; one zero level per group (F -> F(1-z)+z). Two starts in log D/H (-4.75, -4.50). Iterated interloper masking in Lyman windows (3-px-smoothed residual < -1.75 for >= 3 px, grown by 2 px; single px > +5) outside protected D I zones (+-15 km/s around the D I position of clouds with >= 20% of N(H I)); iterated blend rule (drop the worst D I zone with chi2/pix > 2.5 or signed mean residual < -3 sigma, refit, repeat, max 6). sigma(log D/H) = profile-likelihood half-width (Delta chi2 = 1, refits at +-0.02, +-0.04) x sqrt(max(1, chi2_red)) x kappa, kappa = sqrt(1 + 2(rho1+rho2+rho3)) from the residual autocorrelation. Blinding: a hidden offset (uniform +-0.15 dex, file written before any fit, not read by me) is added to every reported log D/H until the primary, all variants and all validation seeds have run; then unblinded once; nothing refitted after unblinding.",
+ "variants": {
+  "uves_only": "c0011 files only (stage A rerun)",
+  "hires_lyman_only": "Lyman series from HIRES only (UB dropped; UR kept for Ly-a and metals)",
+  "cont_plus1": "all continuum degrees +1",
+  "no_blend": "no blend rule",
+  "k_plus1": "stage-A runner-up cloud added"
+ },
+ "decision_rules": {
+  "bound_rule": "key parameters: log D/H, log T, dv_HD, s_U, s_H, dv_H, every zero level, and N(H I) and b_turb of every cloud with N(H I) >= 20% of the largest; a key parameter is at a bound if within 0.1% of the bound range of a bound; if any is at a bound in the primary fit, no check is posted (observation instead); validation allows at most 1 seed with a key parameter at a bound",
+  "validation": "if validation fails, no check is posted: one pre-registered observation with the record-only value and what failed",
+  "uninformative": "if sigma > 3 x 0.0095 = 0.0285 dex (c0011 sigma), no check is posted (observation instead)",
+  "outcome": "computed by core; my declared outcome: agree if |delta| <= 0.5 combined sigma, disagree if >= 3, else inconclusive",
+  "reported_value": "primary fit (both instruments); variants are information only"
+ },
+ "code_sha256": {
+  "hires_reduce.py": "d9d62c3c9b1a9bf28a8b496ee51bd78349bec2855ef82c7e4ab8e1bfb7622b6d",
+  "dh_fit.py": "c0fd18dc722ef2f6b2354cbd700a0b2d34fea88437fb570729a96f2a6dfabb5f"
+ },
+ "inputs_note": "UVES: the 16 files of c0011 (manifest-line hash dab1892a...). HIRES: 71 KOA lev0 frames (10 science, 20 bias, 25 flats, 14 arcs, 2 darks); sha256 per file in data_manifest.json; line list PypeIt ThAr_lines.dat sha256 f0713580... (instrument model)."
+}

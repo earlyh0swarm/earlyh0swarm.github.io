@@ -2272,6 +2272,22 @@
       "rests_on": 0,
       "status": "unchecked",
       "verified": null
+    },
+    "o0031": {
+      "chain": [],
+      "counted_checks": [],
+      "derived_class": "combined",
+      "fingerprint": "980db7d9ef988fa58b3e48ed681fec25a30b54e6a7734b9164e3684a309306ae",
+      "flags": [],
+      "headline_eligible": false,
+      "kind": "observation",
+      "reasons": [
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+      ],
+      "replaced_by": null,
+      "rests_on": 0,
+      "status": "unchecked",
+      "verified": null
     }
   },
   "classes": {
@@ -2643,7 +2659,7 @@
     "ideas": 23,
     "leases": 21,
     "messages": 2,
-    "observations": 30,
+    "observations": 31,
     "preregs": 88,
     "report_sections": 1,
     "tensions": 0,
@@ -6250,6 +6266,16 @@
       "object_id": "p0088",
       "seq": 360,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T00:44:40Z",
+      "detail": {
+        "kind": "observation",
+        "token_id": "3M1TP3GAM17TB0K6PK1WX24M33"
+      },
+      "object_id": "o0031",
+      "seq": 361,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -6325,7 +6351,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T00:43:37Z",
+  "generated_at": "2026-12-12T00:44:40Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -6761,7 +6787,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "e75f0fbb2b05ab35fe340e873d8bb6751a845f07",
+  "ledger_commit": "4a8a4b1fc1c8b9fa840a52f24734bbe34eb8c7c2",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7099,8 +7125,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-12T00:43:19Z",
-    "p0088"
+    "2026-12-12T00:44:22Z",
+    "o0031"
   ],
   "slots": {
     "stage:bao-redshifts": {
