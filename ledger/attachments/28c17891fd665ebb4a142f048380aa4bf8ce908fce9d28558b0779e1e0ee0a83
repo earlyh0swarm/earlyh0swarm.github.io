@@ -1,0 +1,60 @@
+"""Spot check for the H2 check bundle (exact CAMB, no emulator).
+
+Writes $H0E_WORK/spotcheck.json with
+  chi2_at_bestfit: data chi2 (c0017 product likelihood, foregrounds at the posted best fit) + tau prior term,
+                   at analysis.bestfit.params;
+  h0_reminimised:  H0 after re-minimising the six cosmology parameters only (foregrounds fixed at the best fit),
+                   starting from bestfit + an offset drawn with seed H0E_OFFSET_SEED (0.5 x the GN sigma per
+                   parameter).
+"""
+import json, os, sys, time
+import numpy as np
+
+BUNDLE = os.environ.get("H0E_BUNDLE", "/bundle")
+DATA = os.environ.get("H0E_DATA", "/data")
+WORK = os.environ.get("H0E_WORK", "/work")
+sys.path.insert(0, BUNDLE)
+import h2lik as L  # noqa: E402
+
+from scipy.optimize import least_squares  # noqa: E402
+
+SIG_GN = np.array([1.9e-4, 1.9e-3, 0.8, 0.014, 0.008, 0.007])   # step/offset scales (ombh2, omch2, H0, ln10As, ns, tau)
+
+
+def main():
+    t0 = time.time()
+    obj = json.load(open(os.path.join(BUNDLE, "object.json")))
+    an = obj["analysis"]
+    bp = an["bestfit"]["params"]
+    p = np.array([bp[k] for k in L.PNAMES], float)
+    fg = np.array([bp[k] for k in L.FGNAMES], float)
+    data = L.Data(os.path.join(DATA, "likelihood_143x143_gaussian.txt"))
+    th = L.ExactTheory(data)
+
+    def chi2_tot(q):
+        c2, _, _ = data.chi2_fg(th(q), fg=fg)
+        return c2 + ((q[5] - L.TAU0) / L.TAUS) ** 2
+
+    chi2_bf = chi2_tot(p)
+    print("chi2 at posted best fit %.4f (posted %.4f)" % (chi2_bf, an["bestfit"]["chi2_total"]), flush=True)
+
+    seed = int(os.environ.get("H0E_OFFSET_SEED", "0"))
+    rng = np.random.default_rng(seed)
+    start = p + 0.5 * SIG_GN * rng.standard_normal(6)
+
+    def resid(q):
+        _, _, r = data.chi2_fg(th(q), fg=fg)
+        return np.append(r, (q[5] - L.TAU0) / L.TAUS)
+
+    res = least_squares(resid, start, bounds=(L.P_LO, L.P_HI), x_scale=SIG_GN, diff_step=0.05 * SIG_GN / np.abs(start),
+                        method="trf", xtol=1e-6, ftol=1e-9, gtol=1e-8, max_nfev=60)
+    q = res.x
+    out = {"chi2_at_bestfit": float(chi2_bf), "h0_reminimised": float(q[2]),
+           "chi2_reminimised": float(res.fun @ res.fun), "params_reminimised": dict(zip(L.PNAMES, map(float, q))),
+           "offset_seed": seed, "camb_calls": th.ncalls, "seconds": round(time.time() - t0, 1)}
+    json.dump(out, open(os.path.join(WORK, "spotcheck.json"), "w"), indent=1)
+    print(json.dumps(out), flush=True)
+
+
+if __name__ == "__main__":
+    main()

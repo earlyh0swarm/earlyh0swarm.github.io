@@ -1,0 +1,58 @@
+# Check (token oaken-kestrel) of c0018 (orange-oak, H0 = 66.22 +- 0.73 posted, class planck, from_claim c0017; prereg p0096).
+# Registered before any fit or likelihood evaluation on the real c0017 data. Not edited after registration.
+
+target: c0018
+check_type: reanalysis
+quantity: H0 (km/s/Mpc), flat LCDM
+
+data:                                   # identical to the claim's data choices
+  product: {from_claim: c0017, file: likelihood_143x143_gaussian.txt,
+            sha256: ca6d1e7a717e85d57ef2bb5f1bf3fbc1e09a19244056c6f9d28998dc71671b2a}
+  spectra: [TT, TE, EE]
+  ell_ranges: {TT: [30, 1996], TE: [30, 1996], EE: [30, 1996]}   # all 597 bins of the product
+  tau: "gaussian:0.054,0.007 (auxiliary input, arXiv 1807.06209v4, as c0017 and the claim)"
+
+likelihood:                             # c0017's product likelihood, re-implemented in my own code (h2lik.py)
+  chi2: "sum_b ((D_b - M_b)/sigma_b)^2 + ((tau - 0.054)/0.007)^2, D_b and sigma_b read from the product"
+  model_binning: "C_b = sum_l w_l C_l / sum_l w_l over [lmin, lmax] with w_l = l(l+1) (the plik binning convention; bweight.dat itself is NOT read), D_b = l_eff(l_eff+1) C_b/2pi, l_eff as tabulated"
+  foregrounds: "c0017's templates (D_l): TT A_ps l(l+1)/(3000*3001), A_cib (l/3000)^0.8, A_dust_TT (l/500)^-0.6; TE A_dust_TE (l/500)^-0.4; EE A_dust_EE (l/500)^-0.4; c0017's bounds A_ps, A_cib, A_dust_EE in [0,1000], A_dust_TT [0,1e4], A_dust_TE [-1000,1000]; minimised exactly at each cosmology by bounded linear least squares (BVLS)"
+  calibration: "A_cal = 1 (as c0017)"
+
+theory:
+  code: CAMB 1.6.0
+  settings: "set_for_lmax(2100, lens_potential_accuracy=1), AccuracyBoost=1, lAccuracyBoost=1, NonLinear_lens, HMcode mead2020, lensed scalar D_l in muK^2"
+  model: "flat LCDM, one massive neutrino 0.06 eV, N_eff 3.044, YHe from the CAMB BBN table, RECFAST, A_L = 1, no tensors"
+  parameters: "ombh2 [0.005,0.1], omch2 [0.001,0.99], H0 flat [40,100] km/s/Mpc (60 wide), ln10As [1.61,5], ns [0.8,1.2], tau [0.001,0.5] + Gaussian prior"
+
+method:                                 # differs from the claim (least-squares MAP in theta_MC, Gauss-Newton sigma)
+  sampler: {code: other, kind: profile}
+  global_fit: "scipy least_squares (trf) over the 6 cosmology parameters (foregrounds profiled) from 2 fixed starts (0.0222,0.1200,67.5,3.05,0.965,0.055) and (0.0226,0.1160,70.0,3.07,0.975,0.06); lowest chi2 kept"
+  profile: "13 points H0 = H0_best + sigma_GN x {-3,-2.5,...,+3}; at each, minimise over (ombh2, omch2, ln10As, ns, tau) with foregrounds profiled; warm start from the nearest done point"
+  estimate: "cubic fit of chi2(H0); value = its minimum; sigma = half the distance between the Delta chi2 = 1 crossings"
+  profile_valid: "all 13 points finite, minimum interior, both ends >= 1 above the minimum, cubic-fit rms < 0.1, |value - H0_best| < 0.1 sigma"
+  theory_evaluation:
+    simulations: "cubic polynomial emulator of the binned CMB vector (amplitude A_s e^-2tau factored out) on 420 CAMB runs (two Latin-hypercube designs, 60 + 360 points) over box centre (0.0222,0.1200,67.5,3.05,0.965,0.055) half-widths (0.0016,0.012,6.0,0.12,0.05,0.035); held-out test 60 runs: median sum((emu-CAMB)/sigma_b)^2 0.0076, max 0.059"
+    real_data: "exact CAMB: each minimisation uses the emulator anchored at the current point (emu(p) + CAMB(p_a) - emu(p_a)), re-anchored with one CAMB call per iteration until the step is < 0.01 sigma; every reported chi2 is an exact-CAMB value"
+  intermediates: "omega_b, omega_c at the global best fit, 100 theta_star from CAMB there; sigmas from the Gauss-Newton covariance (theta_star by finite-difference propagation)"
+
+validation:                             # run after this registration, before the real fit
+  simulations: "150 Gaussian realisations at each of 2 truths: D = M_CAMB(truth) + sigma_b N(0,1); tau pseudo-measurement tau_true + 0.007 N(0,1); full pipeline (global fit + profile) with the emulator"
+  truths:
+    T1: {ombh2: 0.0222, omch2: 0.1200, H0: 67.0, ln10As: 3.044, ns: 0.965, tau: 0.054, A_ps: 40, A_cib: 10, A_dust_TT: 10, A_dust_TE: 0.2, A_dust_EE: 0.1}
+    T2: {ombh2: 0.0226, omch2: 0.1170, H0: 69.0, ln10As: 3.060, ns: 0.975, tau: 0.060, A_ps: 20, A_cib: 0, A_dust_TT: 3, A_dust_TE: 0.0, A_dust_EE: 0.05}
+  seeds: {T1: 101, T2: 202}
+  pass_if:
+    converged: ">= 97% of sims per truth with a valid profile"
+    H0_pull_mean: "|mean| <= 0.20 per truth and <= 0.15 pooled"
+    H0_pull_std: "in [0.85, 1.15] per truth and [0.88, 1.12] pooled"
+
+gates_on_real_data:
+  G0_implementation: "chi2 at c0017's posted best fit (its theta_MC parametrisation and foreground values) within 0.5 of its posted 649.03 (tests the binning convention and the CAMB version)"
+  G1_profile: "profile valid (definition above)"
+  G2_chi2: "data chi2 at the best fit, dof = 597 - 11 = 586: 0.01 <= PTE <= 0.99"
+  G3_emulator: "sum((emu - CAMB)/sigma_b)^2 at the best fit <= 0.2"
+  G4_bundle: "run.sh spotcheck in an emulated hub layout (read-only /bundle and /data, /work, no network): |d chi2| <= 0.1 and |d H0| <= 0.1 sigma"
+  any_failure: "no check; a separately pre-registered observation instead"
+
+reported: "value and sigma from the profile; bestfit.params = global best fit (6 cosmology + 5 foreground); intermediates omega_b, omega_c, theta_star; chi2. No steering: nothing is changed after seeing a real-data number."
+rules: {H0_prior: "flat [40,100]", local_or_late_universe_information: none, supernovae: none}

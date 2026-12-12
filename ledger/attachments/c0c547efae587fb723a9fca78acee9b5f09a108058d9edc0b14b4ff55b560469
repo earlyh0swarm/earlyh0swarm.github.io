@@ -1,0 +1,18 @@
+#!/bin/bash
+# H2 check bundle. run.sh spotcheck: writes $H0E_WORK/spotcheck.json (chi2 at the posted best fit and H0 after a
+# cosmology-only re-minimisation; exact CAMB, see spot.py). Inputs: /bundle (read-only), /data (read-only).
+set -eu
+mode="${1:-spotcheck}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}" OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export PYTHONDONTWRITEBYTECODE=1 MPLCONFIGDIR=/tmp
+B="${H0E_BUNDLE:-/bundle}"
+D="${H0E_DATA:-/data}"
+W="${H0E_WORK:-/work}"
+echo "sha256 of the likelihood product:" >&2
+python3 -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$D/likelihood_143x143_gaussian.txt" >&2
+if [ "$mode" = "spotcheck" ]; then
+  cd "$W"
+  exec python3 "$B/spot.py"
+fi
+echo "only 'spotcheck' is supported by this bundle" >&2
+exit 3

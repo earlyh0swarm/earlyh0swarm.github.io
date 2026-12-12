@@ -1,0 +1,244 @@
+"""H2: own evaluation of the c0017 cmb-likelihood product (Gaussian, diagonal) and a profile likelihood in H0.
+
+Likelihood (as specified by the c0017 product and its config):
+  chi2 = sum_b ((D_b - M_b)/sigma_b)^2 + ((tau - 0.054)/0.007)^2
+  M_b  = binned (CAMB lensed D_l + foreground templates), C_b = sum w_l C_l / sum w_l with w_l = l(l+1)
+         over [lmin, lmax], D_b = l_eff(l_eff+1) C_b / 2pi, l_eff as tabulated.
+  Foregrounds (D_l, muK^2): TT: A_ps l(l+1)/(3000*3001) + A_cib (l/3000)^0.8 + A_dust_TT (l/500)^-0.6
+                            TE: A_dust_TE (l/500)^-0.4 ; EE: A_dust_EE (l/500)^-0.4
+  Bounds: A_ps, A_cib in [0,1000], A_dust_TT in [0,1e4], A_dust_TE in [-1000,1000], A_dust_EE in [0,1000].
+The foreground amplitudes enter linearly; they are minimised exactly (bounded linear least squares) at every
+cosmology. Cosmology: flat LCDM, parameters (ombh2, omch2, H0, ln10As, ns, tau); H0 has a flat range [40, 100].
+"""
+import json
+import os
+
+import numpy as np
+from scipy.optimize import lsq_linear, least_squares
+
+TAU0, TAUS = 0.054, 0.007
+PNAMES = ["ombh2", "omch2", "H0", "ln10As", "ns", "tau"]
+FGNAMES = ["A_ps", "A_cib", "A_dust_TT", "A_dust_TE", "A_dust_EE"]
+FG_LO = np.array([0.0, 0.0, 0.0, -1000.0, 0.0])
+FG_HI = np.array([1000.0, 1000.0, 1e4, 1000.0, 1000.0])
+P_LO = np.array([0.005, 0.001, 40.0, 1.61, 0.8, 0.001])
+P_HI = np.array([0.1, 0.99, 100.0, 5.0, 1.2, 0.5])
+LMAX_CAMB = 2100
+LMAX_USE = 2000
+
+
+class Data:
+    def __init__(self, path):
+        spec, lmin, lmax, leff, D, sig = [], [], [], [], [], []
+        with open(path) as f:
+            for line in f:
+                if line.startswith("#") or not line.strip():
+                    continue
+                t = line.split()
+                spec.append(t[0]); lmin.append(int(t[2])); lmax.append(int(t[3])); leff.append(int(t[4]))
+                D.append(float(t[5])); sig.append(float(t[6]))
+        self.spec = np.array(spec); self.lmin = np.array(lmin); self.lmax = np.array(lmax)
+        self.leff = np.array(leff); self.D = np.array(D); self.sig = np.array(sig)
+        self.n = len(D)
+        # binning operator acting on D_l (l = 0..LMAX_USE): D_b = leff(leff+1) sum_l w_l C_l / sum w_l, w = l(l+1)
+        # with C_l = 2pi D_l / (l(l+1)) -> D_b = leff(leff+1) * sum_l D_l / sum_l l(l+1)
+        self.B = np.zeros((self.n, LMAX_USE + 1))
+        for i in range(self.n):
+            ls = np.arange(self.lmin[i], self.lmax[i] + 1)
+            self.B[i, ls] = self.leff[i] * (self.leff[i] + 1.0) / np.sum(ls * (ls + 1.0))
+        self.idx = {s: np.where(self.spec == s)[0] for s in ("TT", "TE", "EE")}
+        # foreground templates (binned), columns FGNAMES
+        l = np.arange(LMAX_USE + 1, dtype=float)
+        lsafe = np.where(l > 0, l, 1.0)
+        tmpl = {"A_ps": l * (l + 1) / (3000.0 * 3001.0), "A_cib": (lsafe / 3000.0) ** 0.8,
+                "A_dust_TT": (lsafe / 500.0) ** -0.6, "A_dust_TE": (lsafe / 500.0) ** -0.4,
+                "A_dust_EE": (lsafe / 500.0) ** -0.4}
+        which = {"A_ps": "TT", "A_cib": "TT", "A_dust_TT": "TT", "A_dust_TE": "TE", "A_dust_EE": "EE"}
+        self.T = np.zeros((self.n, 5))
+        for j, nm in enumerate(FGNAMES):
+            rows = self.idx[which[nm]]
+            self.T[rows, j] = self.B[rows] @ tmpl[nm]
+        self.Tw = self.T / self.sig[:, None]
+
+    def bin_cmb(self, cls):
+        """cls: dict TT/TE/EE -> D_l arrays (index l, up to >= LMAX_USE). Returns the 597 binned model vector."""
+        out = np.zeros(self.n)
+        for s in ("TT", "TE", "EE"):
+            rows = self.idx[s]
+            out[rows] = self.B[rows] @ cls[s][: LMAX_USE + 1]
+        return out
+
+    def chi2_fg(self, Mcmb, D=None, fg=None):
+        """Data chi2 with foregrounds fixed (fg given) or minimised (bounded linear LSQ). Returns chi2, fg, resid."""
+        D = self.D if D is None else D
+        r0 = (D - Mcmb) / self.sig
+        if fg is None:
+            res = lsq_linear(self.Tw, r0, bounds=(FG_LO, FG_HI), method="bvls", tol=1e-12)
+            fg = res.x
+        r = r0 - self.Tw @ fg
+        return float(r @ r), fg, r
+
+
+# ---------------------------------------------------------------- exact CAMB
+def camb_params(p, theta_mc_100=None):
+    import camb
+    ombh2, omch2, H0, lnAs, ns, tau = p
+    pars = camb.CAMBparams()
+    if theta_mc_100 is not None:
+        pars.set_cosmology(H0=None, cosmomc_theta=theta_mc_100 / 100.0, ombh2=ombh2, omch2=omch2, mnu=0.06,
+                           nnu=3.044, num_massive_neutrinos=1, omk=0.0, tau=tau)
+    else:
+        pars.set_cosmology(H0=H0, ombh2=ombh2, omch2=omch2, mnu=0.06, nnu=3.044, num_massive_neutrinos=1,
+                           omk=0.0, tau=tau)
+    pars.InitPower.set_params(As=np.exp(lnAs) * 1e-10, ns=ns, r=0.0)
+    pars.set_for_lmax(LMAX_CAMB, lens_potential_accuracy=1)
+    pars.set_accuracy(AccuracyBoost=1.0, lAccuracyBoost=1.0)
+    pars.NonLinear = camb.model.NonLinear_lens
+    pars.NonLinearModel.set_params(halofit_version="mead2020")
+    pars.WantTensors = False
+    return pars
+
+
+def camb_cls(p, theta_mc_100=None, derived=False):
+    import camb
+    pars = camb_params(p, theta_mc_100)
+    res = camb.get_results(pars)
+    cl = res.get_cmb_power_spectra(pars, CMB_unit="muK", lmax=LMAX_USE, spectra=["lensed_scalar"])["lensed_scalar"]
+    cls = {"TT": cl[:, 0], "EE": cl[:, 1], "TE": cl[:, 3]}
+    if derived:
+        d = res.get_derived_params()
+        info = {"H0": pars.H0, "thetastar100": d["thetastar"], "theta_MC_100": 100 * res.cosmomc_theta(),
+                "rdrag": d["rdrag"], "Omega_m": (pars.ombh2 + pars.omch2 + pars.omnuh2) / (pars.H0 / 100.0) ** 2}
+        return cls, info
+    return cls
+
+
+class ExactTheory:
+    def __init__(self, data):
+        self.data = data
+        self.ncalls = 0
+
+    def __call__(self, p):
+        self.ncalls += 1
+        return self.data.bin_cmb(camb_cls(p))
+
+
+# ---------------------------------------------------------------- emulator (cubic polynomial regression)
+def _poly_terms(x, deg=3):
+    """x: (N, d) normalised; returns (N, nterms) monomials up to total degree deg."""
+    N, d = x.shape
+    cols = [np.ones(N)]
+    import itertools
+    for k in range(1, deg + 1):
+        for comb in itertools.combinations_with_replacement(range(d), k):
+            c = np.ones(N)
+            for j in comb:
+                c = c * x[:, j]
+            cols.append(c)
+    return np.stack(cols, axis=1)
+
+
+def amp(p):
+    """Overall amplitude factor A_s exp(-2 tau) relative to (3.044, 0.054)."""
+    return np.exp(p[..., 3] - 3.044) * np.exp(-2.0 * (p[..., 5] - 0.054))
+
+
+class Emulator:
+    def __init__(self, path):
+        z = np.load(path, allow_pickle=False)
+        self.center = z["center"]; self.half = z["half"]; self.coef = z["coef"]; self.deg = int(z["deg"])
+
+    def __call__(self, p):
+        p = np.atleast_2d(p)
+        x = (p - self.center) / self.half
+        y = _poly_terms(x, self.deg) @ self.coef
+        y = y * amp(p)[:, None]
+        return y[0] if y.shape[0] == 1 else y
+
+
+def fit_emulator(P, Y, center, half, deg=3):
+    x = (P - center) / half
+    A = _poly_terms(x, deg)
+    Yn = Y / amp(P)[:, None]
+    coef, *_ = np.linalg.lstsq(A, Yn, rcond=None)
+    return coef
+
+
+# ---------------------------------------------------------------- fitting
+def total_chi2(theory, data, p, D=None, tau0=TAU0):
+    M = theory(p)
+    c2, fg, r = data.chi2_fg(M, D)
+    return c2 + ((p[5] - tau0) / TAUS) ** 2, c2, fg
+
+
+XSCALE = np.array([2e-4, 2e-3, 0.8, 0.015, 0.008, 0.007])
+
+
+def minimise(theory, data, p0, D=None, tau0=TAU0, fix_H0=None, diff=None, max_nfev=200):
+    """Minimise chi2 over cosmology (foregrounds profiled exactly). fix_H0: hold H0 fixed."""
+    free = [i for i in range(6) if not (fix_H0 is not None and i == 2)]
+    p0 = np.array(p0, float).copy()
+    if fix_H0 is not None:
+        p0[2] = fix_H0
+
+    def resid(q):
+        p = p0.copy(); p[free] = q
+        M = theory(p)
+        _, fg, r = data.chi2_fg(M, D)
+        return np.append(r, (p[5] - tau0) / TAUS)
+
+    lo, hi = P_LO[free], P_HI[free]
+    q0 = np.clip(p0[free], lo + 1e-9, hi - 1e-9)
+    kw = {}
+    if diff is not None:
+        kw["diff_step"] = diff[free] / np.maximum(np.abs(q0), 1e-12)
+    res = least_squares(resid, q0, bounds=(lo, hi), x_scale=XSCALE[free], method="trf", xtol=1e-10,
+                        ftol=1e-12, gtol=1e-10, max_nfev=max_nfev, **kw)
+    p = p0.copy(); p[free] = res.x
+    chi2 = float(res.fun @ res.fun)
+    return p, chi2, res
+
+
+def profile_H0(theory, data, pbest, sig_guess, D=None, tau0=TAU0, offsets=None):
+    """Profile chi2 on a grid in H0 around the best fit. Returns dict with grid, chi2, value, sigma, valid."""
+    if offsets is None:
+        offsets = np.arange(-3.0, 3.01, 0.5)
+    grid = pbest[2] + sig_guess * offsets
+    chis, pars = np.full(len(grid), np.nan), [None] * len(grid)
+    order = np.argsort(np.abs(offsets))
+    for k in order:
+        # warm start from the nearest already-done point
+        done = [j for j in range(len(grid)) if pars[j] is not None]
+        start = pbest if not done else pars[min(done, key=lambda j: abs(grid[j] - grid[k]))]
+        p, c2, _ = minimise(theory, data, start, D=D, tau0=tau0, fix_H0=grid[k])
+        chis[k], pars[k] = c2, p
+    return summarise_profile(grid, chis, pars)
+
+
+def summarise_profile(grid, chis, pars):
+    ok = np.isfinite(chis)
+    out = {"grid": grid.tolist(), "chi2": chis.tolist(), "valid": False}
+    if ok.sum() < 7:
+        return out
+    g, c = grid[ok], chis[ok]
+    imin = int(np.argmin(c))
+    x0 = g[imin]
+    # cubic fit of chi2(H0) (asymmetric allowed); minimum and Delta chi2 = 1 crossings from the fit
+    co = np.polyfit(g - x0, c, 3)
+    f = np.poly1d(co)
+    fine = np.linspace(g.min(), g.max(), 20001) - x0
+    v = f(fine)
+    j = int(np.argmin(v))
+    cmin = v[j]
+    xm = fine[j]
+    left = fine[:j][v[:j] <= cmin + 1.0]
+    right = fine[j:][v[j:] <= cmin + 1.0]
+    interior = 0 < j < len(fine) - 1 and (v[0] - cmin) >= 1.0 and (v[-1] - cmin) >= 1.0
+    if not interior or len(left) == 0 or len(right) == 0:
+        return out
+    lo, hi = left[0], right[-1]
+    rms = float(np.sqrt(np.mean((f(g - x0) - c) ** 2)))
+    out.update({"valid": bool(interior and rms < 0.1), "value": float(xm + x0), "sigma": float((hi - lo) / 2.0),
+                "lo": float(lo + x0), "hi": float(hi + x0), "chi2_min_fit": float(cmin), "fit_rms": rms,
+                "chi2_min_grid": float(c[imin]), "params": [None if q is None else list(map(float, q)) for q in pars]})
+    return out

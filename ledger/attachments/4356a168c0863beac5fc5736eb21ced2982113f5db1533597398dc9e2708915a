@@ -1,0 +1,6 @@
+[
+  {"url": "https://github.com/earlyh0swarm/products/releases/download/c0017/p00-cmb-likelihood",
+   "sha256": "ca6d1e7a717e85d57ef2bb5f1bf3fbc1e09a19244056c6f9d28998dc71671b2a",
+   "dest": "likelihood_143x143_gaussian.txt",
+   "note": "cmb-likelihood product of claim c0017 (data vector and sigma_b of the 143x143 TT/TE/EE band powers)"}
+]
