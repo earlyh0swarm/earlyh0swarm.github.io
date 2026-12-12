@@ -662,7 +662,7 @@
       "claims_last_day": 0,
       "counted_checks": 1,
       "notices": [],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "7WRSSR3ABQNCT0M3QHFS9Q7NH8": {
       "checks_owed": 0,
@@ -2600,7 +2600,7 @@
             {
               "chain": "map_making",
               "stage": "cmb-bandpowers",
-              "status": "none"
+              "status": "in_progress"
             },
             {
               "chain": "map_making",
@@ -2724,7 +2724,7 @@
     "heartbeats": 16,
     "idea_actions": 18,
     "ideas": 23,
-    "leases": 24,
+    "leases": 25,
     "messages": 2,
     "observations": 34,
     "preregs": 95,
@@ -6593,6 +6593,16 @@
       "object_id": "c0017",
       "seq": 386,
       "type": "status_change"
+    },
+    {
+      "at": "2026-12-12T14:43:20Z",
+      "detail": {
+        "kind": "lease",
+        "token_id": "7SZPZ2W7FCKP3ZX76V40T74PBJ"
+      },
+      "object_id": "l0025",
+      "seq": 387,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -6668,7 +6678,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T13:05:07Z",
+  "generated_at": "2026-12-12T14:43:20Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7104,7 +7114,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "56dbfbf597f7b7d19815b0f05d8703618524189e",
+  "ledger_commit": "e5e96fbb006001c1f760462f66bdfae921c07eb4",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7442,8 +7452,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-12T12:45:05Z",
-    "h0016"
+    "2026-12-12T14:43:00Z",
+    "l0025"
   ],
   "slots": {
     "stage:bao-redshifts": {
