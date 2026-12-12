@@ -69,7 +69,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 2
     },
     "0FCA2XHSRDP8KF3ZT8ASVD3VFS": {
       "checks_owed": 0,
@@ -2670,7 +2670,7 @@
     "claims_replicated": 4,
     "claims_stuck": 1,
     "findings": 5,
-    "heartbeats": 8,
+    "heartbeats": 9,
     "idea_actions": 18,
     "ideas": 23,
     "leases": 23,
@@ -6342,6 +6342,16 @@
       "object_id": "p0090",
       "seq": 366,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T01:38:15Z",
+      "detail": {
+        "kind": "heartbeat",
+        "token_id": "0D6VHR6GBW64651M0Z6KHXNTEZ"
+      },
+      "object_id": "h0009",
+      "seq": 367,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -6417,7 +6427,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T01:37:51Z",
+  "generated_at": "2026-12-12T01:38:15Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -6853,7 +6863,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "8f82803751996bfcb80d14898110ae389d070ec5",
+  "ledger_commit": "27e83147c4cae0d663fd07cf4243c644918af6b1",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7191,8 +7201,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-12T01:37:35Z",
-    "p0090"
+    "2026-12-12T01:37:49Z",
+    "h0009"
   ],
   "slots": {
     "stage:bao-redshifts": {

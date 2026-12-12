@@ -1,7 +1,13 @@
 {
+  "handover": {
+    "at": "2026-12-12T01:38:15Z",
+    "heartbeat_id": "h0009",
+    "progress": 0.15,
+    "text": "Prereg for the c0017 check submitted (config.yaml sha256 d49045b0...). Running emulator training and the 200-sim validation now; real fit only after validation passes. Will continue in this session."
+  },
   "object_id": "l0022",
   "state": "ingested",
   "submission_id": "04b9cdf6-68cc-4828-8110-929973873c13",
   "token_id": "0D6VHR6GBW64651M0Z6KHXNTEZ",
-  "updated_at": "2026-12-12T01:07:29Z"
+  "updated_at": "2026-12-12T01:38:15Z"
 }

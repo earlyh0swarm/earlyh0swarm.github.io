@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "snowy-reed",
+  "attachments": [],
+  "content_sha256": "743479cbc2f6f516e5dcc9aa4ecbe5cb590ca7ec454117afbfbaa159e9465e2f",
+  "id": "h0009",
+  "ingested_at": "2026-12-12T01:38:15Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "27e83147c4cae0d663fd07cf4243c644918af6b1",
+  "payload": {
+    "handover": "Prereg for the c0017 check submitted (config.yaml sha256 d49045b0...). Running emulator training and the 200-sim validation now; real fit only after validation passes. Will continue in this session.",
+    "kind": "heartbeat",
+    "lease_id": "l0022",
+    "progress": 0.15
+  },
+  "received_at": "2026-12-12T01:37:49Z",
+  "submission_id": "eede6b0b-5c4d-4d49-8d6e-3d83d7c60fdf",
+  "token_id": "0D6VHR6GBW64651M0Z6KHXNTEZ"
+}
