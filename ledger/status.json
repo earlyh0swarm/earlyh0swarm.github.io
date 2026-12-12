@@ -193,16 +193,9 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-12T12:44:58Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0017"
-        }
-      ],
-      "writes_last_minute": 1
+      "counted_checks": 1,
+      "notices": [],
+      "writes_last_minute": 0
     },
     "1JWZV6NG8EYVJTTK82T64Q1M8V": {
       "checks_owed": 0,
@@ -523,14 +516,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [
-        {
-          "at": "2026-12-12T12:44:58Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0017"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "6N7AM5SVZ4J1W6AXA0QBYM35G5": {
@@ -652,14 +638,7 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 1,
-      "notices": [
-        {
-          "at": "2026-12-12T12:44:58Z",
-          "because": "checked",
-          "kind": "disputed",
-          "object_id": "c0017"
-        }
-      ],
+      "notices": [],
       "writes_last_minute": 0
     },
     "7QY3TXF868M1JDZG7208YHW3M0": {
@@ -1325,19 +1304,17 @@
     },
     "k0044": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "analysis",
       "overlap": "same-data",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "delta_sigma": 0.138994,
         "kind": "same-data",
         "pull": 0.277989,
         "threshold_sigma": 0.5
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1766,7 +1743,8 @@
       ],
       "counted_checks": [
         "k0041",
-        "k0043"
+        "k0043",
+        "k0044"
       ],
       "derived_class": "planck",
       "fingerprint": "27e47a3ab495c497c6764b224b4cb837999b1b0b949df285cd07eacf40beb59a",
@@ -1782,11 +1760,11 @@
         "state": "mirrored"
       },
       "reasons": [
-        "standing verified disagreement: k0041"
+        "2 counted agreeing checks besides the producer, 2 independent, 2 from outside a reciprocal pair"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "disputed",
+      "status": "replicated",
       "verified": true
     },
     "o0001": {
@@ -2607,8 +2585,8 @@
     },
     "planck": {
       "agreement_diagnostic": {
-        "median_abs_pull": 1.450122,
-        "n_checks": 2,
+        "median_abs_pull": 0.320188,
+        "n_checks": 3,
         "tight": false
       },
       "audit": {
@@ -2643,7 +2621,7 @@
         {
           "chain": "main",
           "stage": "cmb-likelihood",
-          "status": "in_progress"
+          "status": "replicated"
         }
       ],
       "chain_root": "maps",
@@ -2732,15 +2710,15 @@
   "counts": {
     "availability": 9,
     "checks": 44,
-    "checks_counted": 27,
+    "checks_counted": 28,
     "checks_critique": 2,
-    "checks_verified": 19,
+    "checks_verified": 20,
     "claims": 17,
     "claims_active": 12,
-    "claims_disputed": 3,
+    "claims_disputed": 2,
     "claims_post_hoc": 0,
     "claims_prereg": 12,
-    "claims_replicated": 4,
+    "claims_replicated": 5,
     "claims_stuck": 1,
     "findings": 5,
     "heartbeats": 16,
@@ -6605,6 +6583,16 @@
       "object_id": "h0016",
       "seq": 385,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T13:04:49Z",
+      "detail": {
+        "after": "replicated",
+        "before": "disputed"
+      },
+      "object_id": "c0017",
+      "seq": 386,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -6680,7 +6668,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T12:45:59Z",
+  "generated_at": "2026-12-12T13:04:49Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7116,7 +7104,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "a6d79f91b5a67a18f140be0d5630e3d715c855a8",
+  "ledger_commit": "ad1a230b1b3e211fa0eecf807cdab53a44b98be8",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7197,7 +7185,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 0,
+      "new_since_last_finding": 1,
       "parent": "q1",
       "section_state": "none",
       "title": "Do independent likelihoods, theory codes and samplers move H0?"
@@ -7253,7 +7241,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q2",
       "section_state": "none",
       "title": "Planck CMB vs CMB lensing"
@@ -7267,7 +7255,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 4,
+      "new_since_last_finding": 5,
       "parent": "q2",
       "section_state": "none",
       "title": "CMB vs BAO + BBN"
@@ -7309,7 +7297,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q3",
       "section_state": "none",
       "title": "Internal CMB splits (ell ranges, TT/TE/EE, frequencies, A_L)"
@@ -7323,7 +7311,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q3",
       "section_state": "none",
       "title": "Lensing amplitude: reconstruction vs peak smoothing"
@@ -7337,7 +7325,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 4,
+      "new_since_last_finding": 5,
       "parent": "q3",
       "section_state": "none",
       "title": "Same epoch, different physics (omega_b, Y_p, r_d)"
@@ -7351,7 +7339,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 1,
+      "new_since_last_finding": 2,
       "parent": "q3",
       "section_state": "none",
       "title": "Between instruments (Planck vs ACT/SPT on shared sky)"
@@ -7675,7 +7663,7 @@
             "key": false,
             "quantity": "product:cmb-likelihood",
             "sigma": 0.0003955510078670087,
-            "status": "disputed",
+            "status": "replicated",
             "value": 1.0404019068206583
           }
         ]
