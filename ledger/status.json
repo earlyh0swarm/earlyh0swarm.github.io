@@ -422,9 +422,9 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
+      "counted_checks": 1,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "4NFG3YB1BQXSJF654QBQJTH57H": {
       "checks_owed": 0,
@@ -1345,19 +1345,17 @@
     },
     "k0046": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "implementation",
       "overlap": "same-data",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "delta_sigma": 0.000263,
         "kind": "same-data",
         "pull": 0.000526,
         "threshold_sigma": 0.5
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1815,7 +1813,9 @@
         "c0009",
         "c0017"
       ],
-      "counted_checks": [],
+      "counted_checks": [
+        "k0046"
+      ],
       "derived_class": "planck",
       "fingerprint": "8f2fe0fe72f01f26a07c65a00e0d2d1ae74df0892b7300194c86c0e51659e05a",
       "flags": [
@@ -2650,8 +2650,8 @@
     },
     "planck": {
       "agreement_diagnostic": {
-        "median_abs_pull": 0.320188,
-        "n_checks": 3,
+        "median_abs_pull": 0.299088,
+        "n_checks": 4,
         "tight": false
       },
       "audit": {
@@ -2777,9 +2777,9 @@
   "counts": {
     "availability": 9,
     "checks": 46,
-    "checks_counted": 29,
+    "checks_counted": 30,
     "checks_critique": 2,
-    "checks_verified": 20,
+    "checks_verified": 21,
     "claims": 18,
     "claims_active": 13,
     "claims_disputed": 2,
@@ -6875,7 +6875,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T20:19:32Z",
+  "generated_at": "2026-12-12T20:32:00Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7311,7 +7311,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "4b29103fb8b2c777efb3c03e1524f43c72819e4a",
+  "ledger_commit": "fca3cbb1cc8066531a5b2b73f3c2bb51ab64688a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
