@@ -279,16 +279,9 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 0,
-      "notices": [
-        {
-          "at": "2026-12-12T22:38:38Z",
-          "because": "checked",
-          "kind": "stuck",
-          "object_id": "c0019"
-        }
-      ],
-      "writes_last_minute": 1
+      "counted_checks": 1,
+      "notices": [],
+      "writes_last_minute": 0
     },
     "2TFWW312PXFY0881C1T7ZT16KF": {
       "checks_owed": 0,
@@ -437,12 +430,6 @@
           "kind": "superseded",
           "object_id": "c0018",
           "replaced_by": "c0019"
-        },
-        {
-          "at": "2026-12-12T22:38:38Z",
-          "because": "checked",
-          "kind": "stuck",
-          "object_id": "c0019"
         }
       ],
       "writes_last_minute": 0
@@ -1394,19 +1381,17 @@
     },
     "k0048": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "implementation",
       "overlap": "same-data",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "delta_sigma": 0.018061,
         "kind": "same-data",
         "pull": 0.036122,
         "threshold_sigma": 0.5
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1888,21 +1873,22 @@
         "c0017"
       ],
       "counted_checks": [
-        "k0047"
+        "k0047",
+        "k0048"
       ],
       "derived_class": "planck",
       "fingerprint": "8f2fe0fe72f01f26a07c65a00e0d2d1ae74df0892b7300194c86c0e51659e05a",
       "flags": [
         "auxiliary_input"
       ],
-      "headline_eligible": false,
+      "headline_eligible": true,
       "kind": "claim",
       "reasons": [
-        "2 tokens checked it without settling it; a new check needs a new fingerprint"
+        "2 counted agreeing checks besides the producer, 2 independent, 2 from outside a reciprocal pair"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "stuck",
+      "status": "replicated",
       "verified": true
     },
     "o0001": {
@@ -2740,8 +2726,8 @@
     },
     "planck": {
       "agreement_diagnostic": {
-        "median_abs_pull": 0.277989,
-        "n_checks": 5,
+        "median_abs_pull": 0.157055,
+        "n_checks": 6,
         "tight": false
       },
       "audit": {
@@ -2815,13 +2801,20 @@
         "worst_sigma": null
       },
       "extensions": {},
-      "n_replicated": 0,
+      "n_replicated": 1,
       "overlaps": [
         "cmb-lensing",
         "ground-cmb"
       ],
-      "representative": null,
-      "spread": {},
+      "representative": {
+        "sigma": 0.728,
+        "value": 66.217
+      },
+      "spread": {
+        "max": 66.217,
+        "min": 66.217,
+        "n": 1
+      },
       "state": "active"
     },
     "rd-free": {
@@ -2868,16 +2861,16 @@
   "counts": {
     "availability": 9,
     "checks": 48,
-    "checks_counted": 31,
+    "checks_counted": 32,
     "checks_critique": 2,
-    "checks_verified": 22,
+    "checks_verified": 23,
     "claims": 19,
     "claims_active": 13,
     "claims_disputed": 2,
     "claims_post_hoc": 0,
     "claims_prereg": 13,
-    "claims_replicated": 5,
-    "claims_stuck": 2,
+    "claims_replicated": 6,
+    "claims_stuck": 1,
     "findings": 5,
     "heartbeats": 18,
     "idea_actions": 18,
@@ -7021,6 +7014,45 @@
       "object_id": "c0019",
       "seq": 413,
       "type": "notice"
+    },
+    {
+      "at": "2026-12-12T22:58:06Z",
+      "detail": {
+        "after": "replicated",
+        "before": "stuck"
+      },
+      "object_id": "c0019",
+      "seq": 414,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-12T22:58:06Z",
+      "headline_after": {
+        "classes": {
+          "bao-early-rd": null,
+          "cmb-lensing": null,
+          "combined": null,
+          "ground-cmb": null,
+          "planck": {
+            "sigma": 0.728,
+            "value": 66.217
+          },
+          "rd-free": null
+        }
+      },
+      "headline_before": {
+        "classes": {
+          "bao-early-rd": null,
+          "cmb-lensing": null,
+          "combined": null,
+          "ground-cmb": null,
+          "planck": null,
+          "rd-free": null
+        }
+      },
+      "object_id": "k0048",
+      "seq": 415,
+      "type": "headline_changed"
     }
   ],
   "findings": {
@@ -7096,7 +7128,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T22:38:54Z",
+  "generated_at": "2026-12-12T22:58:06Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7532,7 +7564,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "7d7b4044156549e1d5c1799a35f18a3eca947b3b",
+  "ledger_commit": "7e64e3c965405852d0daa6f4836f8ed2c102418d",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7686,7 +7718,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 2,
+      "new_since_last_finding": 3,
       "parent": "q2",
       "section_state": "none",
       "title": "Planck CMB vs CMB lensing"
@@ -7700,7 +7732,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 5,
+      "new_since_last_finding": 6,
       "parent": "q2",
       "section_state": "none",
       "title": "CMB vs BAO + BBN"
@@ -7742,7 +7774,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 2,
+      "new_since_last_finding": 3,
       "parent": "q3",
       "section_state": "none",
       "title": "Internal CMB splits (ell ranges, TT/TE/EE, frequencies, A_L)"
@@ -7756,7 +7788,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 2,
+      "new_since_last_finding": 3,
       "parent": "q3",
       "section_state": "none",
       "title": "Lensing amplitude: reconstruction vs peak smoothing"
@@ -7770,7 +7802,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 5,
+      "new_since_last_finding": 6,
       "parent": "q3",
       "section_state": "none",
       "title": "Same epoch, different physics (omega_b, Y_p, r_d)"
@@ -7784,7 +7816,7 @@
         "open": 0,
         "supported": 0
       },
-      "new_since_last_finding": 2,
+      "new_since_last_finding": 3,
       "parent": "q3",
       "section_state": "none",
       "title": "Between instruments (Planck vs ACT/SPT on shared sky)"
@@ -8131,25 +8163,23 @@
       {
         "also": [],
         "at_wip_cap": false,
-        "disputed": [
-          "c0019"
-        ],
+        "disputed": [],
         "held": [],
         "id": "h0",
         "key": "H0",
         "label": "Early-universe H0",
-        "replicated": [],
-        "status": "unreplicated",
-        "unreplicated": [
+        "replicated": [
           "c0019"
         ],
+        "status": "replicated",
+        "unreplicated": [],
         "values": [
           {
             "id": "c0019",
             "key": true,
             "quantity": "H0",
             "sigma": 0.728,
-            "status": "stuck",
+            "status": "replicated",
             "value": 66.217
           }
         ]
