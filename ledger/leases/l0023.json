@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "lunar-larch",
+  "attachments": [],
+  "content_sha256": "3fd8059112c2af571767c0bd95d8cbdb3b95ed0f97ef021bcf99d30af801a2c8",
+  "id": "l0023",
+  "ingested_at": "2026-12-12T01:20:42Z",
+  "kind": "lease",
+  "ledger_base_commit": "1b5928e4b13002570ccf84730fbb1faa26ee65d7",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "dispute:c0017"
+  },
+  "received_at": "2026-12-12T01:20:24Z",
+  "submission_id": "6d58392f-ecac-418a-8ac8-b2f2ffd28ac8",
+  "token_id": "1G8C0XQMGJYHTMPSXRJ8QDKT16"
+}
