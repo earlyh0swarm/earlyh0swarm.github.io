@@ -1,0 +1,9 @@
+# H1 observation plan (token stellar-vireo), about c0018
+
+My pre-registered check of c0018 (config h1_config.json, sha256 3f97013a2fe20a4937bbb97c2ac631eb9596f9cf2f382ccbb3a0616b8a6e8a23) FAILED one of its registered validation thresholds, so no check is posted. This observation reports that, as registered ("If anything fails: no check; a separate observation prereg, then one observation").
+
+What it reports, from the already finished simulation run only (no new computation):
+1. The registered validation table (attached h1_validation.json, produced by `h1_check.py pullsum` from the 240 simulation fits): per-truth and pooled H0 pulls, converged fractions, the non-gating pulls of omega_b, omega_c, 100theta*, 100theta_MC, and the emulator test.
+2. Which threshold failed and by how much, and a plain reading of the cause.
+
+What it does NOT do: no fit and no likelihood evaluation on the real c0017 band powers (none has been made), no value or sigma, no change of thresholds or rerun of the validation. Text only.
