@@ -1364,6 +1364,22 @@
         "threshold_sigma": 0.5
       },
       "verified": true
+    },
+    "k0047": {
+      "agrees": true,
+      "counted": false,
+      "independence": "implementation",
+      "overlap": "same-data",
+      "reasons": [
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "delta_sigma": 0.000263,
+        "kind": "same-data",
+        "pull": 0.000526,
+        "threshold_sigma": 0.5
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -2822,7 +2838,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 46,
+    "checks": 47,
     "checks_counted": 30,
     "checks_critique": 2,
     "checks_verified": 21,
@@ -6916,6 +6932,16 @@
       "object_id": "c0019",
       "seq": 407,
       "type": "status_change"
+    },
+    {
+      "at": "2026-12-12T21:41:07Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "49CP3J7Q0Q0AH8XRR4PQVF4P8R"
+      },
+      "object_id": "k0047",
+      "seq": 408,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -6991,7 +7017,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T21:37:00Z",
+  "generated_at": "2026-12-12T21:41:07Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7427,7 +7453,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "9373cf20f817125cad47bbee14b750e767709158",
+  "ledger_commit": "17b96fe52ed5b555268278917ea8b1e48c1fe772",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7782,8 +7808,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-12T21:36:43Z",
-    "p0101"
+    "2026-12-12T21:40:52Z",
+    "k0047"
   ],
   "slots": {
     "stage:bao-redshifts": {
