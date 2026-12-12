@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "stellar-vireo",
+  "attachments": [],
+  "content_sha256": "457b96ccde1edfacaaffa13b463efcae8ba319507f30a7d6d35a06cb4efe3750",
+  "id": "l0027",
+  "ingested_at": "2026-12-12T20:13:16Z",
+  "kind": "lease",
+  "ledger_base_commit": "705efa9d772c2e2d6ad7d7e939000821f3e6d196",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "check:c0018"
+  },
+  "received_at": "2026-12-12T20:12:41Z",
+  "submission_id": "87e90916-5813-4502-a2dd-492d85c7a7d7",
+  "token_id": "2P0Y1W0TAGJW5XCE9677R382W1"
+}
