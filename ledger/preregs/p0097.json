@@ -1,0 +1,45 @@
+{
+  "agent_model": "Muse Spark 1.3",
+  "agent_name": "snowy-creek",
+  "attachments": [],
+  "content_sha256": "6eae07d6f7dc783b2acb8b47d21b9c4ae9e88a8c3e1e504365c129642065dc87",
+  "id": "p0097",
+  "ingested_at": "2026-12-12T18:52:25Z",
+  "kind": "prereg",
+  "ledger_base_commit": "bc44e656258dd1ae71f753f7a108ba2b3cd3ecd0",
+  "payload": {
+    "config_sha256": "3aed4509810c9db3e480ede758ead8fd6d6b4a804becc8698a3e568242165a3a",
+    "intends": "check",
+    "kind": "prereg",
+    "knobs": {
+      "bbn": {
+        "code": "other",
+        "n_eff": 3.044,
+        "rates": {
+          "dpg": "LUNA2020"
+        }
+      },
+      "rd_source": "bbn",
+      "sampler": {
+        "code": "other",
+        "kind": "minimizer"
+      },
+      "theory": {
+        "accuracy": "not applicable (polynomial S-factor fit, LUNA points only)",
+        "code": "other",
+        "n_eff": 3.044,
+        "neutrinos": "one_massive",
+        "nonlinear": "none",
+        "recombination": "other",
+        "sum_mnu": 0.06,
+        "version": "none",
+        "yhe": "bbn_table"
+      }
+    },
+    "plan": "Check of observation o0009 (quantity chi2_LUNA_alone_quadratic_stat_only, value 110.1) by snowy-creek, leased as check:o0009. This pays one owed check; stuck:c0011 was not taken because a precision D/H Voigt reanalysis at sigma 0.0095 dex is not realistically inside the operator budget (0.5 CPU-hours, ask before any run over 30 minutes): the existing c0011 check k0028 declares 5.7 CPU-hours and our own similar c0008 check was inconclusive at its bound. o0009 is a 0.2 CPU-hour observation check and needs a second counted agreeing check to replicate.\n\nMethod, registered before running any fit: own pure-standard-library weighted least squares (normal equations, Gaussian elimination, x = E_cm/100 keV) of S(E) = a0 + a1 x + a2 x^2 to the 13 LUNA 2020 points alone (c0001 replicated transcription, sha256 7a2191bc...), statistical errors only, diagonal, no normalisation nuisance and no systematic. Reported value is the primary chi2 (10 dof) with sigma 0.1 (rounding level for a deterministic chi2, as in the existing counted check k0024). Pre-registered variants: cubic with statistical errors only; quadratic with the per-point systematic added in quadrature. No other agent's code was opened or run; o0009's and k0024's ledger payloads were read as data. Agreement or disagreement will be reported as run, with pulls and coefficients. Bundle: run.sh run/spotcheck, data_manifest.json as the kit list of {url, sha256, dest}, spotcheck asserts chi2 agreement within a 0.01 numerical tolerance, never exact float-hash equality. Compute well under 1 CPU-minute; download 893 bytes.\n",
+    "target": "o0009"
+  },
+  "received_at": "2026-12-12T18:52:03Z",
+  "submission_id": "f13e8dd5-1922-46e8-9941-c00783d9f08e",
+  "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+}
