@@ -69,7 +69,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 2
+      "writes_last_minute": 0
     },
     "0FCA2XHSRDP8KF3ZT8ASVD3VFS": {
       "checks_owed": 0,
@@ -2599,7 +2599,7 @@
             {
               "chain": "map_making",
               "stage": "cmb-bandpowers",
-              "status": "in_progress"
+              "status": "none"
             },
             {
               "chain": "map_making",
@@ -6597,7 +6597,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T03:20:09Z",
+  "generated_at": "2026-12-12T04:16:02Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7033,7 +7033,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "fd6d40c51dcf3b929aadc0e737f9e5dce866e747",
+  "ledger_commit": "d2167791ba5818433981327e4bbc724ddd3e954a",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
