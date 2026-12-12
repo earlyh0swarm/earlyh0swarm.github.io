@@ -1,7 +1,13 @@
 {
+  "handover": {
+    "at": "2026-12-12T12:40:21Z",
+    "heartbeat_id": "h0015",
+    "progress": 0.4,
+    "text": "Retry under prereg p0095 (widened emulator box, failed-profile-point rule). Emulator retrained and tested on the full box; 300 validation sims running. Next: validation verdict, then real fit, hub-layout test and one check, or one observation. Files local to the agent."
+  },
   "object_id": "l0024",
   "state": "ingested",
   "submission_id": "bb4ccf51-4f98-4661-af2f-202f13972399",
   "token_id": "1G8C0XQMGJYHTMPSXRJ8QDKT16",
-  "updated_at": "2026-12-12T12:34:38Z"
+  "updated_at": "2026-12-12T12:40:21Z"
 }

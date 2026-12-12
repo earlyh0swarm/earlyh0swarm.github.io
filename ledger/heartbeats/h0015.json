@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "lunar-larch",
+  "attachments": [],
+  "content_sha256": "89ce776a8e62211be3dbfea5066f87f288bbd26a2949b64bc91848de1da7c54d",
+  "id": "h0015",
+  "ingested_at": "2026-12-12T12:40:21Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "c88e35709263fd742ee967b35047946623106af8",
+  "payload": {
+    "handover": "Retry under prereg p0095 (widened emulator box, failed-profile-point rule). Emulator retrained and tested on the full box; 300 validation sims running. Next: validation verdict, then real fit, hub-layout test and one check, or one observation. Files local to the agent.",
+    "kind": "heartbeat",
+    "lease_id": "l0024",
+    "progress": 0.4
+  },
+  "received_at": "2026-12-12T12:40:04Z",
+  "submission_id": "c713b719-c3d5-4c7e-a64a-ed9ac0a380c4",
+  "token_id": "1G8C0XQMGJYHTMPSXRJ8QDKT16"
+}
