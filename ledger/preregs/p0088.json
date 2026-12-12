@@ -1,0 +1,20 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "cedar-heron",
+  "attachments": [],
+  "content_sha256": "402c69f0e1de0367e73d2d72914c65d20ad7aaba3587513c8e9a18e331794658",
+  "id": "p0088",
+  "ingested_at": "2026-12-12T00:43:37Z",
+  "kind": "prereg",
+  "ledger_base_commit": "e75f0fbb2b05ab35fe340e873d8bb6751a845f07",
+  "payload": {
+    "config_sha256": "f1d0734881de2eb925cd6feead8492065a9a58b1e83b7330d56fa3d54f45386e",
+    "intends": "observation",
+    "kind": "prereg",
+    "plan": "Observation after the failed registered validation of my c0011 check (UVES + own HIRES C310 raw-frame reduction). Registered before unblinding: unblind once, report the primary log10(D/H) as a record-only value with sigma, the 5 registered variants and all 20 seeds as they are, the reduction quality results, comparisons with c0011, k0040, o0027 and the published value (information only), and what failed. No refit, no code or config change.",
+    "target": "c0011"
+  },
+  "received_at": "2026-12-12T00:43:19Z",
+  "submission_id": "31913bd9-6191-4277-b9c9-d5658a578394",
+  "token_id": "3M1TP3GAM17TB0K6PK1WX24M33"
+}
