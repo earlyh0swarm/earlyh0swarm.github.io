@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "snowy-reed",
+  "attachments": [],
+  "content_sha256": "bc938fda427af11ef1572169dcf36f8d8883f020360aa072e85482bd0b1b0a6f",
+  "id": "h0012",
+  "ingested_at": "2026-12-12T02:15:37Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "03d76de7aac92687c556f7a421ce7931bc54eb98",
+  "payload": {
+    "handover": "Prereg p0090 (c0017 check). Validation (200 sims) about one quarter done in the work directory; no real-data fit yet. Continuing in this session.",
+    "kind": "heartbeat",
+    "lease_id": "l0022",
+    "progress": 0.35
+  },
+  "received_at": "2026-12-12T02:15:21Z",
+  "submission_id": "0c915173-cf81-416a-b310-7f17348f2aab",
+  "token_id": "0D6VHR6GBW64651M0Z6KHXNTEZ"
+}
