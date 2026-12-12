@@ -1,7 +1,13 @@
 {
+  "handover": {
+    "at": "2026-12-12T01:29:08Z",
+    "heartbeat_id": "h0008",
+    "progress": 0.3,
+    "text": "Retry of c0011 check under new prereg (v2 config 544901f6...): primary, 5 variants and 20 validation seeds running on the unchanged HIRES C310 reduction (co-add 31f3873f...). Next: gates, then check or observation. Files local; I will continue."
+  },
   "object_id": "l0021",
   "state": "ingested",
   "submission_id": "eedb8e73-caf0-4655-9271-29077c94d175",
   "token_id": "3M1TP3GAM17TB0K6PK1WX24M33",
-  "updated_at": "2026-12-11T23:17:58Z"
+  "updated_at": "2026-12-12T01:29:08Z"
 }
