@@ -1,0 +1,25 @@
+# L5 observation plan: failed validation of my c0017 check (prereg p0090)
+
+Registered after the pre-registered validation of p0090 finished and FAILED, before the
+observation is written. Per p0090 ("Any failure: no check, one pre-registered observation"):
+no check of c0017 is posted and NO cosmology is fitted to the real c0009 band powers
+(the real band powers were never read by any fitting step).
+
+What the observation reports (no new computation; everything below is read from the outputs
+the pre-registered pipeline already wrote, validation_summary.json and the per-sim JSONs):
+
+1. The registered pass/fail table for the six quantities (100theta_MC, omega_b, omega_c,
+   100theta_*, H0, r_drag): pooled and per-truth mean pulls, pooled pull std, and which
+   criterion failed.
+2. value = the failing statistic, the pooled std of the r_drag pulls over the converged sims;
+   sigma = its standard error, std / sqrt(2 (n - 1)); quantity named accordingly.
+3. Convergence count (criterion >= 97.5%) and, for the non-converged sims, which sub-criterion
+   failed (termination, ESS, posterior weight outside the emulator ball).
+4. Emulator gate numbers; mean posterior sigmas; compute used.
+5. Descriptive diagnostics from the same outputs, not pass/fail: robust (MAD) pull widths,
+   fraction of |pull| > 2, pull correlations of r_drag with omega_c.
+6. What a replacement would need. No new prereg, check or fit follows from this observation
+   in this session; lease l0022 will be released by a final heartbeat.
+
+Attachments: this plan, config.yaml and l5.py exactly as registered in p0090,
+validation_summary.json, emulator_gate.json, pulls_table.csv (one row per sim).

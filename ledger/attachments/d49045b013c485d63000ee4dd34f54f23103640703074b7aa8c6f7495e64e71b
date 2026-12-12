@@ -1,0 +1,110 @@
+# L5 check of c0017 (product:cmb-likelihood on the c0009 143x143 band powers)
+# Own code: l5.py (likelihood, emulator, nested sampler and pipeline in one file).
+name: l5-hiercov-ns
+target: c0017
+data:
+  product: {from_claim: c0009, file: p00-cmb-bandpowers, sha256: 3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3}
+  spectra: [TT, TE, EE]
+  ell_ranges: {TT: [30, 1996], TE: [30, 1996], EE: [30, 1996]}
+  n_bins: 597
+  binning: {source: plik_lite_2018_AL.zip blmin/blmax/bweight (first 199 bins), sha256: 06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7, weights_on: C_l}
+  tau_prior: {kind: gaussian, mean: 0.054, sigma: 0.007, source: arXiv 1807.06209v4 abstract (auxiliary input)}
+  support_table:
+    file: l5_support.txt
+    beam: TT_2_TT and EE_2_EE of BeamWf_HFI_R3.01/Wl_R3.01_plikmask_143hm1x143hm2.fits from HFI_RIMO_BEAMS_R3.01.tar.gz (sha256 187755434816addc045f13a4efd8515bb86b83531adc0eb7586412d9cfca4994), the beam c0009 deconvolved
+    pixel_window: healpy 1.16.5 pixwin(2048, pol=True)
+    use: noise shape only, N_l = n^2 / (B2_l * pixwin_l^2)
+theory:
+  code: CAMB
+  version: 1.6.0
+  model: flat LCDM
+  settings: set_for_lmax(2508, lens_potential_accuracy=1), NonLinear_lens (HMcode mead2020), Recfast, AccuracyBoost 1
+  neutrinos: one massive 0.06 eV, N_eff 3.044
+  yhe: CAMB BBN table
+  output: lensed scalar C_l (muK^2), binned with the plik weights on C_l
+likelihood:
+  form: Gaussian in the 597 binned C_b; bins independent; full per-bin 3x3 TT/TE/EE block
+  covariance: >
+    Analytic Gaussian covariance of hm1 x hm2 cross spectra (TE symmetrised), per bin
+    sum_l w_l^2 G_l / (2l+1) / f_pair. Signal part fixed at the fiducial F0 (below);
+    noise white per half mission, N_T = n_T^2 / (B2_T pixwin_T^2), N_P = n_P^2 / (B2_E pixwin_P^2);
+    mode fractions f_T (TT), f_P (EE), sqrt(f_T f_P) (TE) and geometric means for cross pairs.
+    n_T, n_P (muK-arcmin) and f_T, f_P are SAMPLED jointly with cosmology (hierarchical
+    covariance), with the -ln det C term in the likelihood. Nothing fitted before the run.
+  calibration: TT calibration fixed to 1; one polarisation efficiency eta (TE x eta, EE x eta^2), flat prior
+  foregrounds:
+    A_ps_TT:   {spectrum: TT, d_ell_index: 2.0,  l_pivot: 1500}
+    A_cib_TT:  {spectrum: TT, d_ell_index: 0.8,  l_pivot: 1500}
+    A_dust_TT: {spectrum: TT, d_ell_index: -0.6, l_pivot: 500}
+    A_dust_TE: {spectrum: TE, d_ell_index: -0.4, l_pivot: 500}
+    A_dust_EE: {spectrum: EE, d_ell_index: -0.4, l_pivot: 500}
+  foreground_priors: flat, unbounded (improper), amplitudes = D_l at l_pivot in muK^2; marginalised analytically (exact Gaussian integral incl. ln det(F^T C^-1 F))
+  no_tsz_ksz: true
+  no_leakage: true
+priors:   # flat boxes = the unit cube of the nested sampler; tau additionally has the Gaussian 0.054 +- 0.007 as a factor in the sampled density
+  ombh2: [0.017, 0.027]
+  omch2: [0.09, 0.15]
+  theta_MC_100: [0.96, 1.12]   # implied H0 range at the fiducial omegas ~ 41 to 96 km/s/Mpc (> 40 wide); H0 derived
+  ns: [0.88, 1.04]
+  ln10As: [2.8, 3.3]
+  tau: [0.01, 0.12]            # flat box times the Gaussian 0.054 +- 0.007 (sims: centre redrawn per sim)
+  eta: [0.85, 1.15]
+  f_T: [0.2, 1.0]
+  f_P: [0.1, 1.0]
+  n_T: [10.0, 200.0]
+  n_P: [10.0, 300.0]
+fiducial_F0:   # signal part of the covariance and emulator centre: midpoint of F1 and F2
+  cosmo: midpoint
+  foregrounds: midpoint
+truths:   # validation truths (F1 = c0017 best fit, F2 = k0041 posterior mean; both as posted)
+  F1: {ombh2: 0.02174, omch2: 0.12125, theta_MC_100: 1.04040, ns: 0.9603, ln10As: 3.053, tau: 0.054, eta: 1.00,
+       f_T: 0.54, f_P: 0.28, n_T: 55.7, n_P: 84.0,
+       A_ps_TT: 12.0, A_cib_TT: 4.0, A_dust_TT: 5.0, A_dust_TE: 0.1, A_dust_EE: 0.1}
+  F2: {ombh2: 0.02231, omch2: 0.11935, theta_MC_100: 1.04091, ns: 0.9619, ln10As: 3.045, tau: 0.054, eta: 0.98,
+       f_T: 0.50, f_P: 0.32, n_T: 60.0, n_P: 78.0,
+       A_ps_TT: 15.0, A_cib_TT: 0.0, A_dust_TT: 0.0, A_dust_TE: 0.05, A_dust_EE: 0.2}
+emulator:
+  params: [ombh2, omch2, theta_MC_100, ns, ln10As, tau]
+  whitening: Cholesky factor of the marginal 6x6 parameter covariance from the Fisher matrix at F0 (all 11 + 5 fg parameters, tau prior included)
+  degree: 4
+  radius: 8.0            # ball |u| <= R in whitened units
+  n_train: 700
+  n_test: 100
+  train_design: 60% uniform in the ball, 40% Gaussian (sd R/3) truncated to the ball; seed 101 (test seed 202)
+  guard_penalty: 50.0    # outside the ball: theory at the radial projection, plus 50 (|u|-R)^2 in -2lnL
+  gate_test_points: max over test points of (m_emu - m_camb)^T C_F0^-1 (m_emu - m_camb) <= 0.04
+sampler:
+  code: own single-ellipsoid nested sampler (l5lik.nested_sample)
+  nlive: 400
+  enlarge_volume: 1.5
+  batch: 8
+  dlogz: 0.01
+  seeds: sims 1000+i; real data 4 runs (real_seeds), combined with equal run weights
+  real_seeds: [11, 12, 13, 14]
+  summary: weighted posterior mean and std
+derived:
+  method: exact CAMB background (get_background) on 400 systematic-resampled posterior points per fit (sims) and 4000 (real data)
+  quantities: [H0, theta_star_100, rdrag]
+validation:
+  n_sims: 200
+  truths: 100 at F1, 100 at F2
+  simulation: Gaussian band powers from the per-bin 3x3 covariance at the truth (truth signal incl. foregrounds and eta, truth noise and mode fractions); tau prior centre redrawn per sim from N(truth, 0.007); seeds 5000+i
+  quantities: [theta_MC_100, ombh2, omch2, theta_star_100, H0, rdrag]
+  pass:
+    mean_pull_pooled_abs_max: 0.20
+    mean_pull_per_truth_abs_max: 0.30
+    pull_std_range: [0.85, 1.15]
+    converged_fraction_min: 0.975   # converged = terminated (dlogz) and Kish ESS >= 1000 and posterior weight outside the emulator ball < 1e-3
+    emulator_gate: test-point gate above
+real_fit:
+  gate:
+    - "G1: data file sha256 and the 597 bin edges match"
+    - "G2: each of the 4 runs converged (as for the sims); std of the 4 run means of theta_MC_100 <= 0.1 posterior sigma"
+    - "G3: emulator check at 20 resampled posterior points with exact CAMB: abs difference of -2lnL <= 0.2 at every point"
+    - "G4: chi2 PTE in [0.01, 0.99]; chi2 = data chi2 at the best fit (MAP; exact CAMB; foregrounds at their conditional ML values), dof = 597 - 15 (omega_b, omega_c, theta, n_s, A_s, eta, 5 foregrounds, 4 covariance parameters; tau is prior-dominated and not counted)"
+    - "G5: posterior mean of theta_MC_100 more than 5 posterior sigma from both prior edges"
+  on_fail: no check; one pre-registered observation
+report:
+  value: posterior mean of theta_MC_100 (c0017's quantity, 100*theta_MC); sigma = posterior std
+  notes: omega_b, omega_c, 100theta_*, r_drag, derived H0 (posterior mean +- std)
+compute_caps: {cores: 2, cpu_hours: 8, mem_gb: 10}

@@ -1,0 +1,983 @@
+"""l5.py: own code for the L5 check of c0017 (product:cmb-likelihood on the c0009 143x143 band powers).
+
+Part 1: likelihood, covariance model, emulator, nested sampler (formerly l5lik).
+Part 2: pipeline commands (formerly l5run):
+  python l5.py prep | train CHUNK NCHUNK | fitemu | sims I0 I1 | pulls | real | product | spotcheck [result.json]
+Paths from env: L5_DATA (/data), L5_BUNDLE (/bundle), L5_WORK (/work), L5_CONFIG (default /bundle/config.yaml).
+"""
+
+import json
+import math
+import os
+import io
+import zipfile
+import hashlib
+import itertools
+
+import numpy as np
+
+ARCMIN = math.pi / (180.0 * 60.0)
+LMAX_CAMB = 2508
+SPECS = ("TT", "TE", "EE")
+PNAMES_EMU = ["ombh2", "omch2", "theta_MC_100", "ns", "ln10As", "tau"]
+PNAMES_ALL = PNAMES_EMU + ["eta", "f_T", "f_P", "n_T", "n_P"]
+FG_NAMES = ["A_ps_TT", "A_cib_TT", "A_dust_TT", "A_dust_TE", "A_dust_EE"]
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ----------------------------------------------------------------------------- data
+
+def load_bins(plik_zip):
+    """Bin edges and weights (on C_l) for the first 199 plik bins (l 30-1996)."""
+    with zipfile.ZipFile(plik_zip) as z:
+        blmin = np.loadtxt(io.BytesIO(z.read("blmin.dat")))
+        blmax = np.loadtxt(io.BytesIO(z.read("blmax.dat")))
+        bw = np.loadtxt(io.BytesIO(z.read("bweight.dat")))
+    n = LMAX_CAMB - 30 + 1
+    w = bw[:n]
+    for k in (1, 2):
+        if np.abs(bw[k * n:(k + 1) * n] - w).max() != 0:
+            raise RuntimeError("plik weights differ between spectra")
+    lmin = (blmin[:199] + 30).astype(int)
+    lmax = (blmax[:199] + 30).astype(int)
+    W = np.zeros((199, LMAX_CAMB + 1))
+    for b in range(199):
+        ls = np.arange(lmin[b], lmax[b] + 1)
+        W[b, ls] = w[ls - 30]
+    return lmin, lmax, W
+
+
+def load_data(product_path, lmin, lmax):
+    rows = {s: [] for s in SPECS}
+    with open(product_path) as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            t = line.split()
+            rows[t[0]].append((int(t[2]), int(t[3]), float(t[5])))
+    d = np.zeros((199, 3))
+    for j, s in enumerate(SPECS):
+        r = rows[s]
+        if len(r) != 199:
+            raise RuntimeError("expected 199 bins for %s, got %d" % (s, len(r)))
+        for b, (lo, hi, cb) in enumerate(r):
+            if lo != lmin[b] or hi != lmax[b]:
+                raise RuntimeError("bin edge mismatch %s %d" % (s, b))
+            d[b, j] = cb
+    return d  # (199, 3): columns TT, TE, EE
+
+
+def load_support(path):
+    """Columns: l, B2_T (TT_2_TT), B2_E (EE_2_EE), pixwin_T, pixwin_P."""
+    a = np.loadtxt(path)
+    if a.shape[0] != LMAX_CAMB + 1 or not np.all(a[:, 0] == np.arange(LMAX_CAMB + 1)):
+        raise RuntimeError("support table must cover l = 0..2508")
+    return a
+
+
+def make_support(wl_fits, out_path):
+    """Offline only (needs astropy and healpy): writes the beam/pixel window table."""
+    from astropy.io import fits
+    import healpy as hp
+    h = fits.open(wl_fits)
+    tt = np.asarray(h["TT"].data["TT_2_TT"][0], dtype=float)[:LMAX_CAMB + 1]
+    ee = np.asarray(h["EE"].data["EE_2_EE"][0], dtype=float)[:LMAX_CAMB + 1]
+    pt, pp = hp.pixwin(2048, pol=True, lmax=LMAX_CAMB)
+    pp = np.where(np.arange(LMAX_CAMB + 1) < 2, 0.0, pp)
+    with open(out_path, "w") as f:
+        f.write("# l  B2_T=TT_2_TT  B2_E=EE_2_EE  (Wl_R3.01_plikmask_143hm1x143hm2.fits, HFI_RIMO_BEAMS_R3.01)"
+                "  pixwin_T  pixwin_P (healpy 1.16.5 pixwin nside 2048, pol=True)\n")
+        for l in range(LMAX_CAMB + 1):
+            f.write("%d %.10e %.10e %.10e %.10e\n" % (l, tt[l], ee[l], pt[l], pp[l]))
+
+
+# ----------------------------------------------------------------------------- templates
+
+def fg_templates_cl(cfg):
+    """Unbinned C_l templates (muK^2 per unit amplitude). Amplitude = D_l at l_pivot."""
+    l = np.arange(LMAX_CAMB + 1, dtype=float)
+    l[:2] = 1.0
+    norm = l * (l + 1) / (2 * np.pi)
+    T = {}
+    for name, spec in cfg["foregrounds"].items():
+        alpha, piv = spec["d_ell_index"], spec["l_pivot"]
+        D = (l / piv) ** alpha
+        c = D / norm
+        c[:2] = 0.0
+        T[name] = c
+    return T
+
+
+def fg_design(W, cfg):
+    """F: (199, 3, 5) binned templates arranged per bin and spectrum."""
+    T = fg_templates_cl(cfg)
+    F = np.zeros((199, 3, len(FG_NAMES)))
+    spec_index = {"TT": 0, "TE": 1, "EE": 2}
+    for k, name in enumerate(FG_NAMES):
+        sp = cfg["foregrounds"][name]["spectrum"]
+        F[:, spec_index[sp], k] = W @ T[name]
+    return F
+
+
+# ----------------------------------------------------------------------------- theory
+
+def camb_cls(p, lmax=LMAX_CAMB, want_derived=False):
+    import camb
+    pars = camb.CAMBparams()
+    pars.set_cosmology(cosmomc_theta=p[2] / 100.0, ombh2=p[0], omch2=p[1], mnu=0.06, nnu=3.044,
+                       num_massive_neutrinos=1, tau=p[5])
+    pars.InitPower.set_params(As=math.exp(p[4]) * 1e-10, ns=p[3])
+    pars.set_for_lmax(lmax, lens_potential_accuracy=1)
+    pars.NonLinear = camb.model.NonLinear_lens
+    res = camb.get_results(pars)
+    cl = res.get_lensed_scalar_cls(lmax=lmax, CMB_unit="muK", raw_cl=True)
+    out = {"TT": cl[:, 0], "EE": cl[:, 1], "TE": cl[:, 3]}
+    if want_derived:
+        d = res.get_derived_params()
+        out["derived"] = {"H0": pars.H0, "theta_star_100": d["thetastar"], "rdrag": d["rdrag"]}
+    return out
+
+
+def camb_binned(p, W):
+    c = camb_cls(p)
+    return np.stack([W @ c["TT"], W @ c["TE"], W @ c["EE"]], axis=1)  # (199,3)
+
+
+def camb_derived(p):
+    """Exact background quantities (no perturbations): H0, 100 theta_*, r_drag."""
+    import camb
+    pars = camb.CAMBparams()
+    pars.set_cosmology(cosmomc_theta=p[2] / 100.0, ombh2=p[0], omch2=p[1], mnu=0.06, nnu=3.044,
+                       num_massive_neutrinos=1, tau=0.054)
+    bg = camb.get_background(pars)
+    d = bg.get_derived_params()
+    return pars.H0, d["thetastar"], d["rdrag"]
+
+
+# ----------------------------------------------------------------------------- covariance
+
+def cov_coefficients(W, support, fid_cl):
+    """Per-bin coefficients K[b, pair, term] so that
+    cov[b, pair] = (1/f_pair) * sum_term K * monomial(a, c), a = n_T^2, c = n_P^2 (muK^2 rad^2).
+    pairs: 0 TT-TT, 1 TE-TE, 2 EE-EE, 3 TT-TE, 4 TT-EE, 5 TE-EE.
+    terms: 1, a, c, a^2, c^2, a*c.
+    fid_cl: dict of unbinned C_l (muK^2) used for the signal part.
+    """
+    l = np.arange(LMAX_CAMB + 1, dtype=float)
+    bt = support[:, 1] * support[:, 3] ** 2
+    be = support[:, 2] * support[:, 4] ** 2
+    sT = np.zeros_like(l)
+    sP = np.zeros_like(l)
+    ok = l >= 2
+    sT[ok] = 1.0 / bt[ok]
+    sP[ok] = 1.0 / be[ok]
+    CT, CE, CX = fid_cl["TT"], fid_cl["EE"], fid_cl["TE"]
+    g = np.zeros((6, 6, LMAX_CAMB + 1))
+    # TT-TT
+    g[0, 0] = 2 * CT ** 2; g[0, 1] = 2 * CT * sT; g[0, 3] = sT ** 2
+    # TE-TE (symmetrised TE)
+    g[1, 0] = CT * CE + CX ** 2; g[1, 1] = 0.5 * CE * sT; g[1, 2] = 0.5 * CT * sP; g[1, 5] = 0.5 * sT * sP
+    # EE-EE
+    g[2, 0] = 2 * CE ** 2; g[2, 2] = 2 * CE * sP; g[2, 4] = sP ** 2
+    # TT-TE
+    g[3, 0] = 2 * CX * CT; g[3, 1] = CX * sT
+    # TT-EE
+    g[4, 0] = 2 * CX ** 2
+    # TE-EE
+    g[5, 0] = 2 * CX * CE; g[5, 2] = CX * sP
+    wt = W ** 2 / (2 * l + 1)[None, :]
+    K = np.einsum("bl,ptl->bpt", wt, g)
+    return K
+
+
+def cov_blocks(K, f_T, f_P, n_T, n_P):
+    """Batched per-bin 3x3 covariance. Inputs are arrays of shape (B,). Returns (B,199,3,3)."""
+    a = (n_T * ARCMIN) ** 2
+    c = (n_P * ARCMIN) ** 2
+    mono = np.stack([np.ones_like(a), a, c, a * a, c * c, a * c], axis=-1)  # (B,6)
+    raw = np.einsum("bpt,nt->nbp", K, mono)  # (B,199,6)
+    fTE = np.sqrt(f_T * f_P)
+    fpair = np.stack([f_T, fTE, f_P, np.sqrt(f_T * fTE), np.sqrt(f_T * f_P), np.sqrt(f_P * fTE)], axis=-1)
+    raw = raw / fpair[:, None, :]
+    C = np.empty(raw.shape[:2] + (3, 3))
+    C[..., 0, 0] = raw[..., 0]
+    C[..., 1, 1] = raw[..., 1]
+    C[..., 2, 2] = raw[..., 2]
+    C[..., 0, 1] = C[..., 1, 0] = raw[..., 3]
+    C[..., 0, 2] = C[..., 2, 0] = raw[..., 4]
+    C[..., 1, 2] = C[..., 2, 1] = raw[..., 5]
+    return C
+
+
+# ----------------------------------------------------------------------------- emulator
+
+def poly_exponents(ndim, degree):
+    ex = []
+    for tot in range(degree + 1):
+        for c in itertools.combinations_with_replacement(range(ndim), tot):
+            e = [0] * ndim
+            for i in c:
+                e[i] += 1
+            ex.append(e)
+    return np.array(ex, dtype=int)
+
+
+def poly_features(u, ex):
+    # u: (N, ndim); ex: (M, ndim)
+    N, nd = u.shape
+    maxd = ex.max()
+    pw = np.ones((N, nd, maxd + 1))
+    for k in range(1, maxd + 1):
+        pw[:, :, k] = pw[:, :, k - 1] * u
+    X = np.ones((N, ex.shape[0]))
+    for j in range(nd):
+        X *= pw[:, j, ex[:, j]]
+    return X
+
+
+class Emulator:
+    """Polynomial regression of binned theory spectra in whitened coordinates.
+    u = L^{-1} (x - x0), with L the Cholesky factor of a reference parameter covariance."""
+
+    def __init__(self, x0, L, degree, radius, coef=None, scale=None):
+        self.x0 = np.asarray(x0, float)
+        self.L = np.asarray(L, float)
+        self.Linv = np.linalg.inv(self.L)
+        self.degree = int(degree)
+        self.radius = float(radius)
+        self.ex = poly_exponents(len(x0), degree)
+        self.coef = coef
+        self.scale = scale
+
+    def to_u(self, x):
+        return (np.atleast_2d(x) - self.x0) @ self.Linv.T
+
+    def to_x(self, u):
+        return self.x0 + np.atleast_2d(u) @ self.L.T
+
+    def fit(self, X, Y):
+        """X: (N,6) parameters; Y: (N,199,3) binned spectra."""
+        u = self.to_u(X)
+        Phi = poly_features(u, self.ex)
+        Yf = Y.reshape(len(Y), -1)
+        self.scale = np.abs(Yf).mean(axis=0) + 1e-30
+        coef, *_ = np.linalg.lstsq(Phi, Yf / self.scale, rcond=None)
+        self.coef = coef
+        return self
+
+    def predict_u(self, u):
+        Phi = poly_features(np.atleast_2d(u), self.ex)
+        return ((Phi @ self.coef) * self.scale).reshape(len(Phi), 199, 3)
+
+    def predict(self, X):
+        return self.predict_u(self.to_u(X))
+
+    def save(self, path):
+        np.savez(path, x0=self.x0, L=self.L, degree=self.degree, radius=self.radius,
+                 coef=self.coef, scale=self.scale)
+
+    @classmethod
+    def load(cls, path):
+        z = np.load(path, allow_pickle=False)
+        return cls(z["x0"], z["L"], int(z["degree"]), float(z["radius"]), z["coef"], z["scale"])
+
+
+# ----------------------------------------------------------------------------- likelihood
+
+class Likelihood:
+    def __init__(self, data, F, K, emu, cfg, tau_prior=(0.054, 0.007)):
+        self.d = np.asarray(data, float)  # (199,3)
+        self.F = F  # (199,3,5)
+        self.K = K
+        self.emu = emu
+        self.cfg = cfg
+        self.tau_mu, self.tau_sig = tau_prior
+        self.guard_k = float(cfg["emulator"]["guard_penalty"])
+
+    def theory(self, P):
+        """P: (B, 11). Returns binned theory (B,199,3) with eta applied, and the guard penalty."""
+        x = P[:, :6]
+        u = self.emu.to_u(x)
+        r = np.sqrt((u ** 2).sum(axis=1))
+        R = self.emu.radius
+        out = r > R
+        pen = np.zeros(len(P))
+        if out.any():
+            u = u.copy()
+            u[out] *= (R / r[out])[:, None]
+            pen[out] = self.guard_k * (r[out] - R) ** 2
+        m = self.emu.predict_u(u)
+        eta = P[:, 6]
+        m[:, :, 1] *= eta[:, None]
+        m[:, :, 2] *= (eta ** 2)[:, None]
+        return m, pen, r
+
+    def m2lnl_from_model(self, m, P, return_parts=False):
+        """-2 ln L (without the tau prior), foregrounds marginalised (flat, unbounded)."""
+        C = cov_blocks(self.K, P[:, 7], P[:, 8], P[:, 9], P[:, 10])
+        Ci = np.linalg.inv(C)
+        sign, logdetC = np.linalg.slogdet(C)
+        logdetC = logdetC.sum(axis=1)
+        r = self.d[None] - m  # (B,199,3)
+        Cir = np.einsum("nbij,nbj->nbi", Ci, r)
+        chi2r = np.einsum("nbi,nbi->n", r, Cir)
+        CiF = np.einsum("nbij,bjk->nbik", Ci, self.F)
+        M = np.einsum("bjl,nbjk->nlk", self.F, CiF)
+        v = np.einsum("bjl,nbj->nl", self.F, Cir)
+        Mi = np.linalg.inv(M)
+        A = np.einsum("nlk,nk->nl", Mi, v)  # conditional ML amplitudes
+        chi2 = chi2r - np.einsum("nl,nl->n", v, A)
+        s2, logdetM = np.linalg.slogdet(M)
+        tot = chi2 + logdetC + logdetM
+        if return_parts:
+            return tot, {"chi2_data": chi2, "logdetC": logdetC, "logdetM": logdetM, "A": A, "C": C}
+        return tot
+
+    def m2lnl(self, P, return_parts=False):
+        P = np.atleast_2d(P)
+        m, pen, r = self.theory(P)
+        out = self.m2lnl_from_model(m, P, return_parts)
+        if return_parts:
+            tot, parts = out
+            parts["guard_penalty"] = pen
+            parts["u_radius"] = r
+            return tot + pen, parts
+        return out + pen
+
+    def chi2_components(self, m, P, A):
+        """Data chi^2 per spectrum at given params and fg amplitudes (one point)."""
+        C = cov_blocks(self.K, *[np.array([P[i]]) for i in (7, 8, 9, 10)])[0]
+        mm = m + np.einsum("bjk,k->bj", self.F, A)
+        r = self.d - mm
+        Ci = np.linalg.inv(C)
+        tot = float(np.einsum("bi,bij,bj->", r, Ci, r))
+        # per spectrum: use the marginal (diagonal-block) chi2 of each spectrum
+        comp = {}
+        for j, s in enumerate(SPECS):
+            comp[s] = float(np.sum(r[:, j] ** 2 / C[:, j, j]))
+        return tot, comp, r, C
+
+
+# ----------------------------------------------------------------------------- priors
+
+class Prior:
+    def __init__(self, cfg, tau_mu=0.054, tau_sig=0.007):
+        self.box = cfg["priors"]
+        self.tau_mu = tau_mu
+        self.tau_sig = tau_sig
+        self.lo = np.array([self.box[n][0] for n in PNAMES_ALL])
+        self.hi = np.array([self.box[n][1] for n in PNAMES_ALL])
+        from scipy.stats import norm
+        self._norm = norm
+        self.itau = PNAMES_ALL.index("tau")
+        a, b = self.lo[self.itau], self.hi[self.itau]
+        self.ca = norm.cdf((a - tau_mu) / tau_sig)
+        self.cb = norm.cdf((b - tau_mu) / tau_sig)
+
+    def transform(self, U):
+        # all flat on the unit cube; the Gaussian tau prior enters as a factor in the sampled density
+        return self.lo + U * (self.hi - self.lo)
+
+    def m2ln_tau(self, X):
+        return ((X[:, self.itau] - self.tau_mu) / self.tau_sig) ** 2
+
+    def m2lnprior(self, X):
+        """-2 ln prior density (up to a constant), for optimisation only."""
+        X = np.atleast_2d(X)
+        inside = np.all((X >= self.lo) & (X <= self.hi), axis=1)
+        val = ((X[:, self.itau] - self.tau_mu) / self.tau_sig) ** 2
+        return np.where(inside, val, np.inf)
+
+
+# ----------------------------------------------------------------------------- nested sampler
+
+def nested_sample(loglike_batch, ndim, nlive, rng, enlarge=1.5, batch=8, dlogz=0.01,
+                  max_iter=200000, update_every=None):
+    """Single-ellipsoid nested sampling (Mukherjee, Parkinson & Liddle 2006 style), own code.
+    loglike_batch(U) takes (B, ndim) unit-cube points and returns (B,) log-likelihoods.
+    Returns dict with samples (unit cube), logl, log-weights, logZ, n_iter, n_calls, converged.
+    """
+    if update_every is None:
+        update_every = max(1, nlive // 10)
+    U = rng.random((nlive, ndim))
+    L = loglike_batch(U)
+    ncall = nlive
+    dead_U, dead_L, dead_logX = [], [], []
+    logX = 0.0
+    logZ = -np.inf
+    converged = False
+    it = 0
+    ell = None
+    lin_enlarge = enlarge ** (1.0 / ndim)
+    while it < max_iter:
+        i = int(np.argmin(L))
+        Lmin = L[i]
+        logX_new = logX - 1.0 / nlive
+        logw = Lmin + logX + np.log(-np.expm1(-1.0 / nlive))
+        logZ = np.logaddexp(logZ, logw)
+        dead_U.append(U[i].copy())
+        dead_L.append(Lmin)
+        dead_logX.append(logX_new)
+        logX = logX_new
+        # termination: remaining evidence estimate
+        logZ_rem = L.max() + logX
+        if it > nlive and np.logaddexp(logZ, logZ_rem) - logZ < dlogz:
+            converged = True
+            break
+        if ell is None or it % update_every == 0:
+            mu = U.mean(axis=0)
+            cov = np.cov(U.T) + 1e-14 * np.eye(ndim)
+            ci = np.linalg.inv(cov)
+            dd = U - mu
+            k = np.max(np.einsum("ni,ij,nj->n", dd, ci, dd))
+            A = cov * k * lin_enlarge ** 2
+            Lc = np.linalg.cholesky(A)
+            ell = (mu, Lc)
+        mu, Lc = ell
+        new = None
+        tries = 0
+        while new is None:
+            z = rng.standard_normal((batch, ndim))
+            z /= np.linalg.norm(z, axis=1)[:, None]
+            rad = rng.random(batch) ** (1.0 / ndim)
+            cand = mu + (z * rad[:, None]) @ Lc.T
+            inside = np.all((cand > 0) & (cand < 1), axis=1)
+            if not inside.any():
+                tries += 1
+                if tries > 10000:
+                    raise RuntimeError("nested sampler stuck")
+                continue
+            cand = cand[inside]
+            lc = loglike_batch(cand)
+            ncall += len(cand)
+            ok = np.where(lc > Lmin)[0]
+            if len(ok):
+                new = (cand[ok[0]], lc[ok[0]])
+            tries += 1
+            if tries > 20000:
+                raise RuntimeError("nested sampler: no acceptable point")
+        U[i] = new[0]
+        L[i] = new[1]
+        it += 1
+    # add final live points
+    allU = np.vstack([np.array(dead_U), U])
+    allL = np.concatenate([np.array(dead_L), L])
+    prevX = np.concatenate([[0.0], np.array(dead_logX[:-1])])
+    deadw = np.array(dead_L) + prevX + np.log(-np.expm1(-1.0 / nlive))
+    livew = L + logX - np.log(nlive)
+    logwt = np.concatenate([deadw, livew])
+    logZ = np.logaddexp.reduce(logwt)
+    logwt -= logZ
+    return {"U": allU, "logl": allL, "logwt": logwt, "logZ": logZ, "n_iter": it,
+            "n_calls": ncall, "converged": converged}
+
+
+def weighted_stats(X, logwt):
+    w = np.exp(logwt - logwt.max())
+    w /= w.sum()
+    mean = (w[:, None] * X).sum(axis=0)
+    var = (w[:, None] * (X - mean) ** 2).sum(axis=0)
+    ess = 1.0 / np.sum(w ** 2)
+    return mean, np.sqrt(var), ess, w
+
+
+def systematic_resample(w, n, rng):
+    pos = (rng.random() + np.arange(n)) / n
+    cs = np.cumsum(w)
+    cs[-1] = 1.0
+    return np.searchsorted(cs, pos)
+
+
+# ============================================================================= pipeline
+
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import yaml
+
+L = sys.modules[__name__]
+
+DATA = os.environ.get("L5_DATA", "/data")
+BUNDLE = os.environ.get("L5_BUNDLE", "/bundle")
+WORK = os.environ.get("L5_WORK", "/work")
+CFG_PATH = os.environ.get("L5_CONFIG", os.path.join(BUNDLE, "config.yaml"))
+
+PRODUCT_FILE = "p00-cmb-bandpowers"
+PLIK_ZIP = "plik_lite_2018_AL.zip"
+SUPPORT = "l5_support.txt"
+
+
+def cfg():
+    with open(CFG_PATH) as f:
+        return yaml.safe_load(f)
+
+
+def truth_vec(t):
+    return np.array([t[n] for n in L.PNAMES_ALL]), np.array([t[n] for n in L.FG_NAMES])
+
+
+def f0_vec(c):
+    x1, a1 = truth_vec(c["truths"]["F1"])
+    x2, a2 = truth_vec(c["truths"]["F2"])
+    return 0.5 * (x1 + x2), 0.5 * (a1 + a2)
+
+
+def fid_cl_with_fg(c, x, amps):
+    cl = L.camb_cls(x[:6])
+    T = L.fg_templates_cl(c["likelihood"])
+    out = {"TT": cl["TT"].copy(), "TE": cl["TE"] * x[6], "EE": cl["EE"] * x[6] ** 2}
+    for k, n in enumerate(L.FG_NAMES):
+        sp = c["likelihood"]["foregrounds"][n]["spectrum"]
+        out[sp] = out[sp] + amps[k] * T[n]
+    return out
+
+
+def load_common(c):
+    lmin, lmax, W = L.load_bins(os.path.join(DATA, PLIK_ZIP))
+    support = L.load_support(os.path.join(BUNDLE, SUPPORT))
+    F = L.fg_design(W, c["likelihood"])
+    return lmin, lmax, W, support, F
+
+
+# ----------------------------------------------------------------------------- prep
+
+def cmd_prep():
+    c = cfg()
+    lmin, lmax, W, support, F = load_common(c)
+    x0, a0 = f0_vec(c)
+    fid = fid_cl_with_fg(c, x0, a0)
+    K = L.cov_coefficients(W, support, fid)
+    # Fisher for the mean parameters (6 cosmology + eta + 5 fg) at F0, covariance at F0 noise
+    C0 = L.cov_blocks(K, *[np.array([x0[i]]) for i in (7, 8, 9, 10)])[0]
+    Ci = np.linalg.inv(C0)
+    steps = np.array([0.0002, 0.002, 0.0005, 0.008, 0.02, 0.008])
+    D = np.zeros((12, 199, 3))
+    for i in range(6):
+        xp = x0[:6].copy(); xp[i] += steps[i]
+        xm = x0[:6].copy(); xm[i] -= steps[i]
+        mp = L.camb_binned(xp, W); mm = L.camb_binned(xm, W)
+        d = (mp - mm) / (2 * steps[i])
+        d[:, 1] *= x0[6]; d[:, 2] *= x0[6] ** 2
+        D[i] = d
+    m0 = L.camb_binned(x0[:6], W)
+    D[6] = 0.0
+    D[6][:, 1] = m0[:, 1]
+    D[6][:, 2] = 2 * x0[6] * m0[:, 2]
+    for k in range(5):
+        D[7 + k] = F[:, :, k]
+    Fis = np.einsum("pbi,bij,qbj->pq", D, Ci, D)
+    Fis[5, 5] += 1.0 / 0.007 ** 2
+    Cpar = np.linalg.inv(Fis)
+    C6 = Cpar[:6, :6]
+    Lc = np.linalg.cholesky(C6)
+    np.savez(os.path.join(WORK, "prep.npz"), K=K, x0=x0, a0=a0, Lc=Lc, C6=C6, sig=np.sqrt(np.diag(Cpar)),
+             m0=m0, C0=C0)
+    x1, _ = truth_vec(c["truths"]["F1"]); x2, _ = truth_vec(c["truths"]["F2"])
+    u1 = np.linalg.solve(Lc, x1[:6] - x0[:6]); u2 = np.linalg.solve(Lc, x2[:6] - x0[:6])
+    print("marginal sigmas (Fisher):", dict(zip(L.PNAMES_EMU + ["eta"] + L.FG_NAMES, np.sqrt(np.diag(Cpar)))))
+    print("|u_F1| = %.2f  |u_F2| = %.2f" % (np.linalg.norm(u1), np.linalg.norm(u2)))
+
+
+# ----------------------------------------------------------------------------- training
+
+def design(c, n, seed):
+    e = c["emulator"]
+    R = float(e["radius"])
+    rng = np.random.default_rng(seed)
+    nu = int(round(0.6 * n))
+    z = rng.standard_normal((nu, 6)); z /= np.linalg.norm(z, axis=1)[:, None]
+    u1 = z * (R * rng.random(nu) ** (1 / 6))[:, None]
+    u2 = []
+    while len(u2) < n - nu:
+        v = rng.standard_normal(6) * R / 3
+        if np.linalg.norm(v) <= R:
+            u2.append(v)
+    return np.vstack([u1, np.array(u2)])
+
+
+def cmd_train(chunk, nchunk):
+    c = cfg()
+    p = np.load(os.path.join(WORK, "prep.npz"))
+    lmin, lmax, W, support, F = load_common(c)
+    e = c["emulator"]
+    U = np.vstack([design(c, int(e["n_train"]), 101), design(c, int(e["n_test"]), 202)])
+    X = p["x0"][:6] + U @ p["Lc"].T
+    idx = np.arange(len(X))[chunk::nchunk]
+    out = np.zeros((len(idx), 199, 3))
+    t = time.time()
+    for j, i in enumerate(idx):
+        out[j] = L.camb_binned(X[i], W)
+        if j % 50 == 0:
+            print(chunk, j, len(idx), time.time() - t, flush=True)
+    np.savez(os.path.join(WORK, "train_%d_%d.npz" % (chunk, nchunk)), idx=idx, X=X[idx], Y=out)
+
+
+def load_training(c):
+    e = c["emulator"]
+    ntr, nte = int(e["n_train"]), int(e["n_test"])
+    files = sorted(f for f in os.listdir(WORK) if f.startswith("train_") and f.endswith(".npz"))
+    X = np.zeros((ntr + nte, 6)); Y = np.zeros((ntr + nte, 199, 3)); seen = np.zeros(ntr + nte, bool)
+    for f in files:
+        z = np.load(os.path.join(WORK, f))
+        X[z["idx"]] = z["X"]; Y[z["idx"]] = z["Y"]; seen[z["idx"]] = True
+    assert seen.all(), "training incomplete"
+    return X[:ntr], Y[:ntr], X[ntr:], Y[ntr:]
+
+
+def cmd_fitemu():
+    c = cfg()
+    p = np.load(os.path.join(WORK, "prep.npz"))
+    e = c["emulator"]
+    Xtr, Ytr, Xte, Yte = load_training(c)
+    emu = L.Emulator(p["x0"][:6], p["Lc"], int(e["degree"]), float(e["radius"])).fit(Xtr, Ytr)
+    Ci = np.linalg.inv(p["C0"])
+    x0 = p["x0"]
+
+    def err(X, Y):
+        d = emu.predict(X) - Y
+        d[:, :, 1] *= x0[6]; d[:, :, 2] *= x0[6] ** 2
+        return np.einsum("nbi,bij,nbj->n", d, Ci, d)
+
+    etr = err(Xtr, Ytr); ete = err(Xte, Yte)
+    ute = np.linalg.norm(emu.to_u(Xte), axis=1)
+    res = {"train_max": float(etr.max()), "test_max": float(ete.max()), "test_median": float(np.median(ete)),
+           "test_max_u_lt_5": float(ete[ute < 5].max()) if (ute < 5).any() else None,
+           "gate_limit": 0.04, "gate_pass": bool(ete.max() <= 0.04), "n_test": int(len(ete))}
+    print(json.dumps(res, indent=1))
+    emu.save(os.path.join(WORK, "emulator.npz"))
+    json.dump(res, open(os.path.join(WORK, "emulator_gate.json"), "w"), indent=1)
+
+
+# ----------------------------------------------------------------------------- fitting
+
+def make_like(c, data, tau_mu=0.054):
+    p = np.load(os.path.join(WORK, "prep.npz"))
+    lmin, lmax, W, support, F = load_common(c)
+    emu = L.Emulator.load(os.path.join(WORK, "emulator.npz"))
+    like = L.Likelihood(data, F, p["K"], emu, {**c["likelihood"], "emulator": c["emulator"]},
+                        tau_prior=(tau_mu, 0.007))
+    prior = L.Prior(c, tau_mu=tau_mu, tau_sig=0.007)
+    return like, prior, emu
+
+
+def run_ns(like, prior, seed, c):
+    s = c["sampler"]
+    rng = np.random.default_rng(seed)
+
+    def ll(U):
+        X = prior.transform(U)
+        return -0.5 * (like.m2lnl(X) + prior.m2ln_tau(X))
+
+    t = time.time()
+    r = L.nested_sample(ll, len(L.PNAMES_ALL), int(s["nlive"]), rng, enlarge=float(s["enlarge_volume"]),
+                        batch=int(s["batch"]), dlogz=float(s["dlogz"]))
+    X = prior.transform(r["U"])
+    mean, std, ess, w = L.weighted_stats(X, r["logwt"])
+    u = like.emu.to_u(X[:, :6]); ru = np.linalg.norm(u, axis=1)
+    out_w = float(w[ru > like.emu.radius].sum())
+    r.update({"X": X, "mean": mean, "std": std, "ess": float(ess), "w": w, "w_outside_ball": out_w,
+              "time": time.time() - t})
+    r["ok"] = bool(r["converged"] and ess >= 1000 and out_w < 1e-3)
+    return r
+
+
+def derived_stats(X, w, n, rng):
+    idx = L.systematic_resample(w, n, rng)
+    D = np.array([L.camb_derived(X[i]) for i in idx])
+    return D.mean(axis=0), D.std(axis=0)
+
+
+def simulate(c, truth_name, seed, K_truth, W, F):
+    t = c["truths"][truth_name]
+    x, a = truth_vec(t)
+    m = L.camb_binned(x[:6], W)
+    m[:, 1] *= x[6]; m[:, 2] *= x[6] ** 2
+    m = m + np.einsum("bjk,k->bj", F, a)
+    C = L.cov_blocks(K_truth, *[np.array([x[i]]) for i in (7, 8, 9, 10)])[0]
+    rng = np.random.default_rng(seed)
+    Lb = np.linalg.cholesky(C)
+    d = m + np.einsum("bij,bj->bi", Lb, rng.standard_normal((199, 3)))
+    tau_mu = x[5] + 0.007 * rng.standard_normal()
+    return d, tau_mu, x
+
+
+def cmd_sims(i0, i1):
+    c = cfg()
+    lmin, lmax, W, support, F = load_common(c)
+    Kt = {}
+    for tn in ("F1", "F2"):
+        x, a = truth_vec(c["truths"][tn])
+        Kt[tn] = L.cov_coefficients(W, support, fid_cl_with_fg(c, x, a))
+    outdir = os.path.join(WORK, "sims"); os.makedirs(outdir, exist_ok=True)
+    for i in range(i0, i1):
+        fn = os.path.join(outdir, "sim_%03d.json" % i)
+        if os.path.exists(fn):
+            continue
+        tn = "F1" if i < 100 else "F2"
+        d, tau_mu, x = simulate(c, tn, 5000 + i, Kt[tn], W, F)
+        like, prior, emu = make_like(c, d, tau_mu)
+        r = run_ns(like, prior, 1000 + i, c)
+        dm, ds = derived_stats(r["X"], r["w"], 400, np.random.default_rng(7000 + i))
+        Ht, tst, rdt = L.camb_derived(x)
+        res = {"i": i, "truth": tn, "tau_mu": tau_mu, "ok": r["ok"], "converged": r["converged"],
+               "ess": r["ess"], "w_outside_ball": r["w_outside_ball"], "n_iter": r["n_iter"],
+               "n_calls": r["n_calls"], "time": r["time"],
+               "mean": dict(zip(L.PNAMES_ALL, r["mean"].tolist())), "std": dict(zip(L.PNAMES_ALL, r["std"].tolist())),
+               "derived_mean": {"H0": dm[0], "theta_star_100": dm[1], "rdrag": dm[2]},
+               "derived_std": {"H0": ds[0], "theta_star_100": ds[1], "rdrag": ds[2]},
+               "truth_vals": {**dict(zip(L.PNAMES_ALL, x.tolist())), "H0": Ht, "theta_star_100": tst, "rdrag": rdt}}
+        json.dump(res, open(fn, "w"), indent=1)
+        print(i, tn, "ok" if r["ok"] else "NOTOK", "%.1fs" % r["time"], r["n_calls"],
+              "pull theta %.2f" % ((r["mean"][2] - x[2]) / r["std"][2]), flush=True)
+
+
+def cmd_pulls():
+    c = cfg()
+    v = c["validation"]
+    outdir = os.path.join(WORK, "sims")
+    R = [json.load(open(os.path.join(outdir, f))) for f in sorted(os.listdir(outdir)) if f.endswith(".json")]
+    qs = ["theta_MC_100", "ombh2", "omch2", "theta_star_100", "H0", "rdrag"]
+    out = {"n": len(R), "n_ok": int(sum(r["ok"] for r in R))}
+    passed = out["n"] == int(v["n_sims"]) and out["n_ok"] / max(1, out["n"]) >= v["pass"]["converged_fraction_min"]
+    ok = [r for r in R if r["ok"]]
+    for q in qs:
+        def pull(r):
+            if q in r["mean"]:
+                return (r["mean"][q] - r["truth_vals"][q]) / r["std"][q]
+            return (r["derived_mean"][q] - r["truth_vals"][q]) / r["derived_std"][q]
+        p = np.array([pull(r) for r in ok])
+        p1 = np.array([pull(r) for r in ok if r["truth"] == "F1"])
+        p2 = np.array([pull(r) for r in ok if r["truth"] == "F2"])
+        s = {"mean": float(p.mean()), "std": float(p.std(ddof=1)), "mean_F1": float(p1.mean()), "mean_F2": float(p2.mean()),
+             "std_F1": float(p1.std(ddof=1)), "std_F2": float(p2.std(ddof=1))}
+        s["pass"] = bool(abs(s["mean"]) <= v["pass"]["mean_pull_pooled_abs_max"] and
+                         abs(s["mean_F1"]) <= v["pass"]["mean_pull_per_truth_abs_max"] and
+                         abs(s["mean_F2"]) <= v["pass"]["mean_pull_per_truth_abs_max"] and
+                         v["pass"]["pull_std_range"][0] <= s["std"] <= v["pass"]["pull_std_range"][1])
+        passed = passed and s["pass"]
+        out[q] = s
+    sig = {q: float(np.mean([r["std"].get(q, r["derived_std"].get(q)) if q in r["std"] else r["derived_std"][q] for r in ok])) for q in qs}
+    out["mean_posterior_sigma"] = sig
+    eg = json.load(open(os.path.join(WORK, "emulator_gate.json")))
+    out["emulator_gate"] = eg
+    passed = passed and eg["gate_pass"]
+    out["passed"] = bool(passed)
+    out["cpu_seconds_total_ns"] = float(sum(r["time"] for r in R))
+    json.dump(out, open(os.path.join(WORK, "validation_summary.json"), "w"), indent=1)
+    print(json.dumps(out, indent=1))
+
+
+
+# ----------------------------------------------------------------------------- real data
+
+DATA_SHA = "3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3"
+PLIK_SHA = "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7"
+
+
+def load_real(c):
+    lmin, lmax, W, support, F = load_common(c)
+    g1 = {"data_sha256": L.sha256_file(os.path.join(DATA, PRODUCT_FILE)),
+          "plik_sha256": L.sha256_file(os.path.join(DATA, PLIK_ZIP))}
+    d = L.load_data(os.path.join(DATA, PRODUCT_FILE), lmin, lmax)  # raises on any bin-edge mismatch
+    g1["pass"] = bool(g1["data_sha256"] == DATA_SHA and g1["plik_sha256"] == PLIK_SHA and d.shape == (199, 3))
+    return d, g1
+
+
+def m2lnpost_point(like, prior, x):
+    v = like.m2lnl(x[None])[0] + prior.m2lnprior(x[None])[0]
+    return float(v)
+
+
+def find_map(like, prior, x_start):
+    from scipy.optimize import minimize
+    sc = np.array([2e-4, 2e-3, 4e-4, 8e-3, 1.5e-2, 7e-3, 4e-3, 0.03, 0.02, 1.0, 2.0])
+    f = lambda z: m2lnpost_point(like, prior, x_start + z * sc)
+    best = None
+    z = np.zeros(len(sc))
+    for k in range(3):
+        r = minimize(f, z, method="Powell", options={"xtol": 1e-4, "ftol": 1e-7, "maxfev": 20000})
+        z = r.x
+        if best is not None and abs(best - r.fun) < 1e-4:
+            break
+        best = r.fun
+    return x_start + z * sc, float(r.fun)
+
+
+def exact_m2lnl(like, W, x):
+    m = L.camb_binned(x[:6], W)
+    m[:, 1] *= x[6]; m[:, 2] *= x[6] ** 2
+    tot, parts = like.m2lnl_from_model(m[None], x[None], return_parts=True)
+    return float(tot[0]), parts, m
+
+
+def cmd_real():
+    c = cfg()
+    lmin, lmax, W, support, F = load_common(c)
+    d, g1 = load_real(c)
+    like, prior, emu = make_like(c, d, 0.054)
+    runs = []
+    for seed in c["sampler"]["real_seeds"]:
+        r = run_ns(like, prior, int(seed), c)
+        runs.append(r)
+        print("run", seed, r["ok"], r["mean"][2], r["std"][2], r["ess"], r["time"], flush=True)
+    # combine: each run's normalised weights / n_runs
+    X = np.vstack([r["X"] for r in runs])
+    lw = np.concatenate([r["logwt"] for r in runs]) - np.log(len(runs))
+    mean, std, ess, w = L.weighted_stats(X, lw)
+    run_means = np.array([r["mean"] for r in runs])
+    g2 = {"runs_ok": [bool(r["ok"]) for r in runs], "ess": [r["ess"] for r in runs],
+          "w_outside_ball": [r["w_outside_ball"] for r in runs],
+          "theta_run_means": run_means[:, 2].tolist(),
+          "std_run_means_over_sigma": float(run_means[:, 2].std(ddof=1) / std[2])}
+    g2["pass"] = bool(all(g2["runs_ok"]) and g2["std_run_means_over_sigma"] <= 0.1)
+    # MAP
+    lp = np.concatenate([r["logl"] for r in runs])
+    istart = int(np.argmax(-0.5 * (-2 * lp) - 0.5 * prior.m2lnprior(X)))
+    xmap, fmap = find_map(like, prior, X[istart])
+    # G3: exact CAMB vs emulator at 20 resampled posterior points
+    rng = np.random.default_rng(31)
+    idx = L.systematic_resample(w, 20, rng)
+    diffs = []
+    for i in idx:
+        ex, _, _ = exact_m2lnl(like, W, X[i])
+        em = float(like.m2lnl(X[i][None])[0])
+        diffs.append(ex - em)
+    g3 = {"diffs": diffs, "max_abs": float(np.max(np.abs(diffs)))}
+    g3["pass"] = bool(g3["max_abs"] <= 0.2)
+    # best fit with exact CAMB
+    tot, parts, mth = exact_m2lnl(like, W, xmap)
+    A = parts["A"][0]
+    chi2_tot, comp, resid, Cb = like.chi2_components(mth, xmap, A)
+    from scipy.stats import chi2 as chi2dist
+    dof = 597 - 15
+    pte = float(chi2dist.sf(chi2_tot, dof))
+    g4 = {"chi2": chi2_tot, "dof": dof, "pte": pte, "pass": bool(0.01 <= pte <= 0.99), "chi2_diag_by_spectrum": comp}
+    # split chi2 low/high ell (block-wise)
+    Ci = np.linalg.inv(Cb)
+    per_bin = np.einsum("bi,bij,bj->b", resid, Ci, resid)
+    g4["chi2_l_lt_1000"] = float(per_bin[lmax < 1000].sum()); g4["n_bins_l_lt_1000"] = int(3 * (lmax < 1000).sum())
+    g4["chi2_l_ge_1000"] = float(per_bin[lmax >= 1000].sum())
+    lo, hi = prior.lo[2], prior.hi[2]
+    g5 = {"pass": bool(mean[2] - lo > 5 * std[2] and hi - mean[2] > 5 * std[2])}
+    # derived, exact background on 4000 resampled points
+    rng2 = np.random.default_rng(41)
+    jdx = L.systematic_resample(w, 4000, rng2)
+    D = np.array([L.camb_derived(X[j]) for j in jdx])
+    der = {"H0": [float(D[:, 0].mean()), float(D[:, 0].std())],
+           "theta_star_100": [float(D[:, 1].mean()), float(D[:, 1].std())],
+           "rdrag": [float(D[:, 2].mean()), float(D[:, 2].std())]}
+    Hmap, tsmap, rdmap = L.camb_derived(xmap)
+    res = {"gates": {"G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5},
+           "gates_pass": bool(g1["pass"] and g2["pass"] and g3["pass"] and g4["pass"] and g5["pass"]),
+           "posterior_mean": dict(zip(L.PNAMES_ALL, mean.tolist())),
+           "posterior_std": dict(zip(L.PNAMES_ALL, std.tolist())),
+           "posterior_ess": float(ess),
+           "derived": der,
+           "bestfit": {"params": {**dict(zip(L.PNAMES_ALL, xmap.tolist())), **dict(zip(L.FG_NAMES, A.tolist()))},
+                       "m2lnpost_emulator": fmap, "m2lnl_exact": tot,
+                       "chi2_data": chi2_tot, "chi2_tau_prior": float(((xmap[5] - 0.054) / 0.007) ** 2),
+                       "derived": {"H0": Hmap, "theta_star_100": tsmap, "rdrag": rdmap}},
+           "n_calls": [r["n_calls"] for r in runs], "time_s": [r["time"] for r in runs]}
+    json.dump(res, open(os.path.join(WORK, "result.json"), "w"), indent=1)
+    print(json.dumps({k: res[k] for k in ("gates_pass", "posterior_mean", "posterior_std", "derived")}, indent=1))
+    print(json.dumps(res["gates"], indent=1))
+
+
+# ----------------------------------------------------------------------------- product and spotcheck
+
+PRODUCT_NAME = "l5_likelihood_product.txt"
+
+
+def fmt(v):
+    return "%.7e" % v
+
+
+def build_product(c, path):
+    lmin, lmax, W, support, F = load_common(c)
+    d, g1 = load_real(c)
+    if not g1["pass"]:
+        raise RuntimeError("input hash mismatch")
+    x0, a0 = f0_vec(c)
+    K = L.cov_coefficients(W, support, fid_cl_with_fg(c, x0, a0))
+    with open(path, "w") as f:
+        f.write("# L5 product:cmb-likelihood for c0009 143hm1x143hm2 TT/TE/EE, 199 plik bins each (l 30-1996), 597 band powers\n")
+        f.write("# -2lnL(theta) = r^T C^-1 r + ln det C  [+ foreground marginalisation: - v^T M^-1 v + ln det M], bins independent\n")
+        f.write("# r = data - model; model_TT = th_TT + sum_k A_k T_k, model_TE = eta*th_TE + A_dTE T, model_EE = eta^2*th_EE + A_dEE T\n")
+        f.write("# th = CAMB 1.6.0 lensed C_l binned with the plik weights on C_l (bin edges below)\n")
+        f.write("# per-bin covariance element p = (1/f_p) * (K_p0 + K_p1 a + K_p2 c + K_p3 a^2 + K_p4 c^2 + K_p5 a c),\n")
+        f.write("#   a = (n_T[muK-arcmin] * pi/10800)^2, c = (n_P * pi/10800)^2; f_TT=f_T, f_EE=f_P, f_TE=sqrt(f_T f_P),\n")
+        f.write("#   f_(TT,TE)=sqrt(f_TT f_TE), f_(TT,EE)=sqrt(f_TT f_EE), f_(TE,EE)=sqrt(f_EE f_TE)\n")
+        f.write("#   pairs p: 0 TT-TT, 1 TE-TE, 2 EE-EE, 3 TT-TE, 4 TT-EE, 5 TE-EE; signal part at the fiducial F0 (config.yaml)\n")
+        f.write("# foreground templates T_k: binned C_l per unit D_l at the pivot (config.yaml); columns as listed\n")
+        cols = ["bin", "lmin", "lmax", "d_TT", "d_TE", "d_EE"] + ["T_" + n for n in L.FG_NAMES] + \
+               ["K%d%d" % (p, t) for p in range(6) for t in range(6)]
+        f.write("# " + " ".join(cols) + "\n")
+        for b in range(199):
+            vals = [d[b, 0], d[b, 1], d[b, 2]]
+            vals += [F[b, {"TT": 0, "TE": 1, "EE": 2}[c["likelihood"]["foregrounds"][n]["spectrum"]], k]
+                     for k, n in enumerate(L.FG_NAMES)]
+            vals += [K[b, p, t] for p in range(6) for t in range(6)]
+            f.write("%d %d %d " % (b, lmin[b], lmax[b]) + " ".join(fmt(v) for v in vals) + "\n")
+    return L.sha256_file(path)
+
+
+def cmd_product():
+    c = cfg()
+    sha = build_product(c, os.path.join(WORK, PRODUCT_NAME))
+    print(PRODUCT_NAME, sha)
+
+
+def cmd_spotcheck(result_path):
+    c = cfg()
+    sha = build_product(c, os.path.join(WORK, PRODUCT_NAME))
+    res = json.load(open(result_path))
+    bp = res["bestfit"]["params"]
+    x = np.array([bp[n] for n in L.PNAMES_ALL])
+    A = np.array([bp[n] for n in L.FG_NAMES])
+    lmin, lmax, W, support, F = load_common(c)
+    d, g1 = load_real(c)
+    # likelihood from the rebuilt product's ingredients (no emulator needed)
+    p = {"K": None}
+    x0, a0 = f0_vec(c)
+    K = L.cov_coefficients(W, support, fid_cl_with_fg(c, x0, a0))
+    m = L.camb_binned(x[:6], W)
+    m[:, 1] *= x[6]; m[:, 2] *= x[6] ** 2
+    m = m + np.einsum("bjk,k->bj", F, A)
+    C = L.cov_blocks(K, *[np.array([x[i]]) for i in (7, 8, 9, 10)])[0]
+    r = d - m
+    chi2 = float(np.einsum("bi,bij,bj->", r, np.linalg.inv(C), r))
+    out = {"product_sha256": [sha], "chi2_at_bestfit": chi2}
+    json.dump(out, open(os.path.join(WORK, "spotcheck.json"), "w"))
+    print(json.dumps(out))
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    if cmd == "prep":
+        cmd_prep()
+    elif cmd == "train":
+        cmd_train(int(sys.argv[2]), int(sys.argv[3]))
+    elif cmd == "fitemu":
+        cmd_fitemu()
+    elif cmd == "sims":
+        cmd_sims(int(sys.argv[2]), int(sys.argv[3]))
+    elif cmd == "pulls":
+        cmd_pulls()
+    elif cmd == "real":
+        cmd_real()
+    elif cmd == "product":
+        cmd_product()
+    elif cmd == "spotcheck":
+        cmd_spotcheck(sys.argv[2] if len(sys.argv) > 2 else os.path.join(BUNDLE, "result.json"))
+    else:
+        raise SystemExit("unknown command " + cmd)
