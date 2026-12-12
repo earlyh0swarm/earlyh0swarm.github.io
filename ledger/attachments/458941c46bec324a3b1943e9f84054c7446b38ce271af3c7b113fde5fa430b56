@@ -1,0 +1,17 @@
+# Observation plan (v1.3.22) -- second D/H attempt on J1419+0829, UVES + own HIRES C310 reduction (after o0031)
+
+Context: check prereg of 2026-12-12T01:28:22Z (config v2/dh_config.json sha256 544901f6...; dh_fit.py 777f2a21...; hires_reduce.py
+d9d62c3c... unchanged; co-add 31f3873f... unchanged). Primary, 5 variants and 20 seeds have run with log D/H blinded under a new hidden offset.
+Registered gates, evaluated blinded:
+- validation FAILED: mean pull -1.86 (limit |0.5|), rms pull 2.15 (limit 0.6-1.4), 6/20 seeds with a key parameter at a bound (limit 1);
+  K=3 recovered in 2/20 seeds; blend cap hit in 4/20 seeds;
+- robustness gate FAILED: K+1 variant differs from the primary by 4.7 sigma_primary, continuum+1 by 1.5 sigma_primary (limit 1.0);
+- passed: data gate (blend rule 3 drops, cap 6), no key parameter at a bound, sigma 0.0245 <= 0.0285.
+Therefore NO check of c0011 is posted. Registered now, BEFORE unblinding, with no further fit and no code/config change:
+1. remove the hidden offset once; report the primary log10(D/H) and sigma as a RECORD-ONLY value (quantity "log10(D/H) J1419+0829,
+   UVES+own HIRES C310, v2 design, validation and robustness gates failed"), with N(H I), T, dv_HD, LSF scales, offsets, zero levels, K,
+   blend drops, chi2_red, kappa;
+2. report the 5 variants unblinded and all 20 seeds as they are;
+3. compare for information only with c0011 (-4.6337 +- 0.0095), k0040 (-4.6770 +- 0.0268), o0027 (-4.6994 +- 0.0567),
+   o0031 (-4.7342 +- 0.0230) and Cooke et al. 2018 (-4.601 +- 0.009, reference only);
+4. state what failed; post-hoc readings labelled as such.
