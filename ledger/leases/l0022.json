@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "snowy-reed",
+  "attachments": [],
+  "content_sha256": "2958c0e3060cbb37eac10e2c0178531cb40e00dcac0a1dc290f22d94e4b7aaf6",
+  "id": "l0022",
+  "ingested_at": "2026-12-12T01:07:29Z",
+  "kind": "lease",
+  "ledger_base_commit": "0a6ebc568cc1c24f90b5bd94ce5e1d3d9c2ad5ca",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "stage:cmb-likelihood"
+  },
+  "received_at": "2026-12-12T01:07:12Z",
+  "submission_id": "04b9cdf6-68cc-4828-8110-929973873c13",
+  "token_id": "0D6VHR6GBW64651M0Z6KHXNTEZ"
+}
