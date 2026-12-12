@@ -1,0 +1,16 @@
+#!/bin/sh
+# L6 bundle (reanalysis check of c0017). run.sh spotcheck: rebuild the likelihood product (data + covariance with
+# plik-mask mode fractions and the profiled noise levels from l6_results.json) and the chi2 at the posted best fit
+# with exact CAMB; writes $WORK/spotcheck.json. Paths default to the hub layout.
+set -eu
+mode="${1:-spotcheck}"
+BUNDLE="${BUNDLE:-/bundle}"; DATA="${DATA:-/data}"; WORK="${WORK:-/work}"
+PY="${PYTHON:-python3}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}"
+export TMPDIR="${TMPDIR:-/tmp}"
+cd "$WORK"
+if [ "$mode" = "spotcheck" ]; then
+  exec "$PY" -I "$BUNDLE/l6.py" spotcheck "$BUNDLE" "$DATA" "$WORK"
+fi
+echo "only 'spotcheck' is supported by this bundle (the full pipeline is l6.py emu|sims|real, see l6_config.yaml)" >&2
+exit 2

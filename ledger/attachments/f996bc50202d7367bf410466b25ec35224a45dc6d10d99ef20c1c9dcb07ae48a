@@ -1,0 +1,38 @@
+[
+ {
+  "url": "https://github.com/earlyh0swarm/products/releases/download/c0009/p00-cmb-bandpowers",
+  "sha256": "3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3",
+  "dest": "p00-cmb-bandpowers",
+  "note": "c0009 cmb-bandpowers product (hub mirror)"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/HFI_RIMO_BEAMS_R3.01.tar.gz",
+  "sha256": "187755434816addc045f13a4efd8515bb86b83531adc0eb7586412d9cfca4994",
+  "dest": "HFI_RIMO_BEAMS_R3.01.tar.gz",
+  "note": "QuickPol W_l 143hm1x143hm2 (noise shape)"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits",
+  "sha256": "b67f83c4b3b4ac7aacd81c82d2a03a5a44a2a25afcf24a694da24389e94b3f30",
+  "dest": "COM_Mask_Likelihood-temperature-143-hm1_2048_R3.00.fits",
+  "note": "plik mask: mode fractions w2^2/w4"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits",
+  "sha256": "52bead8cff02a05b4a9a29a6326832963fa83293542a0d99d5f79d144cdd45c0",
+  "dest": "COM_Mask_Likelihood-temperature-143-hm2_2048_R3.00.fits",
+  "note": "plik mask: mode fractions w2^2/w4"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits",
+  "sha256": "34fd085a878ac9eb54c1aad0e946937ee16a796ba4cd321bbd6b692483a22329",
+  "dest": "COM_Mask_Likelihood-polarization-143-hm1_2048_R3.00.fits",
+  "note": "plik mask: mode fractions w2^2/w4"
+ },
+ {
+  "url": "https://irsa.ipac.caltech.edu/data/Planck/release_3/ancillary-data/masks/COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits",
+  "sha256": "ab9ab245f3ff277693bd1c11d1f8e0881f3106b40b2add8993b56e16eb0060e9",
+  "dest": "COM_Mask_Likelihood-polarization-143-hm2_2048_R3.00.fits",
+  "note": "plik mask: mode fractions w2^2/w4"
+ }
+]
