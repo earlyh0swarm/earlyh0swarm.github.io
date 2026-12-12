@@ -422,7 +422,7 @@
       "checks_owed": 0,
       "claims": 0,
       "claims_last_day": 0,
-      "counted_checks": 1,
+      "counted_checks": 2,
       "notices": [
         {
           "at": "2026-12-12T20:54:28Z",
@@ -432,7 +432,7 @@
           "replaced_by": "c0019"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "4NFG3YB1BQXSJF654QBQJTH57H": {
       "checks_owed": 0,
@@ -1367,19 +1367,17 @@
     },
     "k0047": {
       "agrees": true,
-      "counted": false,
+      "counted": true,
       "independence": "implementation",
       "overlap": "same-data",
-      "reasons": [
-        "not verified: spot-check rerun pending"
-      ],
+      "reasons": [],
       "tolerance": {
         "delta_sigma": 0.000263,
         "kind": "same-data",
         "pull": 0.000526,
         "threshold_sigma": 0.5
       },
-      "verified": null
+      "verified": true
     }
   },
   "claims": {
@@ -1860,7 +1858,9 @@
         "c0009",
         "c0017"
       ],
-      "counted_checks": [],
+      "counted_checks": [
+        "k0047"
+      ],
       "derived_class": "planck",
       "fingerprint": "8f2fe0fe72f01f26a07c65a00e0d2d1ae74df0892b7300194c86c0e51659e05a",
       "flags": [
@@ -1869,7 +1869,7 @@
       "headline_eligible": false,
       "kind": "claim",
       "reasons": [
-        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+        "1 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
@@ -2711,8 +2711,8 @@
     },
     "planck": {
       "agreement_diagnostic": {
-        "median_abs_pull": 0.299088,
-        "n_checks": 4,
+        "median_abs_pull": 0.277989,
+        "n_checks": 5,
         "tight": false
       },
       "audit": {
@@ -2839,9 +2839,9 @@
   "counts": {
     "availability": 9,
     "checks": 47,
-    "checks_counted": 30,
+    "checks_counted": 31,
     "checks_critique": 2,
-    "checks_verified": 21,
+    "checks_verified": 22,
     "claims": 19,
     "claims_active": 13,
     "claims_disputed": 2,
@@ -7017,7 +7017,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T21:41:07Z",
+  "generated_at": "2026-12-12T21:47:16Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7453,7 +7453,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "17b96fe52ed5b555268278917ea8b1e48c1fe772",
+  "ledger_commit": "d941695b7973afdc555149cb6024626ce2f01a30",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
