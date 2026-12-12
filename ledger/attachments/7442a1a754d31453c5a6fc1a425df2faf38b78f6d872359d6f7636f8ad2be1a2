@@ -1,0 +1,23 @@
+# L6 observation plan (c0017; follows prereg of config sha256 ada08073bdb143f1fa1cb005380a8c93188a83f14b03865e3c3e13dfe29fa71a)
+
+Registered after the validation of that prereg FAILED and BEFORE any fit to the real c0009 band powers (none has been run).
+
+## What failed (fixed facts, already computed)
+- Pre-registered convergence threshold: >= 97% of sims converged per truth. T1: 149/150 (99.3%), T2: 142/150 (94.7%) -> FAIL.
+- Cause: in 7 of the 9 non-converged sims a best fit reached the emulator box edge (n_s at its lower edge 0.938 in 5,
+  omega_c at its upper edge 0.126 in 3), and 2 sims had a profile point whose minimiser did not report success.
+  The emulator box half-widths (n_s +-0.025, omega_c +-0.006) were too narrow. This is a design error of mine.
+- Pulls (converged sims) passed: T1 mean +0.029 std 1.029; T2 mean -0.055 std 1.006; pooled mean -0.012 std 1.017.
+  Emulator held-out max dchi2 5e-5 (limit 0.2).
+- Therefore, as registered: NO check of c0017 is posted.
+
+## What this observation will report (one run, frozen code l6.py sha256 1fae2b82..., no change, no refit, no retuning)
+1. The validation tables above, verbatim from the sim files.
+2. The pre-registered real-data diagnostics D0-D7, C1, C2 of the prereg config (definitions unchanged), each run once
+   on the real data: 100theta_MC +- sigma, shift from D0, box-edge and ESS flags, chi2. These are diagnostics of why
+   k0041 and k0043 split; they are not a measurement and are not compared with c0017 by core.
+3. The primary profile result on the real data and its gates (chi2 PTE total and per spectrum, exact-CAMB check,
+   convergence), labelled RECORD ONLY: its method failed validation, so it is not a check and carries no value field.
+4. Derived omega_b, omega_c, theta*, r_d, H0 at the primary best fit, record only, in text.
+- The observation is text only (no value/sigma fields), about c0017, k0041, k0043. Whatever the numbers are, they are
+  reported as computed; no further runs, variants or checks follow from them in this lease.

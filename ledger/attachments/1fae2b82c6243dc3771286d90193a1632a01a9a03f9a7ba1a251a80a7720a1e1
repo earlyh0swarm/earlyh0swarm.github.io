@@ -1,0 +1,765 @@
+"""l6.py - L6 (token lunar-larch) reanalysis of c0017: own likelihood code for the c0009
+143hm1x143hm2 TT/TE/EE band powers. Single file: data, theory (CAMB), emulator, covariance,
+estimators (MAP+Laplace, importance-sampled posterior mean, profile likelihood), simulations,
+real-data run, diagnostics and the bundle spotcheck.  numpy/scipy/camb only.
+"""
+import os, sys, json, glob, time, gzip, io, tarfile, hashlib
+import numpy as np
+from scipy import optimize, linalg, stats
+import camb
+
+
+# ======== from fitsmini.py ========
+
+TYPES = {"E": ">f4", "D": ">f8", "J": ">i4", "K": ">i8", "I": ">i2", "B": "u1"}
+
+
+def _cards(buf, off):
+    h = {}
+    while True:
+        blk = buf[off:off + 2880]; off += 2880
+        for i in range(36):
+            c = blk[i * 80:(i + 1) * 80].decode("ascii")
+            k = c[:8].strip()
+            if k == "END":
+                return h, off
+            if c[8:10] == "= ":
+                v = c[10:].split("/")[0].strip()
+                h[k] = v.strip("'").strip()
+
+
+def read(buf, hdu=1):
+    off = 0; h, off = _cards(buf, off)
+    size = 0
+    if int(h.get("NAXIS", 0)) > 0:
+        size = abs(int(h["BITPIX"])) // 8 * int(np.prod([int(h["NAXIS%d" % i]) for i in range(1, int(h["NAXIS"]) + 1)]))
+    off += -(-size // 2880) * 2880
+    for k in range(1, hdu + 1):
+        h, off = _cards(buf, off)
+        n1, n2 = int(h["NAXIS1"]), int(h["NAXIS2"]); nf = int(h["TFIELDS"])
+        if k == hdu:
+            dt = []
+            for i in range(1, nf + 1):
+                tf = h["TFORM%d" % i]; rep = int(tf[:-1] or 1); t = TYPES[tf[-1]]
+                dt.append((h.get("TTYPE%d" % i, "c%d" % i), t, (rep,)) if rep > 1 else (h.get("TTYPE%d" % i, "c%d" % i), t))
+            arr = np.frombuffer(buf, dtype=np.dtype(dt), count=n2, offset=off)
+            assert arr.dtype.itemsize == n1
+            return h, arr
+        size = n1 * n2 + int(h.get("PCOUNT", 0)); off += -(-size // 2880) * 2880
+
+
+# ======== from theory.py ========
+
+LMAX_CAMB = 2508
+PNAMES = ["ombh2", "omch2", "theta100", "ln10As", "ns", "tau"]
+
+
+def camb_pars(p):
+    ombh2, omch2, th, lnAs, ns, tau = p
+    pars = camb.CAMBparams()
+    pars.set_cosmology(cosmomc_theta=th / 100.0, ombh2=ombh2, omch2=omch2,
+                       mnu=0.06, num_massive_neutrinos=1, nnu=3.044, omk=0.0,
+                       tau=tau, YHe=None)
+    pars.InitPower.set_params(As=np.exp(lnAs) * 1e-10, ns=ns)
+    pars.set_for_lmax(LMAX_CAMB, lens_potential_accuracy=1)
+    pars.set_accuracy(AccuracyBoost=1.0, lAccuracyBoost=1.0)
+    pars.NonLinear = camb.model.NonLinear_lens
+    return pars
+
+
+def cls(p, derived=False):
+    pars = camb_pars(p)
+    res = camb.get_results(pars)
+    c = res.get_cmb_power_spectra(pars, CMB_unit="muK", raw_cl=True, lmax=LMAX_CAMB)["total"]
+    out = {"TT": c[:, 0].copy(), "EE": c[:, 1].copy(), "TE": c[:, 3].copy()}
+    if derived:
+        d = res.get_derived_params()
+        out["derived"] = {"H0": pars.H0, "theta_star100": d["thetastar"], "rdrag": d["rdrag"],
+                          "omega_b": pars.ombh2, "omega_c": pars.omch2,
+                          "Omega_m": (pars.ombh2 + pars.omch2 + pars.omnuh2) / (pars.H0 / 100) ** 2}
+    return out
+
+
+# ======== from data.py ========
+
+SPECS = ["TT", "TE", "EE"]
+
+
+def load(path):
+    rows = [l.split() for l in open(path) if l.strip() and not l.startswith("#")]
+    spec = np.array([r[0] for r in rows])
+    lmin = np.array([int(r[2]) for r in rows]); lmax = np.array([int(r[3]) for r in rows])
+    Cb = np.array([float(r[5]) for r in rows])
+    return spec, lmin, lmax, Cb
+
+
+def binmat(lmin, lmax, lmax_th):
+    """W[b, l]: C_b = sum_l W[b,l] C_l, weights l(l+1) normalised per bin."""
+    W = np.zeros((len(lmin), lmax_th + 1))
+    for b, (a, z) in enumerate(zip(lmin, lmax)):
+        l = np.arange(a, z + 1); w = l * (l + 1.0)
+        W[b, a:z + 1] = w / w.sum()
+    return W
+
+
+# ======== from lik.py ========
+
+NB = 199
+SL = {"TT": slice(0, 199), "TE": slice(199, 398), "EE": slice(398, 597)}
+TAU_PRIOR = (0.054, 0.007)
+ARCMIN = np.pi / 10800.0
+
+
+class Emulator:
+    def __init__(self, U, Y, center, half):
+        self.center, self.half = np.asarray(center), np.asarray(half)
+        self.terms = [()] + [(i,) for i in range(6)] + [(i, j) for i in range(6) for j in range(i, 6)] + \
+                     [(i, j, k) for i in range(6) for j in range(i, 6) for k in range(j, 6)]
+        X = self.feat(U)
+        self.mu = Y.mean(0); self.sd = Y.std(0) + 1e-30
+        self.coef, *_ = np.linalg.lstsq(X, (Y - self.mu) / self.sd, rcond=None)
+
+    def feat(self, U):
+        U = np.atleast_2d(U)
+        return np.stack([np.prod(U[:, list(t)], axis=1) if t else np.ones(len(U)) for t in self.terms], 1)
+
+    def u(self, p):
+        return (np.asarray(p) - self.center) / self.half
+
+    def __call__(self, p):
+        return (self.feat(self.u(p)) @ self.coef)[0] * self.sd + self.mu
+
+
+class Setup:
+    def __init__(self, datadir, d, lmin, lmax):
+        self.d = d.copy(); self.lmin, self.lmax = lmin[:NB], lmax[:NB]
+        self.leff = np.tile((self.lmin + self.lmax) // 2, 3).astype(float)
+        L = self.lmax.max(); self.ell = np.arange(L + 1).astype(float)
+        W = np.zeros((NB, L + 1))
+        for b, (a, z) in enumerate(zip(self.lmin, self.lmax)):
+            l = np.arange(a, z + 1); w = l * (l + 1.0); W[b, a:z + 1] = w / w.sum()
+        self.W = W; self.W2 = W ** 2
+        wl_tt = np.load(os.path.join(datadir, "Wl_TT.npy"))[:L + 1]
+        wl_ee = np.load(os.path.join(datadir, "Wl_EE.npy"))[:L + 1]
+        apix = np.sqrt(4 * np.pi / (12 * 2048 ** 2))
+        pix2 = np.exp(-self.ell * (self.ell + 1) * apix ** 2 / 12.0)
+        self.nshape_T = ARCMIN ** 2 / (wl_tt * pix2); self.nshape_P = ARCMIN ** 2 / (wl_ee * pix2)
+        self.nshape_T[:2] = 0; self.nshape_P[:2] = 0
+        self.nu = 2 * self.ell + 1; self.nu[:2] = 1
+        mp = os.path.join(datadir, "mask_moments.json")
+        self.mask = json.load(open(mp)) if os.path.exists(mp) else None
+        # foreground templates in D_l -> C_l -> binned
+        ell = self.ell.copy(); ell[:2] = 1
+        toC = 2 * np.pi / (ell * (ell + 1))
+        def tb(shape):
+            return W @ (shape * toC)
+        z = np.zeros(NB)
+        self.fg_names = ["A_ps_TT", "A_cib_TT", "A_dust_TT", "A_dust_TE", "A_dust_EE"]
+        self.F = np.stack([np.concatenate([tb((ell / 1500.) ** 2), z, z]),
+                           np.concatenate([tb((ell / 1500.) ** 0.8), z, z]),
+                           np.concatenate([tb((ell / 500.) ** -0.6), z, z]),
+                           np.concatenate([z, tb((ell / 500.) ** -0.4), z]),
+                           np.concatenate([z, z, tb((ell / 500.) ** -0.4)])], 1)
+
+    # ---- covariance ---------------------------------------------------------
+    def cov_blocks(self, S, eta, mode):
+        """S: binned fiducial model (597). Interpolate to l by bin-constant D_l. eta dict."""
+        L = len(self.ell)
+        Sl = {}
+        for X in ("TT", "TE", "EE"):
+            Db = S[SL[X]] * self.leff[SL[X]] * (self.leff[SL[X]] + 1) / (2 * np.pi)
+            Dl = np.interp(self.ell, self.leff[SL[X]], Db)
+            ell = self.ell.copy(); ell[:2] = 1
+            Sl[X] = Dl * 2 * np.pi / (ell * (ell + 1))
+        NT = eta["n_T"] ** 2 * self.nshape_T; NP = eta["n_P"] ** 2 * self.nshape_P
+        TT, TE, EE = Sl["TT"], Sl["TE"], Sl["EE"]
+        c = {}
+        c["TT,TT"] = ((TT + NT) ** 2 + TT ** 2) / self.nu
+        c["EE,EE"] = ((EE + NP) ** 2 + EE ** 2) / self.nu
+        c["TE,TE"] = 0.5 * ((TT + NT) * (EE + NP) + TT * EE + 2 * TE ** 2) / self.nu
+        c["TT,EE"] = 2 * TE ** 2 / self.nu
+        c["TT,TE"] = TE * (2 * TT + NT) / self.nu
+        c["TE,EE"] = TE * (2 * EE + NP) / self.nu
+        if mode == "mask":
+            m = self.mask
+            f = {"TT,TT": m["f_TT"], "EE,EE": m["f_EE"], "TE,TE": m["f_TE"], "TT,EE": m["f_TTxEE"],
+                 "TT,TE": m["f_TTxTE"], "TE,EE": m["f_TExEE"]}
+        elif mode == "knox":
+            f = {k: eta["f"] for k in c}
+        else:
+            fT, fP = eta["f_T"], eta["f_P"]; fTP = np.sqrt(fT * fP)
+            f = {"TT,TT": fT, "EE,EE": fP, "TE,TE": fTP, "TT,EE": fTP, "TT,TE": np.sqrt(fT * fTP),
+                 "TE,EE": np.sqrt(fP * fTP)}
+        B = np.zeros((NB, 3, 3))
+        idx = {"TT": 0, "TE": 1, "EE": 2}
+        for k, v in c.items():
+            a, b = k.split(","); val = self.W2 @ (v / f[k])
+            B[:, idx[a], idx[b]] = val; B[:, idx[b], idx[a]] = val
+        if mode == "knox":
+            B = B * np.eye(3)[None]
+        return B
+
+    @staticmethod
+    def blocks_to_full(B):
+        C = np.zeros((597, 597)); i = np.arange(NB)
+        for a in range(3):
+            for b in range(3):
+                C[a * NB + i, b * NB + i] = B[:, a, b]
+        return C
+
+    @staticmethod
+    def chol_inv(B):
+        """Per-bin inverse and log det of 3x3 blocks."""
+        Bi = np.linalg.inv(B); ld = np.linalg.slogdet(B)[1].sum()
+        return Bi, ld
+
+    @staticmethod
+    def quad(Bi, x, y=None):
+        """x^T C^-1 y for block-structured C (x,y shape (597,...) )."""
+        y = x if y is None else y
+        X = x.reshape(3, NB, -1).transpose(1, 0, 2); Y = y.reshape(3, NB, -1).transpose(1, 0, 2)
+        return np.einsum("bik,bij,bjl->kl", X, Bi, Y)
+
+    # ---- model and profiled chi2 -------------------------------------------
+    def design(self, T, opts):
+        """Return fixed part m0 and linear design matrix A (597, k)."""
+        cols = [self.F]; names = list(self.fg_names)
+        if opts.get("cal_free"):
+            m0 = np.zeros(597)
+            for X in ("TT", "TE", "EE"):
+                v = np.zeros(597); v[SL[X]] = T[SL[X]]; cols.append(v[:, None]); names.append("c_" + X)
+        else:
+            m0 = T.copy()
+        if opts.get("l2_free"):
+            for X in ("TE", "EE"):
+                v = np.zeros(597); v[SL[X]] = (self.leff[SL[X]] / 1000.) ** 2 * T[SL[X]]
+                cols.append(v[:, None]); names.append("b_%s_l2" % X)
+        return m0, np.hstack(cols), names
+
+    def lin_solve(self, Bi, r, A, opts):
+        """Minimise (r - A a)^T C^-1 (r - A a) over a. Returns chi2, a, F (Fisher)."""
+        Fm = self.quad(Bi, A); g = self.quad(Bi, A, r[:, None])[:, 0]
+        if opts.get("fg_bounds"):
+            # TT foreground amplitudes >= 0 (indices 0..2), others free: solve whitened LSQ
+            Lc = np.linalg.cholesky(Fm)
+            # min a^T F a - 2 g^T a  <=>  || Lc^T a - Lc^-1 g ||^2
+            rhs = linalg.solve_triangular(Lc, g, lower=True)
+            lb = np.full(A.shape[1], -np.inf); lb[:3] = 0
+            sol = optimize.lsq_linear(Lc.T, rhs, bounds=(lb, np.inf), method="bvls", tol=1e-12)
+            a = sol.x
+        else:
+            a = np.linalg.solve(Fm, g)
+        res = r - A @ a
+        chi2 = self.quad(Bi, res[:, None])[0, 0]
+        return chi2, a, Fm
+
+
+# ======== from fits.py ========
+
+CI = 2  # index of theta100
+PMODE = "mask"  # primary: f from plik-mask moments, n_T and n_P profiled
+
+
+class Fitter:
+    def __init__(self, setup, emu):
+        self.s, self.e = setup, emu
+
+    def p_of_u(self, u):
+        return self.e.center + self.e.half * np.asarray(u)
+
+    # ---------------- covariance-parameter fits ----------------
+    def eta_from_vec(self, v, mode):
+        v = np.exp(v)
+        if mode == "knox":
+            return {"f": v[0], "n_T": v[1], "n_P": v[2]}
+        if mode == "block":
+            return {"f_T": v[0], "f_P": v[1], "n_T": v[2], "n_P": v[3]}
+        return {"n_T": v[0], "n_P": v[1]}
+
+    def eta_vec0(self, mode):
+        if mode == "knox":
+            return np.log([0.55, 50., 80.])
+        if mode == "block":
+            return np.log([0.55, 0.50, 50., 80.])
+        return np.log([50., 80.])
+
+    def fit_eta_resid(self, r, S, mode):
+        """ML fit of eta to residual r = d - model, Gaussian with C(eta) (log det included)."""
+        def f(v):
+            B = self.s.cov_blocks(S, self.eta_from_vec(v, mode), mode)
+            Bi, ld = self.s.chol_inv(B)
+            return self.s.quad(Bi, r[:, None])[0, 0] + ld
+        best = None
+        for v0 in [self.eta_vec0(mode), self.eta_vec0(mode) + 0.3]:
+            o = optimize.minimize(f, v0, method="Nelder-Mead", options={"xatol": 1e-5, "fatol": 1e-4, "maxiter": 4000})
+            if best is None or o.fun < best.fun:
+                best = o
+        return self.eta_from_vec(best.x, mode)
+
+    def fit_eta_secdiff(self, S):
+        """'mask' mode: f from plik-mask moments; n_T, n_P fitted by ML to second differences
+        r2_b = d_b - (d_{b-1}+d_{b+1})/2 within each spectrum, var = V_b + (V_{b-1}+V_{b+1})/4."""
+        d = self.s.d
+        def r2(x):
+            out = []
+            for X in ("TT", "TE", "EE"):
+                y = x[SL[X]]; out.append(y[1:-1] - 0.5 * (y[:-2] + y[2:]))
+            return np.concatenate(out)
+        def v2(V):
+            out = []
+            for X in ("TT", "TE", "EE"):
+                y = V[SL[X]]; out.append(y[1:-1] + 0.25 * (y[:-2] + y[2:]))
+            return np.concatenate(out)
+        rr = r2(d)
+        def f(v):
+            B = self.s.cov_blocks(S, self.eta_from_vec(v, "mask"), "mask")
+            V = np.concatenate([B[:, 0, 0], B[:, 1, 1], B[:, 2, 2]])
+            vv = v2(V)
+            return np.sum(rr ** 2 / vv + np.log(vv))
+        o = optimize.minimize(f, self.eta_vec0("mask"), method="Nelder-Mead", options={"xatol": 1e-6, "fatol": 1e-5})
+        return self.eta_from_vec(o.x, "mask")
+
+    # ---------------- profiled -2 ln L in cosmology ----------------
+    def m2lnl(self, u, Bi, opts, marg=False, ld=0.0, retall=False):
+        p = self.p_of_u(u)
+        T = self.e(p)
+        m0, A, names = self.s.design(T, opts)
+        chi2, a, Fm = self.s.lin_solve(Bi, self.s.d - m0, A, opts)
+        val = chi2 + ((p[5] - TAU_PRIOR[0]) / TAU_PRIOR[1]) ** 2 + ld
+        if marg:
+            val += np.linalg.slogdet(Fm)[1]
+        if retall:
+            return val, chi2, a, names, m0 + A @ a
+        return val
+
+    def map_fit(self, Bi, opts, u0s=None):
+        best = None
+        u0s = u0s if u0s is not None else [np.zeros(6), np.array([0.2, -0.2, 0.1, 0.1, -0.1, -0.05]),
+                                           np.array([-0.2, 0.2, -0.1, -0.1, 0.1, 0.05])]
+        for u0 in u0s:
+            o = optimize.minimize(self.m2lnl, u0, args=(Bi, opts), method="L-BFGS-B",
+                                  bounds=[(-1, 1)] * 6, options={"ftol": 1e-12, "gtol": 1e-7, "maxiter": 2000})
+            if best is None or o.fun < best.fun:
+                best = o
+        return best
+
+    def hessian(self, f, u, h=0.04):
+        n = len(u); H = np.zeros((n, n)); f0 = f(u)
+        for i in range(n):
+            for j in range(i, n):
+                ei = np.zeros(n); ej = np.zeros(n); ei[i] = h; ej[j] = h
+                if i == j:
+                    H[i, i] = (f(u + ei) - 2 * f0 + f(u - ei)) / h ** 2
+                else:
+                    H[i, j] = H[j, i] = (f(u + ei + ej) - f(u + ei - ej) - f(u - ei + ej) + f(u - ei - ej)) / (4 * h * h)
+        return H
+
+    def laplace(self, Bi, opts, u):
+        H = self.hessian(lambda x: self.m2lnl(x, Bi, opts), u)
+        Cu = 2 * np.linalg.inv(H)
+        return Cu * np.outer(self.e.half, self.e.half)
+
+    # ---------------- posterior mean by importance sampling ----------------
+    def post_mean(self, Bi, opts, u_map, Cp, n=6000, seed=11, dof=5):
+        rng = np.random.default_rng(seed)
+        Cu = Cp / np.outer(self.e.half, self.e.half) * 1.5 ** 2
+        L = np.linalg.cholesky(Cu)
+        z = rng.standard_normal((n, 6)); w = rng.chisquare(dof, n) / dof
+        x = u_map + (z @ L.T) / np.sqrt(w)[:, None]
+        ok = np.all(np.abs(x) < 1, 1)
+        Li = np.linalg.inv(L)
+        q = -0.5 * (6 + dof) * np.log1p(np.sum((x - u_map) @ Li.T * ((x - u_map) @ Li.T), 1) / dof)
+        f0 = self.m2lnl(u_map, Bi, opts, marg=True)
+        lw = np.full(n, -np.inf)
+        for k in np.where(ok)[0]:
+            lw[k] = -0.5 * (self.m2lnl(x[k], Bi, opts, marg=True) - f0) - q[k]
+        wt = np.exp(lw - lw.max()); wt /= wt.sum()
+        P = self.p_of_u(x[ok]); wk = wt[ok]
+        mean = wk @ P; sd = np.sqrt(wk @ (P - mean) ** 2)
+        ess = 1.0 / np.sum(wk ** 2)
+        return mean, sd, ess, (P, wk)
+
+    # ---------------- stage-1: iterate fiducial signal and eta ----------------
+    def stage1(self, mode, opts, n_iter=2):
+        u = np.zeros(6)
+        S = self.e(self.p_of_u(u)); fg = np.zeros(597)
+        eta = None
+        for it in range(n_iter):
+            r = self.s.d - S
+            if mode == "mask":
+                eta = self.fit_eta_secdiff(S)
+            elif mode == "maskres":
+                eta = self.fit_eta_resid(r, S, "mask")
+            else:
+                eta = self.fit_eta_resid(r, S, mode)
+            Bi, ld = self.s.chol_inv(self.s.cov_blocks(S, eta, "mask" if mode == "maskres" else mode))
+            o = self.map_fit(Bi, opts)
+            u = o.x
+            _, chi2, a, names, model = self.m2lnl(u, Bi, opts, retall=True)
+            S = model
+        return dict(u=u, S=S, eta=eta, Bi=Bi, ld=ld, chi2=chi2, a=a, names=names, opt=o)
+
+    # ---------------- primary: profile likelihood in theta with eta free ----------------
+    def prof_obj(self, x, th_u, S, opts):
+        """x = 5 other cosmo u + 4 log eta (block mode). Objective incl. log det and tau prior."""
+        u = np.insert(x[:5], CI, th_u)
+        eta = self.eta_from_vec(x[5:], PMODE)
+        B = self.s.cov_blocks(S, eta, PMODE)
+        Bi, ld = self.s.chol_inv(B)
+        return self.m2lnl(u, Bi, opts, ld=ld)
+
+    def prof_point(self, th_u, S, opts, x0s):
+        best = None
+        bnds = [(-1, 1)] * 5 + [(np.log(5.), np.log(1000.))] * 2
+        for x0 in x0s:
+            o = optimize.minimize(self.prof_obj, x0, args=(th_u, S, opts), method="L-BFGS-B", bounds=bnds,
+                                  options={"ftol": 1e-13, "gtol": 1e-7, "maxiter": 3000})
+            if best is None or o.fun < best.fun:
+                best = o
+        return best
+
+    def profile(self, st1, opts, nk=13, kmax=3.0):
+        S = st1["S"]; e = st1["eta"]
+        xe = np.log([e["n_T"], e["n_P"]])
+        # joint minimum
+        def joint(x):
+            return self.prof_obj(np.delete(x[:6], CI).tolist() + list(x[6:]), x[CI], S, opts)
+        x0 = np.concatenate([st1["u"], xe])
+        bnds = [(-1, 1)] * 6 + [(np.log(5.), np.log(1000.))] * 2
+        oj = optimize.minimize(joint, x0, method="L-BFGS-B", bounds=bnds, options={"ftol": 1e-13, "gtol": 1e-7, "maxiter": 4000})
+        th0 = oj.x[CI]; xrest = np.concatenate([np.delete(oj.x[:6], CI), oj.x[6:]])
+        # curvature scale from +-0.25 in u (0.0004 in theta100)
+        h = 0.25
+        fp = self.prof_point(th0 + h, S, opts, [xrest]).fun; fm = self.prof_point(th0 - h, S, opts, [xrest]).fun
+        a2 = (fp + fm - 2 * oj.fun) / (2 * h * h)
+        s0 = 1 / np.sqrt(max(a2, 1e-6))
+        grid = th0 + s0 * np.linspace(-kmax, kmax, nk)
+        vals = []; xs = []; okflags = []
+        xprev = xrest
+        order = np.argsort(np.abs(grid - th0))
+        res = {}
+        for i in order:
+            o = self.prof_point(grid[i], S, opts, [xrest])
+            res[i] = o
+        for i in range(nk):
+            vals.append(res[i].fun); okflags.append(bool(res[i].success)); xs.append(res[i].x)
+        vals = np.array(vals); dv = vals - vals.min()
+        cf = np.polyfit(grid, dv, 2)
+        fitres = dv - np.polyval(cf, grid)
+        thhat_u = -cf[1] / (2 * cf[0]); sig_u = 1 / np.sqrt(cf[0])
+        half = self.e.half[CI]; cen = self.e.center[CI]
+        return dict(value=cen + half * thhat_u, sigma=half * sig_u, grid=(cen + half * grid).tolist(),
+                    dchi2=dv.tolist(), fit_rms=float(np.sqrt(np.mean(fitres ** 2))), all_success=all(okflags),
+                    vertex_in_grid=bool(abs(thhat_u - th0) < s0), joint=oj, joint_success=bool(oj.success),
+                    th0_u=th0, s0_u=s0)
+
+
+# ======== from emu_train.py ========
+
+CENTER = np.array([0.02215, 0.1200, 1.04095, 3.045, 0.963, 0.056])
+HALF = np.array([0.0008, 0.0060, 0.0016, 0.060, 0.025, 0.030])
+
+
+def design(n_train=320, n_test=40, seed=6061):
+    rng = np.random.default_rng(seed)
+    u = np.empty((n_train, 6))
+    for j in range(6):
+        u[:, j] = (rng.permutation(n_train) + rng.random(n_train)) / n_train * 2 - 1
+    ut = rng.uniform(-0.6, 0.6, size=(n_test, 6))
+    return u, ut
+
+
+
+
+# ======== from common.py ========
+
+TRUTHS = {
+    "T1": {"cosmo": [0.02220, 0.1200, 1.04100, 3.044, 0.965, 0.054],
+           "fg": [25.0, 15.0, 10.0, 0.10, 0.05], "eta": {"n_T": 55.0, "n_P": 85.0}},
+    "T2": {"cosmo": [0.02190, 0.1215, 1.04060, 3.035, 0.958, 0.058],
+           "fg": [40.0, 5.0, 20.0, 0.20, 0.10], "eta": {"n_T": 45.0, "n_P": 100.0}},
+}
+
+
+def load_emu(emudir):
+    u, ut = design(); U = np.vstack([u, ut]); Y = np.zeros((len(U), 597))
+    for f in sorted(glob.glob(os.path.join(emudir, "emu_part*_idx.npy"))):
+        idx = np.load(f, allow_pickle=False); Y[idx] = np.load(f.replace("_idx", "_Y"), allow_pickle=False)
+    n = len(u)
+    return Emulator(U[:n], Y[:n], CENTER, HALF), (U[n:], Y[n:])
+
+
+def load_all(datadir, emudir, bandpowers):
+    spec, lmin, lmax, Cb = load(bandpowers)
+    s = Setup(datadir, Cb, lmin, lmax)
+    emu, test = load_emu(emudir)
+    return s, emu, Fitter(s, emu), test
+
+
+def simulate(s, emu, truth, rng):
+    t = TRUTHS[truth]
+    m = emu(np.array(t["cosmo"])) + s.F @ np.array(t["fg"])
+    B = s.cov_blocks(m, t["eta"], PMODE)
+    L = np.linalg.cholesky(B)
+    z = rng.standard_normal((NB, 3))
+    n = np.einsum("bij,bj->bi", L, z)
+    return m + n.T.reshape(-1)
+
+
+# ======== drivers ========
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def chi2_pte(chi2, dof):
+    return float(stats.chi2.sf(chi2, dof))
+
+
+def run_sims(datadir, emudir, truth, seed0, nsim, out):
+    s, emu, F, _ = load_all(datadir, emudir, os.path.join(datadir, "c0009_bandpowers.txt"))
+    opts = {}
+    done = set()
+    if os.path.exists(out):
+        done = {json.loads(l)["seed"] for l in open(out)}
+    for k in range(nsim):
+        seed = seed0 + k
+        if seed in done:
+            continue
+        t0 = time.time()
+        s.d = simulate(s, emu, truth, np.random.default_rng(seed))
+        st1 = F.stage1("maskres", opts)
+        pr = F.profile(st1, opts)
+        pt = TRUTHS[truth]["cosmo"]
+        j = pr["joint"]; ub = j.x[:6]; pb = F.p_of_u(ub)
+        Bi, ld = s.chol_inv(s.cov_blocks(st1["S"], F.eta_from_vec(j.x[6:], PMODE), PMODE))
+        chi2 = F.m2lnl(ub, Bi, opts, retall=True)[1]
+        rec = dict(seed=seed, truth=truth, value=pr["value"], sigma=pr["sigma"],
+                   pull=(pr["value"] - pt[2]) / pr["sigma"], fit_rms=pr["fit_rms"], all_success=pr["all_success"],
+                   joint_success=pr["joint_success"], vertex_in_grid=pr["vertex_in_grid"], chi2=float(chi2),
+                   pbest=pb.tolist(), at_box=bool(np.any(np.abs(ub) > 0.98)), eta=np.exp(j.x[6:]).tolist(),
+                   secs=round(time.time() - t0, 1))
+        with open(out, "a") as f:
+            f.write(json.dumps(rec) + "\n")
+
+
+def converged(r, fit_rms_max=0.15):
+    return bool(r["joint_success"] and r["all_success"] and r["fit_rms"] <= fit_rms_max and r["vertex_in_grid"]
+                and not r["at_box"])
+
+
+def summarise_sims(files):
+    rows = [json.loads(l) for f in files for l in open(f)]
+    out = {}
+    for key in ["T1", "T2", "all"]:
+        rr = [r for r in rows if key == "all" or r["truth"] == key]
+        ok = [r for r in rr if converged(r)]
+        p = np.array([r["pull"] for r in ok])
+        out[key] = dict(n=len(rr), n_conv=len(ok), conv_frac=len(ok) / max(len(rr), 1),
+                        mean_pull=float(p.mean()) if len(p) else None, std_pull=float(p.std(ddof=1)) if len(p) > 1 else None,
+                        mean_sigma=float(np.mean([r["sigma"] for r in ok])) if ok else None,
+                        chi2_q=np.percentile([r["chi2"] for r in ok], [1, 50, 99]).tolist() if ok else None)
+    return out, rows
+
+
+def emulator_gate(s, emu, test):
+    Ut, Yt = test
+    t = TRUTHS["T1"]
+    m = emu(np.array(t["cosmo"])) + s.F @ np.array(t["fg"])
+    Bi, _ = s.chol_inv(s.cov_blocks(m, t["eta"], PMODE))
+    d = []
+    for u, y in zip(Ut, Yt):
+        r = emu(emu.center + emu.half * u) - y
+        d.append(float(s.quad(Bi, r[:, None])[0, 0]))
+    return max(d), float(np.median(d))
+
+
+def binned_exact(s, p, derived=False):
+    c = cls(p, derived=derived)
+    T = np.concatenate([s.W @ c["TT"][:s.W.shape[1]], s.W @ c["TE"][:s.W.shape[1]], s.W @ c["EE"][:s.W.shape[1]]])
+    return (T, c["derived"]) if derived else T
+
+
+def diag_run(F, s, mode, opts, estimator="map"):
+    st1 = F.stage1(mode, opts)
+    u = st1["u"]; Bi = st1["Bi"]
+    Cp = F.laplace(Bi, opts, u)
+    p = F.p_of_u(u)
+    out = dict(mode=mode, opts=opts, estimator=estimator, eta=st1["eta"], chi2=float(st1["chi2"]),
+               at_box=bool(np.any(np.abs(u) > 0.98)), map=p.tolist(), map_sd=np.sqrt(np.diag(Cp)).tolist(),
+               lin=dict(zip(st1["names"], np.round(st1["a"], 6).tolist())))
+    if estimator == "mean":
+        mean, sd, ess, _ = F.post_mean(Bi, opts, u, Cp)
+        out.update(mean=mean.tolist(), mean_sd=sd.tolist(), ess=float(ess))
+        out["theta"], out["theta_sd"] = float(mean[2]), float(sd[2])
+    else:
+        out["theta"], out["theta_sd"] = float(p[2]), float(np.sqrt(Cp[2, 2]))
+    return out
+
+
+DIAGNOSTICS = [
+    ("D0_base", "knox", {}, "map"),
+    ("D1_cov_block", "block", {}, "map"),
+    ("D2_cov_mask_secdiff", "mask", {}, "map"),
+    ("D3_cal_free", "knox", {"cal_free": True}, "map"),
+    ("D4_l2_free", "knox", {"l2_free": True}, "map"),
+    ("D5_post_mean", "knox", {}, "mean"),
+    ("D6_TTfg_bounded", "knox", {"fg_bounds": True}, "map"),
+    ("C1_k0041_like", "mask", {"cal_free": True, "l2_free": True}, "mean"),
+    ("C2_k0043_like", "block", {}, "mean"),
+]
+
+
+def run_real(datadir, emudir, out):
+    s, emu, F, test = load_all(datadir, emudir, os.path.join(datadir, "c0009_bandpowers.txt"))
+    res = {"emulator_gate": dict(zip(["max_dchi2", "median_dchi2"], emulator_gate(s, emu, test)))}
+    opts = {}
+    # ---- primary ----
+    st1 = F.stage1("maskres", opts)
+    pr = F.profile(st1, opts)
+    j = pr["joint"]
+    # multi-start check of the joint minimum
+    S = st1["S"]
+    def joint(x):
+        return F.prof_obj(np.delete(x[:6], CI).tolist() + list(x[6:]), x[CI], S, opts)
+    bnds = [(-1, 1)] * 6 + [(np.log(5.), np.log(1000.))] * 2
+    starts = []
+    for dlt in (0.15, -0.15):
+        x0 = j.x.copy(); x0[:6] = np.clip(x0[:6] + dlt * np.array([1, -1, 1, -1, 1, -1]), -0.95, 0.95); x0[6:] += dlt
+        o = optimize.minimize(joint, x0, method="L-BFGS-B", bounds=bnds, options={"ftol": 1e-13, "gtol": 1e-7, "maxiter": 4000})
+        starts.append(float(o.fun))
+    ub = j.x[:6]; pb = F.p_of_u(ub); eta = F.eta_from_vec(j.x[6:], PMODE)
+    Bi, ld = s.chol_inv(s.cov_blocks(S, eta, PMODE))
+    val, chi2, a, names, model = F.m2lnl(ub, Bi, opts, retall=True)
+    r = s.d - model
+    chi2_spec = {}
+    for i, X in enumerate(("TT", "TE", "EE")):
+        rx = r[SL[X]]; chi2_spec[X] = float(np.sum(rx ** 2 / (np.linalg.inv(Bi)[:, i, i])))
+    # exact CAMB at the best fit (linear nuisances re-solved)
+    Tex, der = binned_exact(s, pb, derived=True)
+    m0, A, _ = s.design(Tex, opts)
+    chi2_ex, a_ex, _ = s.lin_solve(Bi, s.d - m0, A, opts)
+    tau_chi2 = ((pb[5] - TAU_PRIOR[0]) / TAU_PRIOR[1]) ** 2
+    # chi2 at the posted best fit (posted fg amplitudes = emulator-profiled a), exact CAMB
+    rpost = s.d - (Tex + A @ a)
+    chi2_post = float(s.quad(Bi, rpost[:, None])[0, 0])
+    # cosmology Laplace at fixed eta, and derived-parameter errors by CAMB finite differences
+    Cp = F.laplace(Bi, opts, ub)
+    J = []
+    dnames = ["H0", "theta_star100", "rdrag", "Omega_m"]
+    for i in range(6):
+        h = 0.25 * np.sqrt(Cp[i, i]); e = np.zeros(6); e[i] = h
+        dp = cls(pb + e, derived=True)["derived"]; dm = cls(pb - e, derived=True)["derived"]
+        J.append([(dp[k] - dm[k]) / (2 * h) for k in dnames])
+    J = np.array(J)
+    dcov = J.T @ Cp @ J
+    res["primary"] = dict(value=pr["value"], sigma=pr["sigma"], grid=pr["grid"], dchi2=pr["dchi2"], fit_rms=pr["fit_rms"],
+                          all_success=pr["all_success"], vertex_in_grid=pr["vertex_in_grid"],
+                          joint_success=pr["joint_success"], joint_m2lnl=float(j.fun), other_starts_m2lnl=starts,
+                          at_box=bool(np.any(np.abs(ub) > 0.98)),
+                          bestfit_cosmo=dict(zip(["ombh2", "omch2", "theta_MC_100", "ln10As", "ns", "tau"], pb.tolist())),
+                          bestfit_fg=dict(zip(names, a.tolist())), eta=eta, logdet=float(ld),
+                          chi2_data_emu=float(chi2), chi2_data_exact_resolved=float(chi2_ex), chi2_data_exact_posted=chi2_post,
+                          tau_chi2=float(tau_chi2), chi2_by_spectrum=chi2_spec,
+                          pte_total=chi2_pte(chi2, 597 - 13), pte_spec={X: chi2_pte(v, 199) for X, v in chi2_spec.items()},
+                          cosmo_sd_fixed_eta=dict(zip(["ombh2", "omch2", "theta_MC_100", "ln10As", "ns", "tau"], np.sqrt(np.diag(Cp)).tolist())),
+                          derived=der, derived_sd=dict(zip(dnames, np.sqrt(np.diag(dcov)).tolist())),
+                          S_fid=S.tolist())
+    res["primary"]["D7_primary_cov_map"] = dict(theta=float(pb[2]), theta_sd_fixed_eta=float(np.sqrt(Cp[2, 2])))
+    json.dump(res, open(out, "w"), indent=1, default=float)
+    # ---- diagnostics (notes only) ----
+    res["diagnostics"] = {}
+    for name, mode, o, est in DIAGNOSTICS:
+        t0 = time.time()
+        res["diagnostics"][name] = diag_run(F, s, mode, o, est)
+        res["diagnostics"][name]["secs"] = round(time.time() - t0, 1)
+        json.dump(res, open(out, "w"), indent=1, default=float)
+    return res
+
+
+# ======== bundle: product and spotcheck ========
+def write_product(s, S, eta, path):
+    B = s.cov_blocks(np.asarray(S), eta, PMODE)
+    lines = ["# L6 cmb-likelihood product: Gaussian likelihood for the c0009 143hm1x143hm2 band powers",
+             "# C_b in muK^2 (plik l(l+1) weights on C_l); covariance: binned Gaussian cross-spectrum covariance,",
+             "# same-bin TT/TE/EE 3x3 blocks, at the fiducial signal S and the profiled eta in l6_results.json",
+             "# mode fractions from plik-mask moments: " + " ".join("%s %.10e" % (k, s.mask[k]) for k in sorted(s.mask)),
+             "# noise: n_T %.10e n_P %.10e (uK arcmin, profiled)" % (eta["n_T"], eta["n_P"]),
+             "# bin lmin lmax C_TT C_TE C_EE cov_TT_TT cov_TE_TE cov_EE_EE cov_TT_TE cov_TT_EE cov_TE_EE"]
+    for b in range(NB):
+        v = [s.d[b], s.d[NB + b], s.d[2 * NB + b], B[b, 0, 0], B[b, 1, 1], B[b, 2, 2], B[b, 0, 1], B[b, 0, 2], B[b, 1, 2]]
+        lines.append("%d %d %d " % (b, s.lmin[b], s.lmax[b]) + " ".join("%.8e" % x for x in v))
+    open(path, "w").write("\n".join(lines) + "\n")
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+def extract_wl(tarpath, outdir):
+    b = open(tarpath, "rb").read()
+    while b[:2] == b"\x1f\x8b":
+        b = gzip.decompress(b)
+    t = tarfile.open(fileobj=io.BytesIO(b))
+    f = t.extractfile("BeamWf_HFI_R3.01/Wl_R3.01_plikmask_143hm1x143hm2.fits").read()
+    _, a1 = read(f, 1); _, a2 = read(f, 2)
+    os.makedirs(outdir, exist_ok=True)
+    np.save(os.path.join(outdir, "Wl_TT.npy"), np.asarray(a1["TT_2_TT"][0], dtype=float), allow_pickle=False)
+    np.save(os.path.join(outdir, "Wl_EE.npy"), np.asarray(a2["EE_2_EE"][0], dtype=float), allow_pickle=False)
+
+
+def mask_moments(maskdir, outdir):
+    m = {}
+    for k in ["temperature-143-hm1", "temperature-143-hm2", "polarization-143-hm1", "polarization-143-hm2"]:
+        b = open(os.path.join(maskdir, "COM_Mask_Likelihood-%s_2048_R3.00.fits" % k), "rb").read()
+        h, a = read(b, 1)
+        m[k] = np.asarray(a[a.dtype.names[0]], dtype=np.float64).ravel()
+        del b, a
+    T1, T2, P1, P2 = (m[k] for k in ["temperature-143-hm1", "temperature-143-hm2", "polarization-143-hm1", "polarization-143-hm2"])
+    def mom(a, b, c, dd):
+        return np.mean(a * b) * np.mean(c * dd) / np.mean(a * b * c * dd)
+    out = {"f_TT": mom(T1, T2, T1, T2), "f_EE": mom(P1, P2, P1, P2), "f_TE": mom(T1, P2, T1, P2),
+           "f_TTxEE": mom(T1, T2, P1, P2), "f_TTxTE": mom(T1, T2, T1, P2), "f_TExEE": mom(T1, P2, P1, P2),
+           "w2_TT": np.mean(T1 * T2), "w2_EE": np.mean(P1 * P2)}
+    json.dump({k: float(v) for k, v in out.items()}, open(os.path.join(outdir, "mask_moments.json"), "w"), indent=1)
+    return out
+
+
+def spotcheck(bundle, data, work):
+    tmp = os.environ.get("TMPDIR", "/tmp")
+    aux = os.path.join(tmp, "l6aux")
+    extract_wl(os.path.join(data, "HFI_RIMO_BEAMS_R3.01.tar.gz"), aux)
+    mask_moments(data, aux)
+    spec, lmin, lmax, Cb = load(os.path.join(data, "p00-cmb-bandpowers"))
+    s = Setup(aux, Cb, lmin, lmax)
+    R = json.load(open(os.path.join(bundle, "l6_results.json")))
+    P = R["primary"]
+    sha = write_product(s, P["S_fid"], P["eta"], os.path.join(work, "l6lik_product.txt"))
+    c = P["bestfit_cosmo"]
+    p = np.array([c[k] for k in ["ombh2", "omch2", "theta_MC_100", "ln10As", "ns", "tau"]])
+    Tex = binned_exact(s, p)
+    m0, A, names = s.design(Tex, {})
+    a = np.array([P["bestfit_fg"][n] for n in names])
+    Bi, _ = s.chol_inv(s.cov_blocks(np.asarray(P["S_fid"]), P["eta"], PMODE))
+    r = s.d - (m0 + A @ a)
+    chi2 = float(s.quad(Bi, r[:, None])[0, 0]) + ((p[5] - TAU_PRIOR[0]) / TAU_PRIOR[1]) ** 2
+    out = {"product_sha256": [sha], "chi2_at_bestfit": chi2}
+    json.dump(out, open(os.path.join(work, "spotcheck.json"), "w"), indent=1)
+    print(json.dumps(out))
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    if cmd == "emu":
+        out, part, nparts, bp = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+        spec, lmin, lmax, _ = load(bp)
+        W = binmat(lmin[:199], lmax[:199], LMAX_CAMB)
+        u, ut = design(); U = np.vstack([u, ut])
+        idx = np.arange(len(U))[part::nparts]; Y = np.zeros((len(idx), 597))
+        for k, i in enumerate(idx):
+            c = cls(CENTER + HALF * U[i]); Y[k] = np.concatenate([W @ c["TT"], W @ c["TE"], W @ c["EE"]])
+        np.save(os.path.join(out, "emu_part%d_idx.npy" % part), idx, allow_pickle=False)
+        np.save(os.path.join(out, "emu_part%d_Y.npy" % part), Y, allow_pickle=False)
+    elif cmd == "sims":
+        run_sims(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), int(sys.argv[6]), sys.argv[7])
+    elif cmd == "simsummary":
+        print(json.dumps(summarise_sims(sys.argv[2:])[0], indent=1))
+    elif cmd == "real":
+        run_real(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif cmd == "spotcheck":
+        spotcheck(sys.argv[2], sys.argv[3], sys.argv[4])

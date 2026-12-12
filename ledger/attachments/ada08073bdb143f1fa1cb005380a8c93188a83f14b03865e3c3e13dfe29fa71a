@@ -1,0 +1,114 @@
+# L6 pre-registered config: reanalysis check of c0017 (product:cmb-likelihood, 100*theta_MC)
+# Own code: l6.py (numpy 1.24.4, scipy 1.10.1, camb 1.6.0). Nothing from c0017, k0041, k0043 or p0090 is run or reused.
+target: c0017
+quantity_compared: 100*theta_MC (c0017 analysis.value)
+
+data:                       # c0017's exact data choices
+  product: c0009 cmb-bandpowers, sha256 3df8778816c0d527c66a9dc54745a714c8ccb80f99e8402fe059fdea13587ec3
+  spectra: [TT, TE, EE]
+  ell_ranges: {TT: [30, 1996], TE: [30, 1996], EE: [30, 1996]}
+  bins: 597 (199 per spectrum, all bins of the product)
+  tau_prior: gaussian 0.054 +- 0.007 (arXiv 1807.06209v4, auxiliary input)
+  binning_operator: C_b = sum_l w_l C_l, w_l = l(l+1) / sum_bin l(l+1), from lmin/lmax of the product (no plik_lite input)
+  beam_for_noise_shape: QuickPol Wl_R3.01_plikmask_143hm1x143hm2 TT_2_TT and EE_2_EE from HFI_RIMO_BEAMS_R3.01.tar.gz
+    (sha256 187755434816addc045f13a4efd8515bb86b83531adc0eb7586412d9cfca4994, instrument_model);
+    pixel window approximated as exp(-l(l+1) a^2/12), a = sqrt(4 pi / (12*2048^2))
+
+theory:
+  code: CAMB 1.6.0
+  accuracy: set_for_lmax(2508, lens_potential_accuracy=1), AccuracyBoost=1, lAccuracyBoost=1, NonLinear_lens (HMcode default)
+  model: flat LCDM, one massive neutrino 0.06 eV, N_eff 3.044, Y_He from CAMB BBN table, RECFAST (CAMB default)
+  emulator: full cubic polynomial (84 terms) in the 6 cosmological parameters, least squares on 320 Latin-hypercube CAMB
+    runs (seed 6061) in the box centre (0.02215, 0.1200, 1.04095, 3.045, 0.963, 0.056) +- (0.0008, 0.0060, 0.0016, 0.060, 0.025, 0.030);
+    40 held-out CAMB points in the inner 60% of the box are the emulator test.
+
+parameters:   # H0 is derived, never sampled and never given a prior
+  ombh2: {prior: {min: 0.005, max: 0.1}}
+  omch2: {prior: {min: 0.001, max: 0.99}}
+  theta_MC_100: {prior: {min: 0.97, max: 1.11}}
+  ln10As: {prior: {min: 1.61, max: 3.91}}
+  ns: {prior: {min: 0.8, max: 1.2}}
+  tau: gaussian 0.054 +- 0.007
+  note: the emulator box is a computational range, not a prior; a best fit within 2% of a box edge counts as not converged.
+
+foregrounds:  # c0017's set (Poisson, CIB, dust TT/TE/EE), D_l power laws, flat unbounded amplitudes, linear,
+              # profiled analytically given the cosmology
+  A_ps_TT: (l/1500)^2
+  A_cib_TT: (l/1500)^0.8
+  A_dust_TT: (l/500)^-0.6
+  A_dust_TE: (l/500)^-0.4
+  A_dust_EE: (l/500)^-0.4
+calibration: fixed to 1 (TT, TE, EE), no polarisation-efficiency or l^2 beam terms (as c0017)
+
+covariance_model:
+  form: Gaussian covariance of the half-mission cross spectra hm1 x hm2, per l, binned with w_l^2; TE = (T1E2+E1T2)/2;
+    same-bin TT/TE/EE 3x3 blocks (TT-TE, TT-EE, TE-EE correlations kept), bins independent
+  per_l: Var(TT) = [(S_TT+N_T)^2 + S_TT^2]/(2l+1)/f_TT ; Var(EE) likewise with N_P, f_EE ;
+    Var(TE) = [(S_TT+N_T)(S_EE+N_P) + S_TT S_EE + 2 S_TE^2]/2/(2l+1)/f_TE ; Cov(TT,EE) = 2 S_TE^2/(2l+1)/f_TTxEE ;
+    Cov(TT,TE) = S_TE (2 S_TT + N_T)/(2l+1)/f_TTxTE ; Cov(TE,EE) = S_TE (2 S_EE + N_P)/(2l+1)/f_TExEE
+  mode_fractions_PRIMARY: fixed from the plik likelihood masks (no data fit): f_XY = w2(a,b) w2(c,d) / w4(a,b,c,d), the mean
+    of mask products over the sky, with TT: T1T2,T1T2; EE: P1P2,P1P2; TE: T1P2,T1P2; TTxEE: T1T2,P1P2; TTxTE: T1T2,T1P2;
+    TExEE: T1P2,P1P2 (COM_Mask_Likelihood-{temperature,polarization}-143-hm{1,2}_2048_R3.00, sha256 b67f83c4.., 52bead8c..,
+    34fd085a.., ab9ab245.., instrument_model); diagnostics D0/D1 use fitted f instead (below)
+  noise: white per half-mission map, N_X = (n_X uK arcmin)^2 / (W_l^XX pixwin_l^2)
+  signal_S: fiducial model from stage 1 (below), fixed during the final profile
+
+primary:
+  stage1: two iterations of [fit (n_T, n_P) by maximum likelihood (chi2 + ln det) to the residual
+    data - S with the mask-moment block covariance; MAP of the cosmology with linear foregrounds profiled; S <- best-fit model],
+    starting from S = emulator at the box centre without foregrounds
+  estimator: PROFILE LIKELIHOOD in theta_MC_100. -2lnL = chi2(C(n)) + ln det C(n) + tau prior, with the two noise levels
+    (n_T, n_P) FREE and profiled jointly (mode fractions fixed from the masks) with the 5 other cosmological parameters (L-BFGS-B), foregrounds profiled analytically.
+    Joint minimum theta0; curvature scale s0 from points at theta0 +- 0.0004; 13 grid points theta0 + s0*k, k = -3..3 step 0.5;
+    quadratic least-squares fit of delta(-2lnL) over all 13 points. value = vertex; sigma = 1/sqrt(quadratic coefficient).
+  summary_statistic: profile
+  sampler: {code: other, kind: profile}
+
+validation:   # run after this prereg and before the real fit
+  simulations: Gaussian band powers from the mask-moment block covariance at the truth; full primary pipeline (stage 1 + profile) per sim
+  truths:
+    T1: {cosmo: [0.02220, 0.1200, 1.04100, 3.044, 0.965, 0.054], fg: [25, 15, 10, 0.10, 0.05], noise: {n_T: 55, n_P: 85}}
+    T2: {cosmo: [0.02190, 0.1215, 1.04060, 3.035, 0.958, 0.058], fg: [40, 5, 20, 0.20, 0.10], noise: {n_T: 45, n_P: 100}}
+  n_sims: 150 per truth (300 total), seeds T1 610001-610150, T2 620001-620150 (numpy default_rng)
+  convergence_per_sim: joint minimiser success, every profile point success, quadratic fit rms <= 0.15, vertex within s0 of theta0, no parameter within 2% of a box edge
+  pass_if:
+    convergence: >= 97% of sims converged, per truth
+    mean_pull_theta: |mean| <= 0.20 per truth and <= 0.15 pooled (converged sims)
+    pull_std_theta: in [0.85, 1.15] per truth and [0.88, 1.12] pooled
+    emulator: max over the 40 held-out points of dchi2 = (emu - CAMB)^T C^-1 (emu - CAMB), C = T1 primary covariance, <= 0.2
+
+real_data_gates:   # all must pass, otherwise no check: one pre-registered observation instead
+  chi2_total: chi2 of the data at the joint best fit (no log det, no tau prior), dof = 597 - 13 = 584 (6 cosmo + 5 fg + 2 noise); 0.01 <= PTE <= 0.99
+  chi2_per_spectrum: TT, TE, EE each with its own diagonal blocks, dof 199; 0.001 <= PTE <= 0.999
+  convergence: the per-sim criteria above; joint minimum from 2 further starts within 0.02 of the best -2lnL
+  exact_camb: |chi2(exact CAMB, foregrounds re-profiled) - chi2(emulator)| <= 0.2 at the best fit
+
+diagnostics:  # notes only, never compared, never feed the value; computed on the real data after the primary
+  base_D0: diagonal Knox covariance (one shared f, n_T, n_P ML-fitted to residuals, stage-1 iteration), calibration fixed,
+    no l^2 terms, foregrounds unbounded, MAP with Laplace sigma
+  one_at_a_time_from_D0:
+    D1_cov_block: covariance -> analytic 3x3 block, eta = (f_T, f_P, n_T, n_P) ML-fitted to residuals then fixed
+    D2_cov_mask_secdiff: covariance -> 3x3 block with f from plik-mask moments (w2^2/w4 of the hm1 x hm2 mask products;
+      the same masks as the primary)
+      and n_T, n_P ML-fitted to second differences d_b - (d_b-1 + d_b+1)/2 of the data (k0041-like noise fit)
+    D3_cal_free: free flat c_TT, c_TE, c_EE multiplying the CMB
+    D4_l2_free: free flat TE and EE beam-like terms b_X (l/1000)^2 x CMB
+    D5_post_mean: posterior mean (importance sampling, Student-t proposal around the MAP, linear nuisances marginalised analytically)
+    D6_TTfg_bounded: TT foreground amplitudes >= 0 (c0017 had two on the zero bound)
+    D7_primary_cov_map: primary covariance (mask f, noise profiled), joint MAP value
+  composites_for_context: C1 k0041-like = D2 + D3 + D4 + D5 ; C2 k0043-like = D1 + D5
+  reported: 100theta_MC +- sigma and shift from D0 for every row
+
+bundle: run.sh spotcheck rebuilds the likelihood product (data + covariance at S and eta from l6_results.json) and the chi2
+  at the posted best fit with exact CAMB; hub layout emulated (read-only bundle and data, /bundle /data /work by env, no network)
+outcome_rule: posted as computed by the hub's same-data test; no refit, no change of config after this prereg
+
+distinctness:  # why the primary's method (and fingerprint) differs from c0017, k0041, k0043 and p0090
+  c0017: diagonal Knox covariance with one fitted kappa, MAP minimiser, plik_lite weights as input -> here: 3x3 blocks, mask-moment f, noise profiled, profile likelihood, no plik_lite
+  k0041: noise fitted to second differences then fixed, free TT/TE/EE calibration and l^2 terms, T->E leakage, emcee mean -> here: noise profiled with ln det, calibration fixed, profile likelihood
+  k0043: f and noise ML-fitted to residuals then fixed, own Metropolis posterior mean, plik_lite weights -> here: f fixed from masks (no fit), noise profiled jointly, profile likelihood
+  p0090: f AND noise sampled jointly, polarisation efficiency free, nested-sampler posterior mean, plik_lite weights -> here: f fixed from masks, calibration fixed, profile likelihood
+  inputs: c0009 product, tau prior (auxiliary), RIMO beam tarball and 4 plik masks (instrument_model), no plik_lite. This hash set
+    equals k0041's and differs from c0017, k0043 and p0090; the fingerprint (inputs + knobs + model + likelihood_impl) differs from
+    all four through knobs: cmb.likelihood (own:L6 ...), cmb.calibration_priors and cmb.foreground_model texts (vs k0041: fixed
+    calibration, no l^2 or leakage terms), sampler.kind profile (c0017 minimizer, k0041/k0043 mcmc, p0090 nested), theory.accuracy text.
