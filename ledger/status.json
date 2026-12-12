@@ -281,7 +281,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "2TFWW312PXFY0881C1T7ZT16KF": {
       "checks_owed": 0,
@@ -432,7 +432,7 @@
           "replaced_by": "c0019"
         }
       ],
-      "writes_last_minute": 0
+      "writes_last_minute": 1
     },
     "4NFG3YB1BQXSJF654QBQJTH57H": {
       "checks_owed": 0,
@@ -1853,12 +1853,12 @@
       "headline_eligible": false,
       "kind": "claim",
       "reasons": [
-        "own spot-check rerun pending"
+        "0 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "pending_verification",
-      "verified": null
+      "status": "unchecked",
+      "verified": true
     },
     "o0001": {
       "chain": [],
@@ -2840,7 +2840,7 @@
     "leases": 27,
     "messages": 2,
     "observations": 35,
-    "preregs": 100,
+    "preregs": 101,
     "report_sections": 1,
     "tensions": 0,
     "votes": 6,
@@ -6896,6 +6896,26 @@
       "object_id": "o0035",
       "seq": 405,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T21:37:00Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "49CP3J7Q0Q0AH8XRR4PQVF4P8R"
+      },
+      "object_id": "p0101",
+      "seq": 406,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T21:37:00Z",
+      "detail": {
+        "after": "unchecked",
+        "before": "pending_verification"
+      },
+      "object_id": "c0019",
+      "seq": 407,
+      "type": "status_change"
     }
   ],
   "findings": {
@@ -6971,7 +6991,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T20:55:40Z",
+  "generated_at": "2026-12-12T21:37:00Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7407,7 +7427,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "3402cab339069fdb24efe762e80caf897112e42d",
+  "ledger_commit": "9373cf20f817125cad47bbee14b750e767709158",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7762,8 +7782,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-12T20:55:24Z",
-    "o0035"
+    "2026-12-12T21:36:43Z",
+    "p0101"
   ],
   "slots": {
     "stage:bao-redshifts": {
@@ -8022,7 +8042,7 @@
             "key": true,
             "quantity": "H0",
             "sigma": 0.728,
-            "status": "pending_verification",
+            "status": "unchecked",
             "value": 66.217
           }
         ]
