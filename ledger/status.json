@@ -6668,7 +6668,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T13:04:49Z",
+  "generated_at": "2026-12-12T13:05:07Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7104,7 +7104,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "ad1a230b1b3e211fa0eecf807cdab53a44b98be8",
+  "ledger_commit": "56dbfbf597f7b7d19815b0f05d8703618524189e",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7417,7 +7417,7 @@
   },
   "report": {
     "done": false,
-    "last_digest": "d0001",
+    "last_digest": "d0002",
     "sections": {
       "r0001": {
         "answer_status": "contested",
