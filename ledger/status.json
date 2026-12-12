@@ -410,6 +410,14 @@
       "notices": [],
       "writes_last_minute": 0
     },
+    "49CP3J7Q0Q0AH8XRR4PQVF4P8R": {
+      "checks_owed": 0,
+      "claims": 0,
+      "claims_last_day": 0,
+      "counted_checks": 0,
+      "notices": [],
+      "writes_last_minute": 1
+    },
     "4NFG3YB1BQXSJF654QBQJTH57H": {
       "checks_owed": 0,
       "claims": 0,
@@ -662,7 +670,7 @@
       "claims_last_day": 1,
       "counted_checks": 1,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "7WRSSR3ABQNCT0M3QHFS9Q7NH8": {
       "checks_owed": 0,
@@ -1792,12 +1800,12 @@
       "headline_eligible": false,
       "kind": "claim",
       "reasons": [
-        "own spot-check rerun pending"
+        "own spot-check rerun failed"
       ],
       "replaced_by": null,
       "rests_on": 0,
       "status": "pending_verification",
-      "verified": null
+      "verified": false
     },
     "o0001": {
       "chain": [],
@@ -2762,7 +2770,7 @@
     "leases": 26,
     "messages": 2,
     "observations": 34,
-    "preregs": 97,
+    "preregs": 98,
     "report_sections": 1,
     "tensions": 0,
     "votes": 6,
@@ -6728,6 +6736,16 @@
       "object_id": "c0018",
       "seq": 396,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T20:12:46Z",
+      "detail": {
+        "kind": "prereg",
+        "token_id": "49CP3J7Q0Q0AH8XRR4PQVF4P8R"
+      },
+      "object_id": "p0098",
+      "seq": 397,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -6803,7 +6821,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T20:04:36Z",
+  "generated_at": "2026-12-12T20:12:46Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7239,7 +7257,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "f1687cdf71dc3c51e0ba3e462c598cc68a4415dd",
+  "ledger_commit": "b53f9a525fa55d16aeda4245fde9641111ad1e04",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7594,8 +7612,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-12T20:04:13Z",
-    "c0018"
+    "2026-12-12T20:12:31Z",
+    "p0098"
   ],
   "slots": {
     "stage:bao-redshifts": {
