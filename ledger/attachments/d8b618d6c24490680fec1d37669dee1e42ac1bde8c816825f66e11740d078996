@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Own-code flat-LCDM fit of the c0017 cmb-likelihood product (h0-early, class planck).
+
+The likelihood is evaluated as c0017's product and config specify:
+  chi2 = sum_b ((D_b - M_b)/sigma_b)^2 + ((tau - 0.054)/0.007)^2
+  D_b, sigma_b: the product file (TT, TE, EE 143x143, 597 bins, D in muK^2);
+  M_b: CAMB lensed D_l plus power-law foreground D_l, binned in C_l with the plik
+       bweight weights, D_b = l_eff (l_eff+1) C_b / 2 pi, l_eff = (lmin+lmax)//2;
+  foregrounds (D_l, muK^2): A_ps l(l+1)/(3000*3001) [TT], A_cib (l/3000)^0.8 [TT],
+       A_dust_TT (l/500)^-0.6, A_dust_TE (l/500)^-0.4, A_dust_EE (l/500)^-0.4.
+H0 is derived (never sampled, never a prior); 100 theta_MC carries a flat prior.
+
+Subcommands: fit (real data), sim (validation set), spotcheck (hub), emucheck.
+"""
+import argparse, hashlib, io, json, os, sys, time, zipfile
+import numpy as np
+
+COS = ["ombh2", "omch2", "theta_MC_100", "ln10As", "ns", "tau"]
+FG = ["A_ps", "A_cib", "A_dust_TT", "A_dust_TE", "A_dust_EE"]
+PAR = COS + FG
+LO = np.array([0.005, 0.001, 0.98, 1.61, 0.8, 0.001, 0, 0, 0, -1000, 0], float)
+HI = np.array([0.1, 0.99, 1.12, 5.0, 1.2, 0.5, 1000, 1000, 10000, 1000, 1000], float)
+TAU0, STAU = 0.054, 0.007
+JSTEP = np.array([6e-5, 6e-4, 1e-4, 5e-3, 2e-3, 1e-3])      # central-difference steps, cosmology
+EMU_H = np.array([6e-4, 6e-3, 8e-4, 3e-2, 1.6e-2, 1.4e-2])  # emulator half-widths (about 2 sigma)
+LMAX_CAMB = 2100
+SPEC = ["TT", "TE", "EE"]
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ------------------------------------------------------------------ data
+def load_product(path):
+    rows = []
+    for line in open(path):
+        if line.startswith("#") or not line.strip():
+            continue
+        t = line.split()
+        rows.append((t[0], int(t[2]), int(t[3]), int(t[4]), float(t[5]), float(t[6])))
+    return rows
+
+
+def load_weights(zip_path):
+    with zipfile.ZipFile(zip_path) as z:
+        bw = np.loadtxt(io.BytesIO(z.read("bweight.dat")))
+    return bw[:2479]   # l = 30..2508, identical for TT, TE, EE blocks
+
+
+class Data:
+    def __init__(self, product, plikzip):
+        rows = load_product(product)
+        bw = load_weights(plikzip)
+        self.spec = np.array([r[0] for r in rows])
+        self.D = np.array([r[4] for r in rows])
+        self.sig = np.array([r[5] for r in rows])
+        le = np.array([r[3] for r in rows], float)
+        self.le = le
+        n = len(rows)
+        lmax = max(r[2] for r in rows)
+        self.lmax = lmax
+        W = np.zeros((n, lmax + 1))          # D_b = sum_l W_bl D_l
+        l = np.arange(lmax + 1)
+        for i, (s, lo, hi, e, _, _) in enumerate(rows):
+            w = bw[lo - 30:hi - 30 + 1]
+            ls = l[lo:hi + 1]
+            W[i, lo:hi + 1] = (e * (e + 1)) * (w / w.sum()) / (ls * (ls + 1.0))
+        self.W = W
+        self.idx = {s: np.nonzero(self.spec == s)[0] for s in SPEC}
+        # foreground design matrix (597 x 5), D_l templates binned
+        lf = l.astype(float)
+        lf[0] = 1.0
+        tmpl = {"A_ps": ("TT", lf * (lf + 1) / (3000.0 * 3001.0)), "A_cib": ("TT", (lf / 3000.0) ** 0.8),
+                "A_dust_TT": ("TT", (lf / 500.0) ** -0.6), "A_dust_TE": ("TE", (lf / 500.0) ** -0.4),
+                "A_dust_EE": ("EE", (lf / 500.0) ** -0.4)}
+        F = np.zeros((n, len(FG)))
+        for j, k in enumerate(FG):
+            s, t = tmpl[k]
+            t = t.copy()
+            t[:2] = 0.0
+            sel = self.idx[s]
+            F[sel, j] = W[sel] @ t
+        self.F = F
+
+    def bin_camb(self, dl):  # dl: dict spec -> D_l array (l = 0..lmax)
+        out = np.zeros(len(self.D))
+        for s in SPEC:
+            sel = self.idx[s]
+            out[sel] = self.W[sel] @ dl[s][:self.lmax + 1]
+        return out
+
+
+# ------------------------------------------------------------------ theory
+def camb_params(c, lmax=LMAX_CAMB):
+    import camb
+    ob, oc, th, lnA, ns, tau = c
+    p = camb.CAMBparams()
+    p.set_cosmology(cosmomc_theta=th / 100.0, ombh2=ob, omch2=oc, mnu=0.06, nnu=3.044,
+                    num_massive_neutrinos=1, omk=0.0, tau=tau, theta_H0_range=[10, 150])
+    p.InitPower.set_params(As=np.exp(lnA) * 1e-10, ns=ns, r=0.0)
+    p.set_for_lmax(lmax, lens_potential_accuracy=1)
+    p.WantTensors = False
+    p.NonLinear = camb.model.NonLinear_lens
+    return p
+
+
+def camb_dl(c):
+    import camb
+    p = camb_params(c)
+    r = camb.get_results(p)
+    cl = r.get_cmb_power_spectra(p, CMB_unit="muK", lmax=LMAX_CAMB, spectra=["total"])["total"]
+    return {"TT": cl[:, 0], "EE": cl[:, 1], "TE": cl[:, 3]}
+
+
+def derived(c):
+    """H0, 100 theta_star and Omega_m from the cosmology (background + thermal history)."""
+    import camb
+    p = camb_params(list(c[:6]))
+    r = camb.get_background(p)
+    d = r.get_derived_params()
+    return {"H0": p.H0, "theta_star": d["thetastar"], "Omega_m": (p.ombh2 + p.omch2 + p.omnuh2) / (p.H0 / 100) ** 2}
+
+
+class Theory:
+    """CMB part of the binned model: full CAMB, or a quadratic emulator about a centre."""
+    def __init__(self, data, pool=None):
+        self.data, self.pool, self.emu, self.ncalls = data, pool, None, 0
+
+    def full(self, cs):
+        cs = [tuple(float(v) for v in c) for c in cs]
+        self.ncalls += len(cs)
+        res = self.pool.map(camb_dl, cs) if (self.pool is not None and len(cs) > 1) else [camb_dl(c) for c in cs]
+        return [self.data.bin_camb(r) for r in res]
+
+    def build_emulator(self, centre, h=EMU_H):
+        n = len(COS)
+        pts = [np.array(centre, float)]
+        for i in range(n):
+            for s in (+1, -1):
+                x = np.array(centre, float); x[i] += s * h[i]; pts.append(x)
+        pairs = [(i, j) for i in range(n) for j in range(i + 1, n)]
+        for i, j in pairs:
+            for si, sj in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+                x = np.array(centre, float); x[i] += si * h[i]; x[j] += sj * h[j]; pts.append(x)
+        f = self.full(pts)
+        f0 = f[0]
+        g = np.zeros((n, f0.size)); H = np.zeros((n, n, f0.size))
+        k = 1
+        for i in range(n):
+            fp, fm = f[k], f[k + 1]; k += 2
+            g[i] = (fp - fm) / (2 * h[i])
+            H[i, i] = (fp - 2 * f0 + fm) / h[i] ** 2
+        for i, j in pairs:
+            fpp, fpm, fmp, fmm = f[k:k + 4]; k += 4
+            H[i, j] = H[j, i] = (fpp - fpm - fmp + fmm) / (4 * h[i] * h[j])
+        self.emu = {"c0": np.array(centre, float), "f0": f0, "g": g, "H": H}
+
+    def emulate(self, c):
+        e = self.emu
+        d = np.asarray(c, float) - e["c0"]
+        return e["f0"] + d @ e["g"] + 0.5 * np.einsum("i,j,ijk->k", d, d, e["H"])
+
+    def model(self, cs, use_emu):
+        return [self.emulate(c) for c in cs] if use_emu else self.full(cs)
+
+
+# ------------------------------------------------------------------ fit
+class Fitter:
+    def __init__(self, data, theory, D=None, tau0=TAU0, use_emu=False, free=None):
+        self.d, self.th = data, theory
+        self.D = data.D if D is None else D
+        self.tau0, self.use_emu = tau0, use_emu
+        self.free = np.ones(len(PAR), bool) if free is None else free
+        self._cache = {}
+
+    def cmb(self, c):
+        key = tuple(np.round(c, 14))
+        if key not in self._cache:
+            self._cache[key] = self.th.model([c], self.use_emu)[0]
+        return self._cache[key]
+
+    def resid_from(self, m, x):
+        r = (self.D - m - self.d.F @ x[6:]) / self.d.sig
+        return np.append(r, (x[5] - self.tau0) / STAU)
+
+    def resid(self, x):
+        return self.resid_from(self.cmb(x[:6]), x)
+
+    def jac(self, x):
+        pts = []
+        for i in range(6):
+            for s in (+1, -1):
+                c = np.array(x[:6], float); c[i] += s * JSTEP[i]; pts.append(c)
+        ms = self.th.model(pts, self.use_emu)
+        J = np.zeros((len(self.D) + 1, len(PAR)))
+        for i in range(6):
+            J[:-1, i] = -(ms[2 * i] - ms[2 * i + 1]) / (2 * JSTEP[i]) / self.d.sig
+        J[-1, 5] = 1.0 / STAU
+        J[:-1, 6:] = -self.d.F / self.d.sig[:, None]
+        return J
+
+    def fit(self, x0, max_nfev=60):
+        from scipy.optimize import least_squares
+        fr = self.free
+        xf = np.array(x0, float)
+        def f(z):
+            x = xf.copy(); x[fr] = z; return self.resid(x)
+        def j(z):
+            x = xf.copy(); x[fr] = z; return self.jac(x)[:, fr]
+        z0 = np.clip(xf[fr], LO[fr] + 1e-12, HI[fr] - 1e-12)
+        r = least_squares(f, z0, jac=j, bounds=(LO[fr], HI[fr]), method="trf", x_scale="jac",
+                          xtol=1e-10, ftol=1e-10, gtol=1e-10, max_nfev=max_nfev)
+        x = xf.copy(); x[fr] = r.x
+        return x, r
+
+    def covariance(self, x):
+        J = self.jac(x)
+        span = HI - LO
+        onb = (np.abs(x - LO) < 1e-6 * span) | (np.abs(HI - x) < 1e-6 * span)
+        act = self.free & ~onb
+        C = np.zeros((len(PAR), len(PAR)))
+        Ja = J[:, act]
+        C[np.ix_(act, act)] = np.linalg.inv(Ja.T @ Ja)
+        return C, onb
+
+
+def derived_with_errors(x, C):
+    """H0, theta_star, Omega_m at x and their Gauss-Newton errors (gradient wrt ombh2, omch2, theta)."""
+    c = list(x[:6])
+    d0 = derived(c)
+    steps = [2e-5, 2e-4, 2e-5]
+    G = {k: np.zeros(len(PAR)) for k in d0}
+    for i in range(3):
+        cp, cm = list(c), list(c)
+        cp[i] += steps[i]; cm[i] -= steps[i]
+        dp, dm = derived(cp), derived(cm)
+        for k in d0:
+            G[k][i] = (dp[k] - dm[k]) / (2 * steps[i])
+    out = {}
+    for k in d0:
+        out[k] = (d0[k], float(np.sqrt(G[k] @ C @ G[k])))
+    return out
+
+
+def chi2_parts(fitter, x):
+    r = fitter.resid(x)
+    out = {s: float(np.sum(r[:-1][fitter.d.idx[s]] ** 2)) for s in SPEC}
+    out["tau_prior"] = float(r[-1] ** 2)
+    return out
+
+
+def get_pool(n):
+    if n <= 1:
+        return None
+    import multiprocessing as mp
+    return mp.get_context("fork").Pool(n)
+
+
+# ------------------------------------------------------------------ commands
+def cfg_load(path):
+    import yaml
+    return yaml.safe_load(open(path))
+
+
+def cmd_fit(a):
+    cfg = cfg_load(a.config)
+    data = Data(a.product, a.plik)
+    pool = get_pool(a.procs)
+    th = Theory(data, pool)
+    rng = np.random.default_rng(cfg["fit"]["start_seed"])
+    boxes = cfg["fit"]["start_boxes"]
+    res = []
+    for k in range(cfg["fit"]["starts"]):
+        x0 = np.array([rng.uniform(*boxes[p]) for p in PAR])
+        ft = Fitter(data, th)
+        x, r = ft.fit(x0, max_nfev=cfg["fit"]["max_nfev"])
+        chi2 = float(np.sum(ft.resid(x) ** 2))
+        log("start", k, "chi2 %.3f status %d nfev %d theta %.6f" % (chi2, r.status, r.nfev, x[2]))
+        res.append({"x": x.tolist(), "chi2": chi2, "status": int(r.status), "nfev": int(r.nfev), "x0": x0.tolist()})
+    best = min(res, key=lambda q: q["chi2"])
+    x = np.array(best["x"])
+    ft = Fitter(data, th)
+    C, onb = ft.covariance(x)
+    der = derived_with_errors(x, C)
+    # convergence across starts: derived H0 of every converged start
+    h0s = [derived(np.array(q["x"])[:6])["H0"] for q in res if q["status"] > 0]
+    out = {"bestfit": dict(zip(PAR, x.tolist())), "chi2_total": best["chi2"], "chi2_by_component": chi2_parts(ft, x),
+           "n_bins": int(len(data.D)), "n_free": int(np.sum(~onb)), "on_bound": [p for p, b in zip(PAR, onb) if b],
+           "sigma": dict(zip(PAR, np.sqrt(np.diag(C)).tolist())),
+           "derived": {k: {"value": v[0], "sigma": v[1]} for k, v in der.items()},
+           "starts": res, "H0_by_converged_start": h0s, "camb_calls": th.ncalls}
+    from scipy.stats import chi2 as chi2d
+    dof = len(data.D) + 1 - out["n_free"]
+    out["dof"] = int(dof)
+    out["pte"] = float(chi2d.sf(best["chi2"], dof))
+    json.dump(out, open(a.out, "w"), indent=1)
+    log("H0 %.3f +- %.3f, chi2 %.2f / %d, PTE %.4f" % (der["H0"][0], der["H0"][1], best["chi2"], dof, out["pte"]))
+
+
+def model_at(data, th, x):
+    return th.full([x[:6]])[0] + data.F @ x[6:]
+
+
+def cmd_sim(a):
+    """Validation: n sims about one truth, emulator fits (+ optional full-CAMB fits on the first ones)."""
+    cfg = cfg_load(a.config)
+    v = cfg["validation"]
+    truth = np.array([v["truths"][a.truth][p] for p in PAR], float)
+    data = Data(a.product, a.plik)
+    pool = get_pool(a.procs)
+    th = Theory(data, pool)
+    t0 = time.time()
+    th.build_emulator(truth[:6])
+    log("emulator built (%d CAMB calls, %.0f s)" % (th.ncalls, time.time() - t0))
+    # emulator accuracy at random points within +-1.5 half-widths
+    rng = np.random.default_rng(v["seed"] + 1000 * a.truth_index)
+    tests = [truth[:6] + EMU_H * rng.uniform(-1.5, 1.5, 6) for _ in range(v["emu_test_points"])]
+    full = th.full(tests)
+    emu_err = [float(np.max(np.abs(th.emulate(t) - f) / data.sig)) for t, f in zip(tests, full)]
+    log("emulator max |emu-CAMB|/sigma_b per test point", np.round(emu_err, 4).tolist())
+    mtruth = th.full([truth[:6]])[0] + data.F @ truth[6:]
+    dtrue = derived(truth[:6])
+    out = {"truth": dict(zip(PAR, truth.tolist())), "H0_true": dtrue["H0"], "theta_true": truth[2],
+           "emu_max_err_over_sigma": emu_err, "sims": []}
+    for k in range(v["n_sims"]):
+        D = mtruth + data.sig * rng.standard_normal(data.sig.size)
+        tau0 = truth[5] + STAU * rng.standard_normal()
+        x0 = truth.copy()
+        x0[:6] += 0.5 * EMU_H * rng.standard_normal(6)        # start about 1 sigma away
+        x0[6:] = np.clip(x0[6:] + np.abs(rng.normal(0, 1, 5)), LO[6:], HI[6:])
+        rec = {"k": k}
+        for mode in (["emu", "full"] if k < v["n_full_camb"] else ["emu"]):
+            ft = Fitter(data, th, D=D, tau0=tau0, use_emu=(mode == "emu"))
+            x, r = ft.fit(x0, max_nfev=cfg["fit"]["max_nfev"])
+            C, onb = ft.covariance(x)
+            dH = derived_with_errors(x, C)
+            rec[mode] = {"ok": bool(r.status > 0), "nfev": int(r.nfev), "chi2": float(np.sum(ft.resid(x) ** 2)),
+                         "H0": dH["H0"][0], "sH0": dH["H0"][1], "theta": float(x[2]), "stheta": float(np.sqrt(C[2, 2])),
+                         "on_bound_cos": [p for p, b in zip(PAR[:6], onb[:6]) if b]}
+        out["sims"].append(rec)
+        if k % 10 == 0:
+            log("sim", k, json.dumps(rec)[:200])
+    json.dump(out, open(a.out, "w"), indent=1)
+    log("done; CAMB calls", th.ncalls)
+
+
+def cmd_simsum(a):
+    cfg = cfg_load(a.config)
+    t = cfg["validation"]["thresholds"]
+    from scipy.stats import chi2 as chi2d
+    res, ok = {}, True
+    for f in a.files:
+        s = json.load(open(f))
+        name = os.path.basename(f)
+        sims = s["sims"]
+        conv = np.mean([q["emu"]["ok"] and not q["emu"]["on_bound_cos"] for q in sims])
+        r = {"n": len(sims), "converged_frac": float(conv), "emu_max_err_over_sigma": max(s["emu_max_err_over_sigma"])}
+        for p, tv, key, skey in (("H0", s["H0_true"], "H0", "sH0"), ("theta", s["theta_true"], "theta", "stheta")):
+            pull = np.array([(q["emu"][key] - tv) / q["emu"][skey] for q in sims])
+            r[p] = {"mean_pull": float(pull.mean()), "pull_std": float(pull.std(ddof=1)),
+                    "se_mean": float(pull.std(ddof=1) / np.sqrt(len(pull))),
+                    "mean_sigma": float(np.mean([q["emu"][skey] for q in sims]))}
+            r[p]["pass"] = bool(abs(r[p]["mean_pull"]) < t["mean_pull_abs"] and t["pull_std"][0] <= r[p]["pull_std"] <= t["pull_std"][1])
+            ok &= r[p]["pass"]
+        chis = np.array([q["emu"]["chi2"] for q in sims])
+        dof = 597 + 1 - 11
+        r["chi2_mean_over_dof"] = float(chis.mean() / dof)
+        r["chi2_pte_frac_outside_gate"] = float(np.mean((chi2d.sf(chis, dof) < t["chi2_pte"][0]) | (chi2d.sf(chis, dof) > t["chi2_pte"][1])))
+        full = [q for q in sims if "full" in q]
+        r["full_camb"] = [{"dH0_over_sigma": (q["full"]["H0"] - q["emu"]["H0"]) / q["emu"]["sH0"],
+                           "dtheta_over_sigma": (q["full"]["theta"] - q["emu"]["theta"]) / q["emu"]["stheta"],
+                           "pull_H0_full": (q["full"]["H0"] - s["H0_true"]) / q["full"]["sH0"], "ok": q["full"]["ok"]} for q in full]
+        fc_ok = all(abs(z["dH0_over_sigma"]) < t["full_vs_emu_abs"] and abs(z["dtheta_over_sigma"]) < t["full_vs_emu_abs"] and z["ok"] for z in r["full_camb"])
+        r["conv_pass"] = bool(conv >= t["converged_frac_min"])
+        r["emu_pass"] = bool(r["emu_max_err_over_sigma"] < t["emu_max_err_over_sigma"])
+        r["full_camb_pass"] = bool(fc_ok)
+        ok &= r["conv_pass"] and r["emu_pass"] and r["full_camb_pass"]
+        res[name] = r
+    res["pass"] = bool(ok)
+    print(json.dumps(res, indent=1))
+    json.dump(res, open(a.out, "w"), indent=1)
+
+
+def cmd_spotcheck(a):
+    obj = json.load(open(a.object)) if a.object and os.path.exists(a.object) else None
+    bf = json.load(open(a.bestfit))
+    x = np.array([bf["bestfit"][p] for p in PAR], float)
+    data = Data(a.product, a.plik)
+    th = Theory(data, get_pool(a.procs))
+    ft = Fitter(data, th)
+    chi2 = float(np.sum(ft.resid(x) ** 2))
+    log("chi2 at best fit %.4f" % chi2)
+    seed = int(os.environ.get("H0E_OFFSET_SEED", "0") or 0)
+    rng = np.random.default_rng(seed)
+    sig = np.array([bf["sigma"][p] for p in PAR])
+    x0 = x.copy()
+    x0[:6] += 0.5 * sig[:6] * rng.standard_normal(6)
+    free = np.zeros(len(PAR), bool); free[:6] = True
+    ft2 = Fitter(data, th, free=free)
+    xr, r = ft2.fit(x0, max_nfev=40)
+    h0 = derived(xr[:6])["H0"]
+    out = {"chi2_at_bestfit": chi2, "h0_reminimised": float(h0), "offset_seed": seed,
+           "chi2_reminimised": float(np.sum(ft2.resid(xr) ** 2)), "status": int(r.status)}
+    json.dump(out, open(a.out, "w"), indent=1)
+    log(json.dumps(out))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("fit", "sim", "spotcheck"):
+        s = sub.add_parser(name)
+        s.add_argument("--product", required=True); s.add_argument("--plik", required=True)
+        s.add_argument("--config"); s.add_argument("--out", required=True); s.add_argument("--procs", type=int, default=1)
+        if name == "sim":
+            s.add_argument("--truth", required=True); s.add_argument("--truth-index", dest="truth_index", type=int, default=0)
+        if name == "spotcheck":
+            s.add_argument("--bestfit", required=True); s.add_argument("--object")
+    s = sub.add_parser("simsum"); s.add_argument("--config", required=True); s.add_argument("--out", required=True); s.add_argument("files", nargs="+")
+    a = ap.parse_args()
+    {"fit": cmd_fit, "sim": cmd_sim, "simsum": cmd_simsum, "spotcheck": cmd_spotcheck}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

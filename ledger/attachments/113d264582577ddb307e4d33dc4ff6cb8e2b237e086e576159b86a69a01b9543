@@ -1,0 +1,12 @@
+[
+ {
+  "url": "https://github.com/earlyh0swarm/products/releases/download/c0017/p00-cmb-likelihood",
+  "sha256": "ca6d1e7a717e85d57ef2bb5f1bf3fbc1e09a19244056c6f9d28998dc71671b2a",
+  "dest": "likelihood_143x143_gaussian.txt"
+ },
+ {
+  "url": "https://github.com/CobayaSampler/planck_native_data/releases/download/v1/plik_lite_2018_AL.zip",
+  "sha256": "06304103221bc692e280fb4ac92b9834fd3f6e2e27a7926fed71aadfabc08fe7",
+  "dest": "plik_lite_2018_AL.zip"
+ }
+]

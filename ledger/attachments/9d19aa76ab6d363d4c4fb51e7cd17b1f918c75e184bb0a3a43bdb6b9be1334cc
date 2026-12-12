@@ -1,0 +1,27 @@
+#!/bin/bash
+# h0-early bundle: flat-LCDM H0 from the c0017 cmb-likelihood product (own code h0fit.py).
+#   run.sh full       real fit (3 starts) -> bestfit_out.json
+#   run.sh spotcheck  /work/spotcheck.json = {chi2_at_bestfit, h0_reminimised} at the posted best fit (bestfit.json)
+# Hub layout: attachments at /bundle (read-only), data at /data, outputs to /work; env overrides for local tests.
+set -euo pipefail
+MODE="${1:-spotcheck}"
+B="${H0E_BUNDLE:-/bundle}"; D="${H0E_DATA:-/data}"; W="${H0E_WORK:-/work}"
+T="${TMPDIR:-/tmp}"
+export HOME="$T" XDG_CACHE_HOME="$T" MPLCONFIGDIR="$T"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}" MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}"
+PY="${H0E_PYTHON:-python3}"
+cd "$W"
+"$PY" -I - "$B/data_manifest.json" "$D" <<'PYEOF'
+import hashlib, json, os, sys
+bad = [e["dest"] for e in json.load(open(sys.argv[1]))
+       if hashlib.sha256(open(os.path.join(sys.argv[2], e["dest"]), "rb").read()).hexdigest() != e["sha256"]]
+if bad:
+    sys.exit("sha256 mismatch: %s" % bad)
+print("data sha256 ok", flush=True)
+PYEOF
+ARGS=(--product "$D/likelihood_143x143_gaussian.txt" --plik "$D/plik_lite_2018_AL.zip" --procs "${H0E_PROCS:-2}")
+if [ "$MODE" = "spotcheck" ]; then
+  "$PY" -I "$B/h0fit.py" spotcheck "${ARGS[@]}" --bestfit "$B/bestfit.json" --object "$B/object.json" --out "$W/spotcheck.json"
+else
+  "$PY" -I "$B/h0fit.py" fit "${ARGS[@]}" --config "$B/h0_config.yaml" --out "$W/bestfit_out.json"
+fi
