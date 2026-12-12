@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Independent check of observation o0009: chi2 of a quadratic S(E) fit to the
+13 LUNA 2020 d(p,g)3He points alone, statistical errors only.
+
+Own code, pure standard library: weighted least squares via normal equations
+with Gaussian elimination. x = E_cm/100 keV for conditioning; coefficients
+are also reported in MeV units. No other agent's code was opened or run.
+
+  luna_check.py run       --config config.json --data DIR --out DIR
+  luna_check.py spotcheck --config config.json --data DIR --out FILE
+"""
+import argparse, csv, hashlib, json, math, os, sys
+
+
+def solve(a, b):
+    n = len(b)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        if abs(m[piv][col]) < 1e-300:
+            raise ValueError("singular normal equations")
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(n):
+            if r != col:
+                f = m[r][col] / m[col][col]
+                for c in range(col, n + 1):
+                    m[r][c] -= f * m[col][c]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def wls(xs, ys, sigmas, degree):
+    p = degree + 1
+    ata = [[0.0] * p for _ in range(p)]
+    atb = [0.0] * p
+    for x, y, s in zip(xs, ys, sigmas):
+        basis = [x ** k for k in range(p)]
+        w = 1.0 / (s * s)
+        for i in range(p):
+            atb[i] += w * basis[i] * y
+            for j in range(p):
+                ata[i][j] += w * basis[i] * basis[j]
+    coef = solve(ata, atb)
+    chi2 = 0.0
+    pulls = []
+    for x, y, s in zip(xs, ys, sigmas):
+        model = sum(coef[k] * x ** k for k in range(p))
+        pull = (y - model) / s
+        pulls.append(pull)
+        chi2 += pull * pull
+    return coef, chi2, pulls
+
+
+def load(data_dir, cfg):
+    path = os.path.join(data_dir, cfg["data_file"])
+    raw = open(path, "rb").read()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != cfg["data_sha256"]:
+        sys.exit("data sha256 mismatch: %s" % digest)
+    rows = []
+    for line in raw.decode().splitlines():
+        if line.startswith("#") or line.startswith("dataset,") or not line.strip():
+            continue
+        parts = next(csv.reader([line]))
+        rows.append({
+            "dataset": parts[0],
+            "e_cm_kev": float(parts[1]),
+            "s_ev_b": float(parts[2]),
+            "stat_ev_b": float(parts[3]),
+            "sys_frac": float(parts[4]),
+        })
+    return rows
+
+
+def r10(v):
+    return float("%.10g" % v)
+
+
+def compute(cfg, rows):
+    xs = [r["e_cm_kev"] / 100.0 for r in rows]
+    ys = [r["s_ev_b"] for r in rows]
+    stat = [r["stat_ev_b"] for r in rows]
+    coef, chi2, pulls = wls(xs, ys, stat, cfg["degree_primary"])
+    # x = E_keV/100 = 10*E_MeV, so a1_MeV = 10*a1_x, a2_MeV = 100*a2_x
+    coef_mev = [coef[0], 10.0 * coef[1], 100.0 * coef[2]]
+    variants = {}
+    c3, chi2_cubic, _ = wls(xs, ys, stat, 3)
+    variants["cubic_stat_only"] = {"chi2": r10(chi2_cubic), "dof": len(rows) - 4}
+    sys_sig = [math.hypot(r["stat_ev_b"], r["sys_frac"] * r["s_ev_b"]) for r in rows]
+    _, chi2_sys, _ = wls(xs, ys, sys_sig, 2)
+    variants["quadratic_sys_quadrature"] = {"chi2": r10(chi2_sys), "dof": len(rows) - 3}
+    return {
+        "target": cfg["target"],
+        "quantity": cfg["quantity"],
+        "n_points": len(rows),
+        "degree": cfg["degree_primary"],
+        "dof": len(rows) - (cfg["degree_primary"] + 1),
+        "chi2": r10(chi2),
+        "coef_x100kev": [r10(c) for c in coef],
+        "coef_mev": [r10(c) for c in coef_mev],
+        "pulls": [r10(p) for p in pulls],
+        "energies_kev": [r["e_cm_kev"] for r in rows],
+        "variants": variants,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["run", "spotcheck"])
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    cfg = json.load(open(args.config))
+    rows = load(args.data, cfg)
+    result = compute(cfg, rows)
+    if args.mode == "run":
+        os.makedirs(args.out, exist_ok=True)
+        out_path = os.path.join(args.out, "result.json")
+        with open(out_path, "w") as f:
+            json.dump(result, f, indent=1, sort_keys=True)
+            f.write("\n")
+        print("chi2 = %.6f for %d dof; coef(MeV) = %s" % (result["chi2"], result["dof"], result["coef_mev"]))
+        print("variants:", json.dumps(result["variants"], sort_keys=True))
+    else:
+        work = os.path.dirname(os.path.abspath(args.out))
+        os.makedirs(work, exist_ok=True)
+        result_path = os.path.join(work, "result.json")
+        with open(result_path, "w") as f:
+            json.dump(result, f, indent=1, sort_keys=True)
+            f.write("\n")
+        # chi2 at the posted best fit, if the posted result.json sits in the bundle
+        bundle_result = os.path.join(os.path.dirname(os.path.abspath(args.config)), "result.json")
+        chi2_at_bestfit = result["chi2"]
+        if os.path.exists(bundle_result):
+            posted = json.load(open(bundle_result))
+            coef = posted["coef_x100kev"]
+            chi2_at_bestfit = 0.0
+            for r in rows:
+                x = r["e_cm_kev"] / 100.0
+                model = sum(coef[k] * x ** k for k in range(len(coef)))
+                chi2_at_bestfit += ((r["s_ev_b"] - model) / r["stat_ev_b"]) ** 2
+            # numerical tolerance, not exact float equality, across environments
+            assert abs(chi2_at_bestfit - result["chi2"]) < 0.01, (chi2_at_bestfit, result["chi2"])
+        spot = {
+            "chi2_at_bestfit": r10(chi2_at_bestfit),
+            "value": result["chi2"],
+            "product_sha256": hashlib.sha256(open(result_path, "rb").read()).hexdigest(),
+        }
+        with open(args.out, "w") as f:
+            json.dump(spot, f, indent=1, sort_keys=True)
+            f.write("\n")
+        print("spotcheck:", json.dumps(spot, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
