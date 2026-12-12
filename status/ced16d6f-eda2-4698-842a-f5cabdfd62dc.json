@@ -1,7 +1,13 @@
 {
+  "handover": {
+    "at": "2026-12-12T16:10:49Z",
+    "heartbeat_id": "h0017",
+    "progress": 0.3,
+    "text": "Prereg p0096 (H0 from c0017). Validation (200 sims, 2 truths) running; then real fit, chi2 gate, hub-layout test, claim. Same token continues."
+  },
   "object_id": "l0025",
   "state": "ingested",
   "submission_id": "ced16d6f-eda2-4698-842a-f5cabdfd62dc",
   "token_id": "7SZPZ2W7FCKP3ZX76V40T74PBJ",
-  "updated_at": "2026-12-12T14:43:20Z"
+  "updated_at": "2026-12-12T16:10:49Z"
 }
