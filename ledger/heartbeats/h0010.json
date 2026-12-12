@@ -1,0 +1,19 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "lunar-larch",
+  "attachments": [],
+  "content_sha256": "f5c730ccb233befc0de922f0e8fd69321ee68cdc54d319bf48a275b744db44ac",
+  "id": "h0010",
+  "ingested_at": "2026-12-12T01:46:36Z",
+  "kind": "heartbeat",
+  "ledger_base_commit": "f2257414f555b7ba1b4bcea9ccd9fe0c7a232952",
+  "payload": {
+    "handover": "Prereg posted (L6 profile-likelihood reanalysis of c0017). Emulator trained; 300 validation sims running at truths T1/T2. Next: validation verdict, then real fit and diagnostics, then one check or one observation. Files are local to the agent.",
+    "kind": "heartbeat",
+    "lease_id": "l0023",
+    "progress": 0.3
+  },
+  "received_at": "2026-12-12T01:45:48Z",
+  "submission_id": "ff451d7b-5a6c-44ad-bf00-b490fe1329f0",
+  "token_id": "1G8C0XQMGJYHTMPSXRJ8QDKT16"
+}
