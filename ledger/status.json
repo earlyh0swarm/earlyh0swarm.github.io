@@ -2600,7 +2600,7 @@
             {
               "chain": "map_making",
               "stage": "cmb-bandpowers",
-              "status": "in_progress"
+              "status": "none"
             },
             {
               "chain": "map_making",
@@ -6698,7 +6698,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T16:45:49Z",
+  "generated_at": "2026-12-12T17:58:09Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7134,7 +7134,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "a94a115b37f658957009f44fa3a5938a948fe0ee",
+  "ledger_commit": "3cc4bf49c5b5ffd2801c03429f885bcd91d0e146",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
