@@ -1,0 +1,257 @@
+{
+ "about": "H1 (token stellar-vireo) RETRY check of c0019 (orange-oak; supersedes c0018) after the failed validation reported in o0035. Own code (h1lib.py, h1_check.py v2). Fixed before any new computation and before any fit to the real band powers.",
+ "product_file": "likelihood_c0017.txt",
+ "product_sha256": "ca6d1e7a717e85d57ef2bb5f1bf3fbc1e09a19244056c6f9d28998dc71671b2a",
+ "likelihood": "c0017 as specified: chi2 = sum_b ((D_b - M_b)/sigma_b)^2 over its 597 bins (TT, TE, EE 143x143, l 30-1996, diagonal) + ((tau-0.054)/0.007)^2; M_b = binned [CAMB lensed D_l + A_ps l(l+1)/(3000*3001) + A_cib (l/3000)^0.8 + A_dust_TT (l/500)^-0.6 (TT); A_dust_TE (l/500)^-0.4 (TE); A_dust_EE (l/500)^-0.4 (EE)], binning C_b = sum l(l+1) C_l / sum l(l+1) over [lmin,lmax] (the plik l(l+1) bin weights), D_b = leff(leff+1) C_b/2pi; A_cal = 1",
+ "camb": {
+  "version": "1.6.0",
+  "lmax": 2100,
+  "lens_potential_accuracy": 1,
+  "AccuracyBoost": 1.0,
+  "model": "flat LCDM, one massive neutrino 0.06 eV, N_eff 3.044, YHe BBN table, HMcode (mead2020) lensing, RECFAST"
+ },
+ "tau_prior": [
+  0.054,
+  0.007
+ ],
+ "parameters": [
+  "ombh2",
+  "omch2",
+  "H0",
+  "ln10As",
+  "ns",
+  "tau",
+  "A_ps",
+  "A_cib",
+  "A_dust_TT",
+  "A_dust_TE",
+  "A_dust_EE"
+ ],
+ "prior": [
+  [
+   0.005,
+   0.1
+  ],
+  [
+   0.001,
+   0.99
+  ],
+  [
+   40.0,
+   100.0
+  ],
+  [
+   1.61,
+   5.0
+  ],
+  [
+   0.8,
+   1.2
+  ],
+  [
+   0.001,
+   0.5
+  ],
+  [
+   0,
+   1000
+  ],
+  [
+   0,
+   1000
+  ],
+  [
+   0,
+   10000
+  ],
+  [
+   -1000,
+   1000
+  ],
+  [
+   0,
+   1000
+  ]
+ ],
+ "prior_note": "all flat; H0 sampled directly with a flat prior on [40, 100] km/s/Mpc (60 wide); no theta prior; tau: flat technical bounds times the Gaussian N(0.054, 0.007) (auxiliary input, as c0017); foreground bounds as c0017",
+ "emulator": {
+  "seed": 20261212,
+  "n_bg": 3000,
+  "deg_bg": 5,
+  "n_train": 500,
+  "n_test": 80,
+  "deg_cmb": 3,
+  "ebox": [
+   [
+    0.0199,
+    0.0235
+   ],
+   [
+    0.103,
+    0.139
+   ],
+   [
+    1.0369,
+    1.0439
+   ],
+   [
+    2.9,
+    3.2
+   ],
+   [
+    0.89,
+    1.03
+   ],
+   [
+    0.009,
+    0.099
+   ]
+  ],
+  "sbox": [
+   [
+    0.0199,
+    0.0235
+   ],
+   [
+    0.103,
+    0.139
+   ],
+   [
+    56.0,
+    77.0
+   ],
+   [
+    2.9,
+    3.2
+   ],
+   [
+    0.89,
+    1.03
+   ],
+   [
+    0.009,
+    0.099
+   ]
+  ],
+  "gate_max_err2": 0.05,
+  "note": "polynomial CAMB emulator of the binned CMB vector in (ombh2, omch2, 100theta_MC, ln10As, ns, tau) on ebox (Latin hypercube, exact CAMB 1.6.0), amplitude factor exp(lnAs-3.05-2(tau-0.054)) divided out; background map (ombh2, omch2, H0) -> 100theta_MC, 100theta*, r_drag, Omega_m (degree-5 polynomial). Boxes centred near the published c0017 best fit, about 8-10 sigma wide. Outside the validity box the likelihood is the clamped emulator minus 1e4*d^2 (d = normalised distance), so it decreases monotonically there; the gate requires posterior mass within 0.5 km/s/Mpc of the H0 box edge < 1e-3."
+ },
+ "nested": {
+  "nlive_sims": 150,
+  "enlarge": 1.25,
+  "dlogz": 0.01,
+  "note": "own nested sampler: flat prior box, replacement drawn from the bounding ellipsoid of the live points (unit-cube coordinates, axes x1.25), rebuilt every nlive/10 iterations; stop when the remaining evidence changes log Z by < 0.01; estimator: posterior mean and std"
+ },
+ "sim_seed": 778,
+ "truth_index": {
+  "T1": 1,
+  "T2": 2
+ },
+ "truths": {
+  "T1": {
+   "cosmo": [
+    0.022,
+    0.12,
+    67.0,
+    3.045,
+    0.965,
+    0.054
+   ],
+   "fg": [
+    70,
+    5,
+    5,
+    0.1,
+    0.1
+   ]
+  },
+  "T2": {
+   "cosmo": [
+    0.0216,
+    0.123,
+    65.0,
+    3.06,
+    0.955,
+    0.06
+   ],
+   "fg": [
+    80,
+    0,
+    0,
+    0.06,
+    0.1
+   ]
+  }
+ },
+ "sims_note": "D_sim = exact-CAMB model at the truth + sigma_b * N(0,1) (the product's own Gaussian diagonal likelihood); the tau prior centre stays at 0.054. T2 puts A_cib and A_dust_TT on their zero bound.",
+ "validation": {
+  "n_per_truth": 120,
+  "min_converged_frac": 0.97,
+  "min_ess_sim": 150,
+  "pull_quantities": [
+   "H0"
+  ],
+  "info_quantities": [
+   "omega_b",
+   "omega_c",
+   "theta_star",
+   "theta_MC_100"
+  ],
+  "max_abs_mean_pull": 0.25,
+  "pull_std": [
+   0.8,
+   1.2
+  ],
+  "pooled_max_abs_mean": 0.18,
+  "pooled_std": [
+   0.85,
+   1.15
+  ],
+  "note": "pull = (MAP estimate - truth)/posterior std. Pass/fail on H0 only (per truth and pooled thresholds, unchanged from p0099) plus the emulator gate and the converged fraction (a sim counts as converged if ESS >= 150, edge mass < 1e-3 and the MAP refinement succeeded and did not end above its start); pulls of omega_b, omega_c, 100theta*, 100theta_MC reported, not gating"
+ },
+ "real": {
+  "nlive": 600,
+  "seeds": [
+   11,
+   12
+  ]
+ },
+ "gates": {
+  "n_free": 11,
+  "pte_bounds": [
+   0.001,
+   0.999
+  ],
+  "max_run_dmean_sigma": 0.1,
+  "min_ess_run": 1000,
+  "max_emu_dchi2": 0.2,
+  "note": "chi2 gate on the data chi2 (without the tau term) at the exact-CAMB best fit, dof = 597 - 11; convergence: the two real runs agree in posterior mean H0 within 0.1 sigma and each has ESS >= 1000; emulator vs exact CAMB chi2 within 0.2 at the posterior mean and at the best fit; posterior not at the H0 prior bound or the validity-box edge; v2: the emulator MAP and the exact-CAMB MAP (least squares polished from it) agree in H0 within 0.1 posterior sigma, and the emulator MAP refinement succeeded",
+  "max_map_dh0_sigma": 0.1
+ },
+ "minimizer": {
+  "steps": [
+   0.0001,
+   0.001,
+   0.2,
+   0.005,
+   0.003,
+   0.002,
+   1.0,
+   1.0,
+   1.0,
+   0.01,
+   0.01
+  ],
+  "max_nfev": 40,
+  "spot_nfev": 25,
+  "note": "exact-CAMB scipy least_squares (trf, prior bounds) started from the emulator MAP; gives the reported value and best fit (also used by the hub spot check)"
+ },
+ "reported": "H0, omega_b, omega_c from the exact-CAMB maximum-posterior point and 100theta* derived there (CAMB thetastar); each with the posterior std from the union of the two real nested runs",
+ "rules": {
+  "local_or_late_universe_information": "none",
+  "supernovae": "none",
+  "H0_prior": "flat [40,100]"
+ },
+ "change_from_p0099": "Estimator only. p0099 reported the posterior MEAN; its validation failed at T2 (H0 mean pull +0.2525 > 0.25, o0035), diagnosed as a projection shift of the mean when foreground amplitudes sit on their zero bound. v2 reports the MAXIMUM-POSTERIOR point (flat priors: the maximum of the likelihood including the tau prior term), found by bounded least squares on the emulator started from the 3 highest-likelihood nested samples, with sigma = the nested-sampling posterior std (unchanged). Pull = (MAP - truth)/posterior std. Likelihood, priors, emulator, sampler settings, truths (T2 keeps A_cib = A_dust_TT = 0), number of sims and all thresholds are unchanged; only the simulation seed is new (778) so that the v2 test does not reuse the p0099 realisations.",
+ "estimator": "map"
+}

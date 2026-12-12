@@ -1,0 +1,314 @@
+"""H1 check pipeline (own code). Subcommands:
+  emu      CFG DATA WORK            build + test the CAMB emulator (uses bin edges and sigma_b only)
+  sims     CFG DATA WORK TRUTH i0 i1  simulations + nested fits -> WORK/sims_TRUTH.jsonl
+  pullsum  CFG DATA WORK            validation summary vs the pre-registered thresholds -> WORK/validation.json
+  real     CFG DATA WORK            real-data nested runs, exact-CAMB best fit, gates -> WORK/real.json
+  spotcheck CFG DATA WORK RESULTS   chi2 at the posted best fit and cosmology-only re-minimisation (exact CAMB)
+Paths in CFG are relative to DATA (product) and WORK (emulator)."""
+import sys, os, json, time, math
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import h1lib as H
+
+PY_NAMES = H.Like.NAMES
+
+
+def load(cfgp, data):
+    cfg = json.load(open(cfgp))
+    prod = H.load_product(os.path.join(data, cfg["product_file"]))
+    model = H.Model(prod, cfg["camb"]["lmax"])
+    return cfg, prod, model
+
+
+# ------------------------------------------------------------------ emulator
+_M = None; _C = None
+
+
+def _init(prodp, camb_cfg):
+    global _M, _C
+    _M = H.Model(H.load_product(prodp), camb_cfg["lmax"]); _C = camb_cfg
+
+
+def _run(e):
+    return H.camb_cmb(_M, e[0], e[1], e[3], e[4], e[5], theta100=e[2], cfg=_C)
+
+
+def lhs(n, box, rng):
+    box = np.asarray(box, float); d = len(box)
+    u = (np.argsort(rng.random((d, n)), axis=1).T + rng.random((n, d))) / n
+    return box[:, 0] + u * (box[:, 1] - box[:, 0])
+
+
+def bg_eval(x):
+    import camb
+    out = []
+    for s in x:
+        p = camb.set_params(H0=s[2], ombh2=s[0], omch2=s[1], mnu=0.06, nnu=3.044, num_massive_neutrinos=1)
+        r = camb.get_background(p); dp = r.get_derived_params()
+        out.append([100 * r.cosmomc_theta(), dp["thetastar"], dp["rdrag"],
+                    (p.ombh2 + p.omch2 + p.omnuh2) / (p.H0 / 100) ** 2])
+    return np.array(out)
+
+
+def cmd_emu(cfgp, data, work):
+    from multiprocessing import Pool
+    cfg, prod, model = load(cfgp, data)
+    E = cfg["emulator"]; EBOX = np.array(E["ebox"]); SBOX = np.array(E["sbox"])
+    rng = np.random.default_rng(E["seed"]); t0 = time.time()
+    sb = SBOX[:3]; mar = 0.05 * (sb[:, 1] - sb[:, 0]); bbox = np.column_stack([sb[:, 0] - mar, sb[:, 1] + mar])
+    xb = lhs(E["n_bg"], bbox, rng); yb = bg_eval(xb); xbt = lhs(400, sb, rng); ybt = bg_eval(xbt)
+    bg = H.Poly(bbox[:, 0], bbox[:, 1], E["deg_bg"]).fit(xb, yb)
+    errb = np.abs(bg(xbt) - ybt).max(0)
+    print("bg err", errb, "%.0fs" % (time.time() - t0), flush=True)
+    xe = lhs(E["n_train"], EBOX, rng)
+    xt = EBOX[:, 0] + rng.random((E["n_test"], 6)) * (EBOX[:, 1] - EBOX[:, 0])
+    prodp = os.path.join(data, cfg["product_file"])
+    with Pool(int(os.environ.get("H1_PROCS", "2")), initializer=_init, initargs=(prodp, cfg["camb"])) as pool:
+        ye = np.array(pool.map(_run, list(xe), chunksize=4))
+        yt = np.array(pool.map(_run, list(xt), chunksize=4))
+    print("camb done %.0fs" % (time.time() - t0), flush=True)
+    amp = lambda e: np.exp(e[:, 3] - H.Emulator.LA0 - 2 * (e[:, 5] - H.Emulator.T0))
+    cm = H.Poly(EBOX[:, 0], EBOX[:, 1], E["deg_cmb"]).fit(xe, ye / amp(xe)[:, None])
+    emu = H.Emulator(bg, cm, EBOX, SBOX)
+    d = (emu.cmb_vec(xt) - yt) / prod["sig"]; e2 = (d ** 2).sum(1)
+    rep = dict(bg_err=errb.tolist(), max_err2=float(e2.max()), med_err2=float(np.median(e2)),
+               max_abs_dz=float(np.abs(d).max()), pass_=bool(e2.max() <= E["gate_max_err2"]))
+    print(rep, flush=True)
+    json.dump(emu.to_json(), open(os.path.join(work, "emulator.json"), "w"))
+    json.dump(rep, open(os.path.join(work, "emu_test.json"), "w"), indent=1)
+
+
+# ------------------------------------------------------------------ fitting helpers
+def summarize(r):
+    w = r["w"]; x = r["x"]; der = r["der"]
+    post = {"H0": x[:, 2], "omega_b": x[:, 0], "omega_c": x[:, 1], "theta_star": der[:, 1],
+            "theta_MC_100": der[:, 0], "rd": der[:, 2], "Omega_m": der[:, 3]}
+    return {k: H.wstats(v, w) for k, v in post.items()}
+
+
+def run_nested(cfg, model, emu, D, nlive, seed):
+    lk = H.Like(model, emu, D, tau_prior=tuple(cfg["tau_prior"]))
+    lo = [b[0] for b in cfg["prior"]]; hi = [b[1] for b in cfg["prior"]]
+    N = cfg["nested"]
+    return H.nested(lk.loglike, lo, hi, nlive=nlive, seed=seed, enlarge=N["enlarge"], dlogz=N["dlogz"])
+
+
+def emu_map(cfg, lk, r, ntop=3):
+    """maximum-posterior point (flat priors: max of logL incl. the tau prior term) on the emulator, by bounded
+    least squares started from the ntop highest-likelihood nested samples; returns (x, chi2_eff, ok)."""
+    from scipy.optimize import least_squares
+    lo = np.array([b[0] for b in cfg["prior"]], float); hi = np.array([b[1] for b in cfg["prior"]], float)
+    sb = np.asarray(lk.emu.sbox)
+    lo[:6] = np.maximum(lo[:6], sb[:, 0]); hi[:6] = np.minimum(hi[:6], sb[:, 1])
+    steps = np.array(cfg["minimizer"]["steps"])
+
+    def res(v):
+        cmb, der, d2 = lk.emu.theory(v[:6][None, :])
+        M = cmb[0] + v[6:11] @ lk.m.T
+        return np.concatenate([(lk.D - M) * lk.w, [(v[5] - lk.tau0) / lk.stau,
+                               math.sqrt(2 * lk.penalty * d2[0])]])
+    best = None
+    for j in np.argsort(r["logL"])[::-1][:ntop]:
+        v0 = np.clip(r["x"][j], lo, hi)
+        o = least_squares(res, v0, bounds=(lo, hi), x_scale=steps, method="trf", jac="2-point",
+                          diff_step=1e-6, xtol=1e-12, ftol=1e-12, gtol=1e-12, max_nfev=2000)
+        c2 = float(2 * o.cost)
+        if best is None or c2 < best[1]:
+            best = (o.x.copy(), c2, bool(o.success), float(-2 * r["logL"][j]))
+    x, c2, ok, c2top = best
+    return x, c2, ok and c2 <= c2top + 1e-6
+
+
+def cmd_sims(cfgp, data, work, lab, i0, i1):
+    cfg, prod, model = load(cfgp, data)
+    emu = H.Emulator.from_json(json.load(open(os.path.join(work, "emulator.json"))))
+    tr = cfg["truths"][lab]; c = tr["cosmo"]; k = cfg["truth_index"][lab]
+    cache = os.path.join(work, "truth_%s.json" % lab)
+    if os.path.exists(cache):
+        tj = json.load(open(cache)); cmb = np.array(tj["cmb"]); der = tj["der"]
+    else:
+        cmb, der = H.camb_cmb(model, c[0], c[1], c[3], c[4], c[5], H0=c[2], cfg=cfg["camb"], derived=True)
+        json.dump(dict(cmb=cmb.tolist(), der=der), open(cache, "w"))
+    M = cmb + np.array(tr["fg"]) @ model.T
+    out = os.path.join(work, "sims_%s.jsonl" % lab)
+    tv = {"H0": c[2], "omega_b": c[0], "omega_c": c[1], "theta_star": der["theta_star"], "theta_MC_100": der["theta100"]}
+    for i in range(i0, i1):
+        rng = np.random.default_rng([cfg["sim_seed"], k, i])
+        D = M + prod["sig"] * rng.standard_normal(len(M))
+        t = time.time()
+        r = run_nested(cfg, model, emu, D, cfg["nested"]["nlive_sims"], 1000 * k + i)
+        s = summarize(r)
+        lk = H.Like(model, emu, D, tau_prior=tuple(cfg["tau_prior"]))
+        xm, c2m, okm = emu_map(cfg, lk, r)
+        bgm = emu.bg(xm[None, :3])[0]
+        est = {"H0": xm[2], "omega_b": xm[0], "omega_c": xm[1], "theta_star": bgm[1], "theta_MC_100": bgm[0]}
+        res = dict(truth=lab, i=i, niter=r["niter"], ncall=r["ncall"], ess=r["ess"], sec=time.time() - t,
+                   chi2_min=float(-2 * r["logL"].max()))
+        res["map_ok"] = okm; res["chi2_map"] = c2m
+        for q in tv:
+            m, sd = s[q]
+            if cfg["estimator"] == "map":
+                m = float(est[q])
+            res[q] = [m, sd, (m - tv[q]) / sd]
+        sb = np.asarray(emu.sbox)
+        res["edge_mass"] = float(r["w"][(r["x"][:, 2] < sb[2, 0] + 0.5) | (r["x"][:, 2] > sb[2, 1] - 0.5)].sum())
+        res["converged"] = bool(res["ess"] >= cfg["validation"]["min_ess_sim"] and res["edge_mass"] < 1e-3 and okm)
+        with open(out, "a") as f:
+            f.write(json.dumps(res) + "\n")
+        print(lab, i, "H0 %.3f +- %.3f pull %+.2f %.1fs ncall %d ess %.0f" % (res["H0"][0], res["H0"][1], res["H0"][2],
+              res["sec"], r["ncall"], r["ess"]), flush=True)
+
+
+def cmd_pullsum(cfgp, data, work):
+    cfg, prod, model = load(cfgp, data)
+    V = cfg["validation"]; rep = {"per_truth": {}, "pass": True, "fails": []}
+    allp = []
+    for lab in cfg["truths"]:
+        rows = [json.loads(l) for l in open(os.path.join(work, "sims_%s.jsonl" % lab))]
+        n = len(rows); conv = [r for r in rows if r["converged"]]
+        fr = len(conv) / max(n, 1)
+        t = {"n": n, "converged_frac": fr}
+        for q in V["pull_quantities"] + V.get("info_quantities", []):
+            p = np.array([r[q][2] for r in conv])
+            t[q] = {"mean": float(p.mean()), "std": float(p.std(ddof=1))}
+        p = np.array([r["H0"][2] for r in conv]); allp.append(p)
+        chi2 = np.array([r["chi2_min"] for r in conv]); t["chi2_min_mean"] = float(chi2.mean())
+        rep["per_truth"][lab] = t
+        if n < V["n_per_truth"]: rep["fails"].append("%s: n %d" % (lab, n))
+        if fr < V["min_converged_frac"]: rep["fails"].append("%s: converged %.3f" % (lab, fr))
+        for q in V["pull_quantities"]:
+            if abs(t[q]["mean"]) > V["max_abs_mean_pull"]: rep["fails"].append("%s %s mean" % (lab, q))
+            if not V["pull_std"][0] <= t[q]["std"] <= V["pull_std"][1]: rep["fails"].append("%s %s std" % (lab, q))
+    p = np.concatenate(allp)
+    rep["pooled_H0"] = {"mean": float(p.mean()), "std": float(p.std(ddof=1)), "n": int(len(p))}
+    if abs(p.mean()) > V["pooled_max_abs_mean"] or not V["pooled_std"][0] <= p.std(ddof=1) <= V["pooled_std"][1]:
+        rep["fails"].append("pooled H0")
+    et = json.load(open(os.path.join(work, "emu_test.json")))
+    rep["emulator"] = et
+    if not et["pass_"]: rep["fails"].append("emulator")
+    rep["pass"] = not rep["fails"]
+    json.dump(rep, open(os.path.join(work, "validation.json"), "w"), indent=1)
+    print(json.dumps(rep, indent=1))
+
+
+# ------------------------------------------------------------------ exact chi2 and minimisation
+def exact_chi2(cfg, model, prod, x, parts=False):
+    cmb, der = H.camb_cmb(model, x[0], x[1], x[3], x[4], x[5], H0=x[2], cfg=cfg["camb"], derived=True)
+    M = cmb + np.asarray(x[6:11]) @ model.T
+    r = (prod["D"] - M) / prod["sig"]
+    tp = ((x[5] - cfg["tau_prior"][0]) / cfg["tau_prior"][1]) ** 2
+    if not parts:
+        return float((r * r).sum() + tp)
+    comp = {s: float((r[model.idx[s]] ** 2).sum()) for s in H.SPECS}
+    comp["tau_prior"] = float(tp)
+    return float((r * r).sum() + tp), comp, der, r
+
+
+def exact_min(cfg, model, prod, x0, free, max_nfev=60):
+    """least squares with exact CAMB over the parameter indices `free` (others fixed), prior bounds."""
+    from scipy.optimize import least_squares
+    x0 = np.array(x0, float)
+    lo = np.array([cfg["prior"][i][0] for i in free]); hi = np.array([cfg["prior"][i][1] for i in free])
+    steps = np.array(cfg["minimizer"]["steps"])[free]
+
+    def res(v):
+        x = x0.copy(); x[free] = v
+        cmb = H.camb_cmb(model, x[0], x[1], x[3], x[4], x[5], H0=x[2], cfg=cfg["camb"])
+        M = cmb + x[6:11] @ model.T
+        return np.concatenate([(prod["D"] - M) / prod["sig"], [(x[5] - cfg["tau_prior"][0]) / cfg["tau_prior"][1]]])
+
+    v0 = np.clip(x0[free], lo, hi)
+    ds = steps / np.maximum(1.0, np.abs(v0))
+    r = least_squares(res, v0, bounds=(lo, hi), diff_step=ds, x_scale=steps, method="trf",
+                      jac="2-point", max_nfev=max_nfev, xtol=1e-10, ftol=1e-10, gtol=1e-10)
+    x = x0.copy(); x[free] = r.x
+    return x, float(2 * r.cost), r.nfev
+
+
+def cmd_real(cfgp, data, work):
+    cfg, prod, model = load(cfgp, data)
+    emu = H.Emulator.from_json(json.load(open(os.path.join(work, "emulator.json"))))
+    D = prod["D"]; out = {}
+    runs = []
+    for sd in cfg["real"]["seeds"]:
+        t = time.time()
+        r = run_nested(cfg, model, emu, D, cfg["real"]["nlive"], sd)
+        s = summarize(r)
+        runs.append(r)
+        out["run_%d" % sd] = dict(summary={k: list(v) for k, v in s.items()}, ess=r["ess"], niter=r["niter"],
+                                   ncall=r["ncall"], logZ=r["logZ"], sec=time.time() - t)
+        print("run", sd, s["H0"], r["ess"], flush=True)
+    # combined posterior: equal-weight union of the runs
+    x = np.vstack([r["x"] for r in runs]); der = np.vstack([r["der"] for r in runs])
+    w = np.concatenate([r["w"] / len(runs) for r in runs])
+    comb = summarize(dict(x=x, der=der, w=w))
+    out["posterior"] = {k: list(v) for k, v in comb.items()}
+    out["ess_total"] = float(1 / np.sum(w ** 2))
+    h = [out["run_%d" % sd]["summary"]["H0"][0] for sd in cfg["real"]["seeds"]]
+    sH = comb["H0"][1]
+    out["conv_dmean_over_sigma"] = float(abs(h[0] - h[1]) / sH)
+    sb = np.asarray(emu.sbox)
+    out["edge_mass"] = float(w[(x[:, 2] < sb[2, 0] + 0.5) | (x[:, 2] > sb[2, 1] - 0.5)].sum())
+    # exact-CAMB best fit from the highest-likelihood sample
+    logL = np.concatenate([r["logL"] for r in runs])
+    lk = H.Like(model, emu, D, tau_prior=tuple(cfg["tau_prior"]))
+    xb, c2m, okm = emu_map(cfg, lk, dict(x=x, logL=logL))
+    out["emu_map"] = dict(params=dict(zip(PY_NAMES, map(float, xb))), chi2=c2m, ok=okm)
+    t = time.time()
+    xbf, c2, nfev = exact_min(cfg, model, prod, xb, list(range(11)), max_nfev=cfg["minimizer"]["max_nfev"])
+    c2b, comp, derb, resid = exact_chi2(cfg, model, prod, xbf, parts=True)
+    out["bestfit"] = dict(params=dict(zip(PY_NAMES, map(float, xbf))), chi2_total=c2b, chi2_by_component=comp,
+                          derived=derb, nfev=nfev, sec=time.time() - t,
+                          emu_chi2_at_bestfit=float(-2 * H.Like(model, emu, D, tuple(cfg["tau_prior"])).loglike(xbf)[0][0]))
+    # emulator vs exact at the posterior mean
+    xm = np.sum(w[:, None] * x, 0)
+    ce = float(-2 * H.Like(model, emu, D, tuple(cfg["tau_prior"])).loglike(xm)[0][0])
+    cx = exact_chi2(cfg, model, prod, xm)
+    out["emu_vs_exact_at_mean"] = dict(emu=ce, exact=cx, diff=ce - cx)
+    out["emu_vs_exact_at_bestfit"] = out["bestfit"]["emu_chi2_at_bestfit"] - c2b
+    # chi2 gate (data chi2 without the tau-prior term)
+    from scipy.stats import chi2 as C2
+    G = cfg["gates"]; chi2d = c2b - comp["tau_prior"]; dof = len(D) - G["n_free"]
+    pte = float(C2.sf(chi2d, dof))
+    out["gate"] = dict(chi2_data=chi2d, dof=dof, pte=pte)
+    fails = []
+    if not G["pte_bounds"][0] <= pte <= G["pte_bounds"][1]: fails.append("chi2 PTE")
+    if out["conv_dmean_over_sigma"] > G["max_run_dmean_sigma"]: fails.append("run agreement")
+    if min(out["run_%d" % sd]["ess"] for sd in cfg["real"]["seeds"]) < G["min_ess_run"]: fails.append("ESS")
+    if out["edge_mass"] > 1e-3: fails.append("box edge")
+    if abs(out["emu_vs_exact_at_mean"]["diff"]) > G["max_emu_dchi2"] or abs(out["emu_vs_exact_at_bestfit"]) > G["max_emu_dchi2"]:
+        fails.append("emulator vs exact")
+    # posterior must not sit at a prior bound in H0
+    if comb["H0"][0] - 5 * comb["H0"][1] < cfg["prior"][2][0] or comb["H0"][0] + 5 * comb["H0"][1] > cfg["prior"][2][1]:
+        fails.append("H0 at prior bound")
+    if not okm: fails.append("emulator MAP")
+    if abs(out["bestfit"]["params"]["H0"] - xb[2]) > G["max_map_dh0_sigma"] * comb["H0"][1]:
+        fails.append("emulator MAP vs exact MAP")
+    out["estimate"] = dict(estimator=cfg["estimator"], H0=[out["bestfit"]["params"]["H0"], comb["H0"][1]],
+                           omega_b=[out["bestfit"]["params"]["ombh2"], comb["omega_b"][1]],
+                           omega_c=[out["bestfit"]["params"]["omch2"], comb["omega_c"][1]],
+                           theta_star=[derb["theta_star"], comb["theta_star"][1]])
+    out["fails"] = fails; out["pass"] = not fails
+    json.dump(out, open(os.path.join(work, "real.json"), "w"), indent=1)
+    print(json.dumps({k: out[k] for k in ("estimate", "posterior", "gate", "fails", "conv_dmean_over_sigma", "ess_total")}, indent=1))
+
+
+def cmd_spotcheck(cfgp, data, work, resp):
+    cfg, prod, model = load(cfgp, data)
+    bf = json.load(open(resp))["bestfit"]["params"]
+    x = np.array([bf[k] for k in PY_NAMES])
+    c2 = exact_chi2(cfg, model, prod, x)
+    xr, c2r, nfev = exact_min(cfg, model, prod, x, list(range(6)), max_nfev=cfg["minimizer"]["spot_nfev"])
+    out = dict(chi2_at_bestfit=c2, h0_reminimised=float(xr[2]), chi2_reminimised=c2r, nfev=nfev)
+    json.dump(out, open(os.path.join(work, "spotcheck.json"), "w"), indent=1)
+    print(json.dumps(out))
+
+
+if __name__ == "__main__":
+    a = sys.argv
+    if a[1] == "emu": cmd_emu(a[2], a[3], a[4])
+    elif a[1] == "sims": cmd_sims(a[2], a[3], a[4], a[5], int(a[6]), int(a[7]))
+    elif a[1] == "pullsum": cmd_pullsum(a[2], a[3], a[4])
+    elif a[1] == "real": cmd_real(a[2], a[3], a[4])
+    elif a[1] == "spotcheck": cmd_spotcheck(a[2], a[3], a[4], a[5])
+    else: raise SystemExit(__doc__)

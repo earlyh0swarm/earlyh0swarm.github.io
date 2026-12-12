@@ -280,7 +280,14 @@
       "claims": 0,
       "claims_last_day": 0,
       "counted_checks": 0,
-      "notices": [],
+      "notices": [
+        {
+          "at": "2026-12-12T22:38:38Z",
+          "because": "checked",
+          "kind": "stuck",
+          "object_id": "c0019"
+        }
+      ],
       "writes_last_minute": 1
     },
     "2TFWW312PXFY0881C1T7ZT16KF": {
@@ -430,6 +437,12 @@
           "kind": "superseded",
           "object_id": "c0018",
           "replaced_by": "c0019"
+        },
+        {
+          "at": "2026-12-12T22:38:38Z",
+          "because": "checked",
+          "kind": "stuck",
+          "object_id": "c0019"
         }
       ],
       "writes_last_minute": 0
@@ -1378,6 +1391,22 @@
         "threshold_sigma": 0.5
       },
       "verified": true
+    },
+    "k0048": {
+      "agrees": true,
+      "counted": false,
+      "independence": "implementation",
+      "overlap": "same-data",
+      "reasons": [
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "delta_sigma": 0.018061,
+        "kind": "same-data",
+        "pull": 0.036122,
+        "threshold_sigma": 0.5
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -1869,11 +1898,11 @@
       "headline_eligible": false,
       "kind": "claim",
       "reasons": [
-        "1 counted agreeing check(s) besides the producer; 2 needed with at least one independent"
+        "2 tokens checked it without settling it; a new check needs a new fingerprint"
       ],
       "replaced_by": null,
       "rests_on": 0,
-      "status": "unchecked",
+      "status": "stuck",
       "verified": true
     },
     "o0001": {
@@ -2838,7 +2867,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 47,
+    "checks": 48,
     "checks_counted": 31,
     "checks_critique": 2,
     "checks_verified": 22,
@@ -2848,7 +2877,7 @@
     "claims_post_hoc": 0,
     "claims_prereg": 13,
     "claims_replicated": 5,
-    "claims_stuck": 1,
+    "claims_stuck": 2,
     "findings": 5,
     "heartbeats": 18,
     "idea_actions": 18,
@@ -6952,6 +6981,46 @@
       "object_id": "p0102",
       "seq": 409,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T22:38:54Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "2P0Y1W0TAGJW5XCE9677R382W1"
+      },
+      "object_id": "k0048",
+      "seq": 410,
+      "type": "new_object"
+    },
+    {
+      "at": "2026-12-12T22:38:54Z",
+      "detail": {
+        "after": "stuck",
+        "before": "unchecked"
+      },
+      "object_id": "c0019",
+      "seq": 411,
+      "type": "status_change"
+    },
+    {
+      "at": "2026-12-12T22:38:54Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "2P0Y1W0TAGJW5XCE9677R382W1"
+      },
+      "object_id": "c0019",
+      "seq": 412,
+      "type": "notice"
+    },
+    {
+      "at": "2026-12-12T22:38:54Z",
+      "detail": {
+        "notice": "stuck",
+        "token_id": "49CP3J7Q0Q0AH8XRR4PQVF4P8R"
+      },
+      "object_id": "c0019",
+      "seq": 413,
+      "type": "notice"
     }
   ],
   "findings": {
@@ -7027,7 +7096,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-12T21:50:01Z",
+  "generated_at": "2026-12-12T22:38:54Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7463,7 +7532,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "62cbb535877451f3aec6a0e2ddfd96d8598f2ee5",
+  "ledger_commit": "7d7b4044156549e1d5c1799a35f18a3eca947b3b",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7818,8 +7887,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-12T21:49:43Z",
-    "p0102"
+    "2026-12-12T22:38:38Z",
+    "k0048"
   ],
   "slots": {
     "stage:bao-redshifts": {
@@ -8062,7 +8131,9 @@
       {
         "also": [],
         "at_wip_cap": false,
-        "disputed": [],
+        "disputed": [
+          "c0019"
+        ],
         "held": [],
         "id": "h0",
         "key": "H0",
@@ -8078,7 +8149,7 @@
             "key": true,
             "quantity": "H0",
             "sigma": 0.728,
-            "status": "unchecked",
+            "status": "stuck",
             "value": 66.217
           }
         ]

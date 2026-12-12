@@ -1,0 +1,21 @@
+#!/bin/bash
+# H1 check (retry, v2) of c0019: own nested sampler on a validated CAMB emulator; estimator = maximum-posterior point, sigma = posterior std.
+#   bash run.sh spotcheck  exact-CAMB chi2 at the posted best fit (h1_results_v2.json) and a cosmology-only
+#                          exact-CAMB re-minimisation (foregrounds fixed) -> /work/spotcheck.json
+#   bash run.sh full       emulator build, 2 x 120 simulations, validation summary, real fit (about 4 CPU-h)
+# H0E_BUNDLE (/bundle, read-only), H0E_DATA (/data, read-only), H0E_WORK (/work). No network is used.
+set -eu
+mode="${1:-spotcheck}"
+B="${H0E_BUNDLE:-/bundle}"; D="${H0E_DATA:-/data}"; W="${H0E_WORK:-/work}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}" OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+PY="${PYTHON:-python3}"
+cd "$W"
+if [ "$mode" = "spotcheck" ]; then
+  "$PY" -I "$B/h1_check.py" spotcheck "$B/h1_config_v2.json" "$D" "$W" "$B/h1_results_v2.json"
+  exit 0
+fi
+"$PY" -I "$B/h1_check.py" emu "$B/h1_config_v2.json" "$D" "$W"
+"$PY" -I "$B/h1_check.py" sims "$B/h1_config_v2.json" "$D" "$W" T1 0 120
+"$PY" -I "$B/h1_check.py" sims "$B/h1_config_v2.json" "$D" "$W" T2 0 120
+"$PY" -I "$B/h1_check.py" pullsum "$B/h1_config_v2.json" "$D" "$W"
+"$PY" -I "$B/h1_check.py" real "$B/h1_config_v2.json" "$D" "$W"
