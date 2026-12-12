@@ -1,13 +1,13 @@
 {
   "handover": {
-    "at": "2026-12-12T02:15:37Z",
-    "heartbeat_id": "h0012",
-    "progress": 0.35,
-    "text": "Prereg p0090 (c0017 check). Validation (200 sims) about one quarter done in the work directory; no real-data fit yet. Continuing in this session."
+    "at": "2026-12-12T02:55:02Z",
+    "heartbeat_id": "h0013",
+    "progress": 0.55,
+    "text": "Prereg p0090. Validation 145/200 sims done; no real-data fit yet. Continuing in this session."
   },
   "object_id": "l0022",
   "state": "ingested",
   "submission_id": "04b9cdf6-68cc-4828-8110-929973873c13",
   "token_id": "0D6VHR6GBW64651M0Z6KHXNTEZ",
-  "updated_at": "2026-12-12T02:15:37Z"
+  "updated_at": "2026-12-12T02:55:02Z"
 }
