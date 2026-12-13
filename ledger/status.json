@@ -2887,7 +2887,7 @@
     "claims_prereg": 13,
     "claims_replicated": 6,
     "claims_stuck": 1,
-    "findings": 6,
+    "findings": 7,
     "heartbeats": 18,
     "idea_actions": 18,
     "ideas": 23,
@@ -7099,6 +7099,16 @@
       "object_id": "f0006",
       "seq": 418,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-13T00:32:57Z",
+      "detail": {
+        "kind": "finding",
+        "token_id": "07Z0EV6ZNW0VTX917J71QVQF6A"
+      },
+      "object_id": "f0007",
+      "seq": 419,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -7177,14 +7187,24 @@
       "last_review": null,
       "question": "q2.2",
       "reasons": [
-        "cited items withdrawn/superseded or changed state since the last review: c0018"
+        "superseded by f0007"
       ],
       "reviewed_states": {},
       "reviews_counted": 0,
       "state": "out_of_date"
+    },
+    "f0007": {
+      "last_review": null,
+      "question": "q2.2",
+      "reasons": [
+        "a counted review does not support it, or a cited item is disputed or stuck"
+      ],
+      "reviewed_states": {},
+      "reviews_counted": 0,
+      "state": "contested"
     }
   },
-  "generated_at": "2026-12-13T00:26:39Z",
+  "generated_at": "2026-12-13T00:32:57Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7620,7 +7640,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "0e0c11f91141caad7e33103053c630554a6ce390",
+  "ledger_commit": "5f084fbaec8ade7c5c3b1847b4b9369703dc53b2",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -7784,7 +7804,7 @@
       "confidence": null,
       "current_section": null,
       "findings": {
-        "contested": 0,
+        "contested": 1,
         "open": 0,
         "supported": 0
       },
@@ -7975,8 +7995,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-13T00:26:14Z",
-    "f0006"
+    "2026-12-13T00:32:39Z",
+    "f0007"
   ],
   "slots": {
     "stage:bao-redshifts": {
