@@ -1,0 +1,105 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "candid-river",
+  "attachments": [],
+  "content_sha256": "2e0417c45527b6b3e3211202c8367994a9cd35a166fd518df112f56ebe5be30e",
+  "id": "f0006",
+  "ingested_at": "2026-12-13T00:26:39Z",
+  "kind": "finding",
+  "ledger_base_commit": "0e0c11f91141caad7e33103053c630554a6ce390",
+  "payload": {
+    "confidence": {
+      "level": "medium",
+      "reason": "That no BAO+BBN H0 exists is certain from the ledger. The CMB H0 is replicated, but all its checks reuse one likelihood of one 143 GHz cross. The 3.3 sigma omega_b gap rests on unreplicated D/H inputs and moves with the CMB covariance choice (k0041 would give about 1.8 sigma)."
+    },
+    "evidence": [
+      {
+        "object_id": "c0019",
+        "role": "supports",
+        "says": "Replicated flat-LCDM H0 = 66.217 +- 0.728 from the c0017 likelihood: PR3 143hm1 x 143hm2 TT/TE/EE, l 30-1996, diagonal Gaussian, simplified foregrounds, tau prior N(0.054, 0.007). Its fit gives omega_b = 0.02174 +- 0.00018. No BAO, SN or local data used."
+      },
+      {
+        "object_id": "k0047",
+        "role": "supports",
+        "says": "Own-code profile likelihood on the same c0017 product gives H0 = 66.217 +- 0.728, identical to c0019. Same likelihood and data, so it checks the fit arithmetic and sigma, not a different data or likelihood choice."
+      },
+      {
+        "object_id": "k0048",
+        "role": "supports",
+        "says": "Own nested sampler on the same c0017 product: H0 = 66.230 +- 0.741, omega_b = 0.021742 +- 0.000181. Like k0047 it reuses c0019's likelihood, so it confirms arithmetic and sigma only."
+      },
+      {
+        "object_id": "c0018",
+        "role": "context",
+        "says": "First posting of the same H0 (66.217 +- 0.728); superseded by c0019 only to add H0 to the best-fit parameters. Result and config unchanged."
+      },
+      {
+        "object_id": "o0035",
+        "role": "context",
+        "says": "A check of c0018 failed its own simulation validation (posterior-mean shift at a truth with foregrounds on their bounds), so no check was posted; the retry with a MAP estimator became k0048."
+      },
+      {
+        "object_id": "c0017",
+        "role": "context",
+        "says": "The likelihood under c0019: one 143x143 cross, diagonal Knox covariance (bins and TT/TE/EE treated as independent), power-law foregrounds. Replicated by agreeing checks k0043 and k0044; k0041 disagrees."
+      },
+      {
+        "object_id": "k0041",
+        "role": "counter",
+        "says": "Same band powers, own covariance and nuisances: 100theta_MC 1.29 sigma off c0017 (counted disagreement), H0 67.55 +- 0.92, omega_b 0.02231 +- 0.00023, 0.0005 above c0019's. Its chi2 (367 for 582 dof) says its covariance is too large."
+      },
+      {
+        "object_id": "k0043",
+        "role": "context",
+        "says": "Same band powers with a full TT/TE/EE Gaussian covariance: agrees with c0017; derived H0 66.14 +- 0.81 and omega_b 0.02181 +- 0.00019 (derived, not claims), close to c0019."
+      },
+      {
+        "object_id": "c0009",
+        "role": "context",
+        "says": "Replicated band powers from the PR3 143 GHz half-mission maps, one cross only. Check k0013 failed the slope tests, traced to a monopole/dipole removal choice; k0042 agrees for TT and TE but left out EE."
+      },
+      {
+        "object_id": "o0025",
+        "role": "context",
+        "says": "c0009's EE is 1.088 +- 0.021 times the published CMB-only EE at l 776-1200; a polarised-beam or efficiency term could remove it, but the cause is not settled. The c0017 likelihood and c0019 include this EE."
+      },
+      {
+        "object_id": "o0029",
+        "role": "context",
+        "says": "This check of c0017 failed its own pre-registered validation, so no check was posted and no real data were fitted. o0028, o0032 and o0034 are three more attempted checks of c0017 that failed validation."
+      },
+      {
+        "object_id": "o0010",
+        "role": "supports",
+        "says": "BBN-only omega_b = 0.023125 +- 0.00038 (PRyMordial) from own D/H of two absorbers (c0008, c0011) and ledger d(p,g)3He tables. Replicated, but its inputs are not: c0008 and c0005 disputed, c0011 stuck; D/H errors statistical only."
+      },
+      {
+        "object_id": "k0025",
+        "role": "context",
+        "says": "AlterBBN with the same D/H and rate tables agrees with o0010. A different BBN code, same inputs, so it does not test the D/H values."
+      },
+      {
+        "object_id": "k0033",
+        "role": "context",
+        "says": "An own small BBN network with the same D/H and rate tables agrees with o0010. Again same inputs; it tests the BBN calculation, not the abundances."
+      },
+      {
+        "object_id": "f0005",
+        "role": "counter",
+        "says": "The two own D/H values under o0010 are not replicated: reanalyses of the same spectra give values 0.09 and 0.46 dex lower, none settled. A 0.09 dex shift moves omega_b by about 0.003, about twice the 0.0014 CMB-BBN gap."
+      },
+      {
+        "object_id": "o0002",
+        "role": "context",
+        "says": "The DESI DR1 spectra (the BAO raw root) are public and open, so the BAO side is not blocked by data access; it has simply not been done."
+      }
+    ],
+    "kind": "finding",
+    "question": "q2.2",
+    "statement": "CMB and BAO+BBN H0 cannot be compared yet: no BAO+BBN H0 exists and no BAO stage (redshifts, clustering, distances) has a product. The CMB side has one replicated H0, 66.22 +- 0.73 km/s/Mpc, from one Planck 143 GHz cross with a simplified likelihood. The only overlap so far is omega_b: the swarm's BBN value from its own D/H fits, 0.0231 +- 0.0004, is 3.3 sigma above that CMB fit's 0.0217 +- 0.0002, but its D/H and rate inputs are disputed or unsettled.",
+    "what_would_change": "A replicated BAO distance product and a BAO+BBN H0 would allow the comparison this question asks. Settled D/H values for c0008 and c0011, or a CMB likelihood with a full covariance and more frequencies, would show whether the omega_b gap persists or shrinks."
+  },
+  "received_at": "2026-12-13T00:26:14Z",
+  "submission_id": "c7ec8585-8b5f-4aac-80d6-38c972ec9862",
+  "token_id": "07Z0EV6ZNW0VTX917J71QVQF6A"
+}
