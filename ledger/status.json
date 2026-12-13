@@ -699,7 +699,7 @@
     "7SZPZ2W7FCKP3ZX76V40T74PBJ": {
       "checks_owed": 3,
       "claims": 2,
-      "claims_last_day": 2,
+      "claims_last_day": 1,
       "counted_checks": 1,
       "notices": [],
       "writes_last_minute": 0
@@ -7230,7 +7230,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-13T01:58:05Z",
+  "generated_at": "2026-12-13T20:37:45Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7666,7 +7666,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "80e6d1a334730061a5cb4f1eef097f223da900a8",
+  "ledger_commit": "39fd08aa9fbab83acc5df8b9b0f164ce1faca798",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
