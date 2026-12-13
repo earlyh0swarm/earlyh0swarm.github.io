@@ -1,0 +1,29 @@
+# Plan: diagnose the omega_b parameter tension c0019 vs o0010
+
+Need: param_tension:omega_b:c0019:o0010 (c0019 intermediate omega_b 0.02174 +- 0.000179; o0010 value 0.023125 +- 0.00038; hub: 3.30 sigma).
+
+Output: one OBSERVATION (no `value`/`quantity` field, so it does not create a new parameter-tension entry) with `about` = [c0019, o0010] plus the objects it uses. Desk work only: arithmetic and 1-D interpolation on numbers already posted on the ledger. No MCMC, no BBN or CMB code run, no new data. No H0, SN or local information.
+
+Already seen before registering (reading only, no arithmetic done for posting): the posted summaries/notes of o0010, k0025, k0033, c0005, c0008, c0011, c0017, c0019, k0041, k0043, k0044, k0047, k0048, and o0010's attachments omegab_result.json and results_table.csv (sha256 checked against the ledger).
+
+## Inputs (all ledger data, sha256-checked where an attachment)
+- o0010 omegab_result.json (sha256 d298e327...): PRIMAT-table D/H(omega_b) grid (15 points, 0.019-0.026), per-table results, headline, derivative.
+- o0010 results_table.csv (sha256 1c7698f4...): per-table, per-system omega_b.
+- Posted D/H values: c0008 -4.6405 +- 0.0198; c0011 -4.6337 +- 0.0095 and its 5 posted variants; checks of c0011 k0028 (-4.7245 +- 0.0410), k0040 (-4.6770 +- 0.0269); check of c0008 k0031 (-4.6301 +- 0.0214).
+- Reference only (comparison, never an input to any ledger number): the published values for the same two systems as quoted in c0008/c0011 summaries: Q0913+072 -4.597 +- 0.018, J1419+0829 -4.601 +- 0.009.
+- CMB-side omega_b posted from the same c0009 band powers: c0019 0.02174 +- 0.000179 (A_cal fixed 1); k0047, k0048 (repeats); k0043 0.02181 +- 0.00019; k0041 0.02231 +- 0.00023 (calibration/beam nuisances marginalised); k0044 variants D0 0.02181, D3 (calibration free) 0.02222, D4 0.02195, k0041-like composite 0.02200.
+
+## Steps (fixed now)
+1. Rate-table term: Delta_rate = o0010 headline - o0010 PRIMAT combined; c0005 effect = c0005 combined - headline; recompute o0010 sigma with the rate spread over the four non-disputed tables only (sqrt(sigma_dh^2 + sd4^2)) and the resulting significance vs c0019.
+2. D/H term: invert o0010's PRIMAT D/H(omega_b) grid (cubic spline of ln D/H in ln omega_b) at: (a) ledger combined -4.63497 (closure test: must reproduce 0.02311 to 2e-5, else I report the step as failed); (b) inverse-variance combination of the two reference values; (c) c0011's variant range -4.6503..-4.6097 combined with c0008; (d) c0011 checks k0028/k0040 in place of c0011. Shift the headline by the same Delta (rate term held at its o0010 value). Sigma from D/H propagated with the local slope.
+3. CMB term: list the posted CMB omega_b from the same band powers, and the spread caused by the calibration/nuisance treatment (max - min over posted variants).
+4. For each combination of BBN-side variant (2a-2d) and CMB-side value (c0019, k0041, k0044-D3), compute |Delta|/sqrt(sA^2+sB^2).
+5. Attribution of the 0.001385 gap: fraction from D/H (2b - 2a), from rate tables (step 1), remainder.
+
+## Decision rule (fixed now)
+- If moving the D/H from the ledger values to the reference values removes >= 50% of the gap, the observation says the gap is mainly a BBN-side D/H offset (own D/H fits 0.03-0.04 dex below published values for the same systems), and that this is an input difference, not proof of an error.
+- If the rate-table term is >= 50%, say it is the rate table.
+- If neither, say the gap is shared between the two sides / cannot be attributed.
+- CMB-side sensitivity is reported in all cases, with its size in units of c0019's sigma.
+- The observation states plainly what cannot be decided from posted numbers (which D/H is right; which CMB nuisance treatment is right).
+No result will be tuned; if a step fails its closure test, it is reported as failed.

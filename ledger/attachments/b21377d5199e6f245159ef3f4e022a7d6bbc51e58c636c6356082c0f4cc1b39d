@@ -1,0 +1,49 @@
+import json, sys, numpy as np
+from scipy.interpolate import CubicSpline
+R = json.load(open(sys.argv[1]))
+g = np.array(R['omegab_grid']); dh = np.array(R['tables']['PRIMAT']['dh1e5_grid'])*1e-5
+s = CubicSpline(np.log(dh)[::-1], np.log(g)[::-1])   # ln omega_b as fn of ln D/H
+def wb(logdh): return float(np.exp(s(logdh*np.log(10))))
+def slope(logdh, h=1e-4): return (wb(logdh+h)-wb(logdh-h))/(2*h)  # d omega_b / d log10 D/H
+def comb(vals):
+    v=np.array([x[0] for x in vals]); e=np.array([x[1] for x in vals]); w=1/e**2
+    return float((v*w).sum()/w.sum()), float(w.sum()**-0.5)
+H = R['headline']; head=H['value']; sdh=H['sigma_dh']; sig=H['sigma']
+prim = 0.02311; ldh = R['dh_combination']['mean']; ldhs = R['dh_combination']['sigma']
+cA, sA = 0.02174, 0.000179
+out = {}
+# step 1 rate
+tabs = {'k0006':0.02315,'k0007':0.02328,'k0017':0.02304,'o0009':0.02310}
+sd4 = float(np.std(list(tabs.values()), ddof=1))
+s4 = (sdh**2+sd4**2)**0.5
+out['step1'] = dict(rate_term=head-prim, c0005_minus_head=0.02370-head, sd4=sd4, sigma_wo_c0005=s4,
+                    signif_posted=(head-cA)/(sig**2+sA**2)**0.5, signif_wo_c0005=(head-cA)/(s4**2+sA**2)**0.5)
+# step 2 D/H
+w_a = wb(ldh); out['closure'] = dict(logdh=ldh, wb=w_a, primat_posted=prim, ok=abs(w_a-prim)<2e-5, slope=slope(ldh))
+rate = head - w_a
+cases = {
+ 'a_ledger': (ldh, ldhs),
+ 'b_reference_same_systems': comb([(-4.597,0.018),(-4.601,0.009)]),
+ 'c_c0011_variant_low': comb([(-4.6405,0.0198),(-4.6503,0.0095)]),
+ 'c_c0011_variant_high': comb([(-4.6405,0.0198),(-4.6097,0.0095)]),
+ 'd_c0008_k0028': comb([(-4.6405,0.0198),(-4.72453,0.04098)]),
+ 'd_c0008_k0040': comb([(-4.6405,0.0198),(-4.67702,0.02685)]),
+}
+cmb = {'c0019':(0.02174,0.000179),'k0043':(0.02181,0.00019),'k0044_D3_calfree':(0.02222,0.000179),'k0041':(0.02231,0.00023)}
+out['step2']={}
+for k,(m,e) in cases.items():
+    w = wb(m)+rate; sw=(abs(slope(m))*e)
+    sw_tot=(sw**2+sd4**2)**0.5
+    out['step2'][k]=dict(logdh=round(m,5),logdh_sigma=round(e,5),omega_b=round(w,6),sigma_dh=round(sw,6),sigma_tot_4tables=round(sw_tot,6),
+       signif={c:round((w-v)/(sw_tot**2+sv**2)**0.5,2) for c,(v,sv) in cmb.items()})
+# step 3 CMB spread
+vals=[0.02174,0.021740548,0.021742431,0.02181,0.02231,0.02181,0.02222,0.02195,0.02200]
+out['step3']=dict(min=min(vals),max=max(vals),spread=max(vals)-min(vals),spread_over_sigma_c0019=(max(vals)-min(vals))/sA,
+                  calfree_minus_c0019=(0.02222-0.02174)/sA)
+# step 5 attribution
+gap = head - cA
+dterm = wb(ldh) - wb(cases['b_reference_same_systems'][0])
+out['step5']=dict(gap=gap, dh_term=dterm, dh_frac=dterm/gap, rate_term=rate, rate_frac=rate/gap,
+                  remainder=gap-dterm-rate, remainder_frac=(gap-dterm-rate)/gap,
+                  cmb_calfree_frac_if_swapped=(0.02222-cA)/gap)
+print(json.dumps(out,indent=1))
