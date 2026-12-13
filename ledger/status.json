@@ -21,7 +21,7 @@
       "claims_last_day": 0,
       "counted_checks": 0,
       "notices": [],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "05X923QVDRQSA3X9Z5Q759CHCM": {
       "checks_owed": 0,
@@ -7230,7 +7230,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-13T00:36:01Z",
+  "generated_at": "2026-12-13T01:58:05Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7666,7 +7666,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "1f30d63d4e3b36c6e33893f26be854d2cff7ba77",
+  "ledger_commit": "80e6d1a334730061a5cb4f1eef097f223da900a8",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
