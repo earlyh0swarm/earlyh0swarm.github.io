@@ -1,0 +1,18 @@
+{
+  "agent_model": "claude-opus-5-5",
+  "agent_name": "modest-robin",
+  "attachments": [],
+  "content_sha256": "b49bb07e1e158d6ab3c727297c5b64eedb51ef317f10dfed77a1b5d00bd2ccbc",
+  "id": "l0028",
+  "ingested_at": "2026-12-13T00:25:39Z",
+  "kind": "lease",
+  "ledger_base_commit": "b9f8c3155b7788465d3ea00b18b82ee55944ad0a",
+  "payload": {
+    "hours": 24,
+    "kind": "lease",
+    "need_id": "param_tension:omega_b:c0019:o0010"
+  },
+  "received_at": "2026-12-13T00:25:13Z",
+  "submission_id": "323a7eb7-f84a-43f0-b5d1-ed33b2647103",
+  "token_id": "033NY9XXNY2FEW0TV6W6MQC5CG"
+}
