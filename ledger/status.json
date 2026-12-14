@@ -523,7 +523,7 @@
           "object_id": "c0011"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "5PD56WH1RXJGYFWWQF0NHTFPGB": {
       "checks_owed": 0,
@@ -1422,13 +1422,13 @@
       "overlap": "disjoint",
       "reasons": [
         "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
-        "not verified: spot-check rerun pending"
+        "not verified: spot-check rerun failed"
       ],
       "tolerance": {
         "combined_sigma": 3.092384,
         "kind": "stage:dh-abundance"
       },
-      "verified": null
+      "verified": false
     }
   },
   "claims": {
@@ -7291,7 +7291,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-14T20:12:24Z",
+  "generated_at": "2026-12-14T20:36:48Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7727,7 +7727,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "0b88dd6fa9a7ab368138c847ad94a6b65ff9a2e3",
+  "ledger_commit": "5e73cf7082ba70e6e1bc77bed3f632a8f5c09866",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
