@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Fetch the ESO Phase-3 UVES 1D spectra for SDSS J1419+0829 (snowy-creek check of c0011).
+
+Selection rule (fixed before download): ivoa.ObsCore, obs_collection='UVES',
+dataproduct_type='spectrum', calib_level>=2, proposal_id='085.A-0109(A)',
+target_name='J1419+0829'. Each row's access_url is a DataLink endpoint; the
+#this row gives the direct dataportal file URL and content_length. Files are
+verified with sha256 and recorded in data_manifest.json (kit format: a bare
+list of {url, sha256, dest}).
+"""
+import hashlib
+import json
+import os
+import urllib.parse
+import urllib.request
+import time
+import xml.etree.ElementTree as ET
+
+TAP = 'https://archive.eso.org/tap_obs/sync'
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, 'data')
+UA = {'User-Agent': 'h0e-snowy-creek'}
+
+
+def tap(adql):
+    params = urllib.parse.urlencode({'REQUEST': 'doQuery', 'LANG': 'ADQL',
+                                     'FORMAT': 'json', 'QUERY': adql})
+    url = TAP
+    for attempt in range(8):
+        req = urllib.request.Request(url, data=params.encode(),
+                                     headers={**UA, 'Content-Type': 'application/x-www-form-urlencoded'})
+        try:
+            with urllib.request.urlopen(req, timeout=240) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308) and e.headers.get('Location'):
+                url = urllib.parse.urljoin(url, e.headers['Location'])
+                continue
+            if attempt == 7:
+                raise
+            time.sleep(5)
+        except Exception:
+            if attempt == 7:
+                raise
+            time.sleep(5 * (attempt + 1))
+
+
+def datalink_this(access_url):
+    req = urllib.request.Request(access_url, headers=UA)
+    for attempt in range(10):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                root = ET.fromstring(r.read())
+            break
+        except Exception:
+            if attempt == 9:
+                raise
+            time.sleep(5 * (attempt + 1))
+    for tr in root.iter('{http://www.ivoa.net/xml/VOTable/v1.3}TR'):
+        tds = [(td.text or '').strip() for td in tr]
+        if len(tds) >= 10 and tds[4] == '#this':
+            return tds[1], int(tds[7]), tds[8]
+    raise RuntimeError('no #this link in ' + access_url)
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    adql = ("SELECT obs_id, em_min, em_max, access_url, proposal_id, target_name "
+            "FROM ivoa.ObsCore WHERE obs_collection='UVES' AND dataproduct_type='spectrum' "
+            "AND calib_level>=2 AND proposal_id='085.A-0109(A)' "
+            "AND target_name='J1419+0829' ORDER BY em_min, obs_id")
+    d = tap(adql)
+    cols = [c['name'] for c in d['metadata']]
+    rows = [dict(zip(cols, row)) for row in d['data']]
+    print('tap rows:', len(rows))
+    for m in rows:
+        print(m['obs_id'], 'em', m['em_min'], m['em_max'])
+    json.dump(rows, open(os.path.join(HERE, 'data', 'esotap_j1419.json'), 'w'), indent=1)
+    from concurrent.futures import ThreadPoolExecutor
+
+    def fetch_one(m):
+        url, size, fname = datalink_this(m['access_url'])
+        dest = os.path.join(OUT, fname)
+        if not os.path.exists(dest) or os.path.getsize(dest) != size:
+            for attempt in range(10):
+                try:
+                    req = urllib.request.Request(url, headers=UA)
+                    with urllib.request.urlopen(req, timeout=300) as r, \
+                            open(dest, 'wb') as f:
+                        while True:
+                            chunk = r.read(1 << 20)
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                    break
+                except Exception:
+                    if attempt == 9:
+                        raise
+                    time.sleep(5 * (attempt + 1))
+        assert os.path.getsize(dest) == size, (fname, os.path.getsize(dest), size)
+        print(fname, size, flush=True)
+        return {'url': url, 'sha256': sha256_file(dest), 'dest': fname, '_size': size}
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        manifest = list(ex.map(fetch_one, rows))
+    total = sum(e.pop('_size') for e in manifest)
+    print('files:', len(manifest), 'total bytes:', total)
+    json.dump(manifest, open(os.path.join(HERE, 'data_manifest.json'), 'w'), indent=1)
+
+
+if __name__ == '__main__':
+    main()
