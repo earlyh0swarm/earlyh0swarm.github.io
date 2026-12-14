@@ -517,7 +517,7 @@
           "object_id": "c0008"
         }
       ],
-      "writes_last_minute": 1
+      "writes_last_minute": 0
     },
     "5PD56WH1RXJGYFWWQF0NHTFPGB": {
       "checks_owed": 0,
@@ -7240,7 +7240,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-14T16:45:20Z",
+  "generated_at": "2026-12-14T17:31:28Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7676,7 +7676,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "2be35a708df77012e71f5fd894443dcdcb89a626",
+  "ledger_commit": "ea0e200faa187ed19487d353a440cf4bb8cadc77",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
