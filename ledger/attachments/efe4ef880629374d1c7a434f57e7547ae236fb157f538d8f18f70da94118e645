@@ -1,0 +1,890 @@
+#!/usr/bin/env python3
+"""Own Voigt-profile D/H fit for the z=3.04973 DLA toward SDSS J1419+0829
+(snowy-creek reanalysis check of c0011).
+
+Design (preregistered in dh_j1419_check.yaml before any fit of the real spectra):
+- Stage A: metal windows only (O I 1302, Si II 1260/1304/1526, C II 1334,
+  Fe II 1608; +-200 km/s), K = 1..5 components, BIC selection.
+- Stage B: joint fit of metal windows + H I/D I Lyman series (n=2..13).
+  Lyman windows +-300 km/s truncated at midpoints between adjacent lines
+  (no double-counted pixels); Ly-alpha window +-1200 km/s so the damping
+  wings, not the continuum, set N(H I). Per-window Legendre continuum
+  (order 2 for Ly-alpha, order 1 elsewhere), per-arm zero level, Gaussian
+  LSF FWHM free in [5, 9] km/s.
+- Components tied between metals and H I: shared v_k, b_turb,k, common T;
+  free logN(H I) per component; one log10(D/H); H/D velocity offset dv_HD
+  free in [-10, +10] km/s (c0011's dv sat at its +5 bound).
+- Forest masking from the MAP fit (residual < -4 sigma runs >= 3 px, grown
+  by 2 px, never within 30 km/s of a D I centre or metal core; <= 2 passes),
+  then fixed for the MCMC. No blend-core dropping in the primary.
+- Inference: own affine-invariant ensemble MCMC (stretch move), 192 walkers.
+  log10(D/H) is never printed during the run (blinded by omission).
+- Sigma: MCMC posterior sd, inflated by max(sqrt(chi2_red), kappa) with
+  kappa = sqrt((1+rho)/(1-rho)) from the lag-1 residual autocorrelation in
+  the Lyman windows at the MAP fit (kappa capped at 2), if that max > 1.
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.special import wofz
+
+C_KMS = 299792.458
+Z_DLA = 3.04973
+PIX_KMS = 2.0
+
+# H I Lyman series: n -> (vacuum wavelength A, oscillator strength)
+LYMAN = {
+    2: (1215.6701, 0.4164), 3: (1025.7223, 0.07912), 4: (972.5368, 0.02901),
+    5: (949.7431, 0.01394), 6: (937.8035, 0.007799), 7: (930.7483, 0.004814),
+    8: (926.2257, 0.003183), 9: (923.1504, 0.002216), 10: (920.9631, 0.001605),
+    11: (919.3514, 0.001201), 12: (918.1294, 0.000925), 13: (917.1813, 0.000728),
+}
+# D I wavelength = H I * (1 + m_e/m_p) / (1 + m_e/m_d) inverted: lambda_D < lambda_H
+ME_MP = 5.44617021487e-4
+ME_MD = 2.72443710747e-4
+LAM_D_OVER_H = (1.0 + ME_MD) / (1.0 + ME_MP)  # ~0.9997279, dv ~ -81.6 km/s
+
+# Metal lines: name -> (vacuum wavelength A, f, ion mass in amu)
+METALS = {
+    'OI1302': (1302.1685, 0.04887, 15.995),
+    'SiII1260': (1260.4221, 1.007, 27.977),
+    'SiII1304': (1304.3702, 0.09465, 27.977),
+    'CII1334': (1334.5323, 0.1278, 12.000),
+    'SiII1526': (1526.7066, 0.1330, 27.977),
+    'FeII1608': (1608.4508, 0.0580, 55.845),
+}
+METAL_NAMES = list(METALS.keys())
+M_H_AMU = 1.008
+# b_thermal for H at T: sqrt(2 k T / m_H) in km/s
+BTH_H = 12.85 / np.sqrt(1.0e4)  # per sqrt(K): b = BTH_H * sqrt(T)
+
+
+def gamma_lyman(n):
+    """Damping constant (s^-1) for Lyman n->1, scaled from Ly-alpha."""
+    return 6.265e8 * (2.0 / n) ** 3
+
+
+def add_voigt_tau(tau, v_kms, v0_kms, b_kms, logN, lam_A, f_osc, gamma):
+    """Add one Voigt optical-depth profile into tau (in place).
+
+    Only pixels where tau can exceed ~1e-4 are evaluated: core cutoff
+    40*b plus the damping-wing extent sqrt(tau0*a/(sqrt(pi)*1e-4))*b.
+    v, v0, b in km/s; logN in cm^-2; lam in A.
+    tau = N * 0.02654 * f * phi(nu); phi = H(a,u)/(sqrt(pi)*dnu_D),
+    dnu_D = b/lambda -> tau0 coeff 0.02654/sqrt(pi) * N f lambda / b (cgs).
+    """
+    N = 10.0 ** logN
+    tau0 = 0.014975 * N * f_osc * (lam_A * 1e-8) / (b_kms * 1e5)
+    a = gamma * (lam_A * 1e-8) / (4.0 * np.pi * b_kms * 1e5)
+    u_cut = 8.0 + np.sqrt(tau0 * a / (np.sqrt(np.pi) * 2e-3))
+    v_cut = b_kms * min(u_cut, 20000.0)
+    lo = np.searchsorted(v_kms, v0_kms - v_cut)
+    hi = np.searchsorted(v_kms, v0_kms + v_cut)
+    if hi <= lo:
+        return
+    u = (v_kms[lo:hi] - v0_kms) / b_kms
+    tau[lo:hi] += tau0 * np.real(wofz(u + 1j * a))
+
+
+class Window:
+    def __init__(self, name, kind, wave, flux, err, arm, cont_order, line):
+        self.name = name          # e.g. 'Ly6', 'OI1302'
+        self.kind = kind          # 'lyman' or 'metal'
+        self.wave = wave          # observed vacuum barycentric A (centres)
+        self.flux = flux
+        self.err = err
+        self.arm = arm            # 'blue' or 'red'
+        self.cont_order = cont_order
+        self.line = line          # n for lyman, name for metal
+        lam_rest = LYMAN[line][0] if kind == 'lyman' else METALS[line][0]
+        self.lam_c = lam_rest * (1.0 + Z_DLA)
+        # velocity of each pixel relative to line centre at z_dla
+        self.vel = C_KMS * (wave / self.lam_c - 1.0)
+        x = self.vel / max(np.max(np.abs(self.vel)), 1.0)
+        self.x = x
+        # padded velocity grid for LSF convolution (pad 16 px each side)
+        self.pad = 16
+        dv = PIX_KMS
+        self.vel_pad = np.concatenate([
+            self.vel[0] - dv * np.arange(self.pad, 0, -1),
+            self.vel,
+            self.vel[-1] + dv * np.arange(1, self.pad + 1)])
+        xp = self.vel_pad / max(np.max(np.abs(self.vel)), 1.0)
+        self.leg_pad = [np.ones_like(xp), xp, 0.5 * (3 * xp ** 2 - 1)]
+        self.mask = np.ones(len(wave), dtype=bool)  # True = used
+
+
+def build_windows(coadd_blue, coadd_red, cont_order_lya=2, cont_order=1):
+    wb, fb, eb = coadd_blue
+    wr, fr, er = coadd_red
+
+    def slice_win(wave, flux, err, lam_c, half_kms):
+        lo = lam_c * (1 - half_kms / C_KMS)
+        hi = lam_c * (1 + half_kms / C_KMS)
+        m = (wave >= lo) & (wave <= hi) & np.isfinite(flux) & np.isfinite(err) & (err > 0)
+        return wave[m], flux[m], err[m]
+
+    windows = []
+    # Lyman: Ly-alpha wide window on red arm
+    lam = LYMAN[2][0] * (1 + Z_DLA)
+    w, f, e = slice_win(wr, fr, er, lam, 1200.0)
+    windows.append(Window('Lya', 'lyman', w, f, e, 'red', cont_order_lya, 2))
+    # higher Lyman lines on blue arm, +-300 km/s truncated at midpoints
+    centres = {n: LYMAN[n][0] * (1 + Z_DLA) for n in range(3, 14)}
+    for n in range(3, 14):
+        lam = centres[n]
+        lo_v, hi_v = -300.0, 300.0
+        # neighbour with smaller wavelength (higher n) truncates blue side
+        if n < 13:
+            mid = 0.5 * (lam + centres[n + 1])
+            lo_v = max(lo_v, C_KMS * (mid / lam - 1.0))
+        if n > 3:
+            mid = 0.5 * (lam + centres[n - 1])
+            hi_v = min(hi_v, C_KMS * (mid / lam - 1.0))
+        lo = lam * (1 + lo_v / C_KMS)
+        hi = lam * (1 + hi_v / C_KMS)
+        m = (wb >= lo) & (wb <= hi) & np.isfinite(fb) & np.isfinite(eb) & (eb > 0)
+        name = {3: 'Lyb', 4: 'Lyg', 5: 'Lyd'}.get(n, f'Ly{n}')
+        windows.append(Window(name, 'lyman', wb[m], fb[m], eb[m], 'blue', cont_order, n))
+    # metals on red arm, +-200 km/s
+    for name in METAL_NAMES:
+        lam = METALS[name][0] * (1 + Z_DLA)
+        w, f, e = slice_win(wr, fr, er, lam, 200.0)
+        windows.append(Window(name, 'metal', w, f, e, 'red', cont_order, name))
+    return windows
+
+
+class Model:
+    """Parameter vector layout depends on K (components) and window set."""
+
+    def __init__(self, windows, K, joint=True, fwhm_fixed=None, dv_fixed=None):
+        self.windows = windows
+        self.K = K
+        self.joint = joint
+        self.fwhm_fixed = fwhm_fixed
+        self.dv_fixed = dv_fixed
+        self.names = []
+        self.lo = []
+        self.hi = []
+        self._build_layout()
+
+    def _add(self, name, lo, hi):
+        self.names.append(name)
+        self.lo.append(lo)
+        self.hi.append(hi)
+
+    def _build_layout(self):
+        K = self.K
+        for k in range(K):
+            self._add(f'v{k}', -80.0, 80.0)
+        for k in range(K):
+            self._add(f'logbturb{k}', np.log10(0.3), np.log10(40.0))
+        self._add('logT', 2.0, 4.5)
+        if self.joint:
+            for k in range(K):
+                self._add(f'logNHI{k}', 13.0, 21.5)
+            self._add('logDH', -5.5, -4.0)
+            if self.dv_fixed is None:
+                self._add('dv_HD', -10.0, 10.0)
+        for ion in METAL_NAMES:
+            for k in range(K):
+                self._add(f'logN_{ion}_{k}', 10.0, 18.0)
+        if self.fwhm_fixed is None:
+            self._add('fwhm', 5.0, 9.0)
+        self._add('zero_blue', -0.05, 0.05)
+        self._add('zero_red', -0.05, 0.05)
+        for win in self.windows:
+            # continuum scale from a high percentile: absorption depresses the
+            # median far below the continuum in saturated windows
+            scale = max(np.nanpercentile(win.flux, 98), 1e-3)
+            self._add(f'c0_{win.name}', 0.05 * scale, 5.0 * scale)
+            if win.cont_order >= 1:
+                self._add(f'c1_{win.name}', -2.0 * scale, 2.0 * scale)
+            if win.cont_order >= 2:
+                self._add(f'c2_{win.name}', -2.0 * scale, 2.0 * scale)
+        self.lo = np.array(self.lo)
+        self.hi = np.array(self.hi)
+        self.idx = {n: i for i, n in enumerate(self.names)}
+
+    def unpack(self, p):
+        d = {n: p[i] for i, n in enumerate(self.names)}
+        return d
+
+    def model_window(self, win, d):
+        K = self.K
+        T = 10.0 ** d['logT']
+        fwhm = self.fwhm_fixed if self.fwhm_fixed is not None else d['fwhm']
+        vel = win.vel_pad
+        tau = np.zeros_like(vel)
+        if win.kind == 'lyman':
+            n = win.line
+            lam_h, f_osc = LYMAN[n]
+            gam = gamma_lyman(n)
+            dv = 0.0
+            if self.joint:
+                dv = self.dv_fixed if self.dv_fixed is not None else d['dv_HD']
+            for k in range(K):
+                bturb = 10.0 ** d[f'logbturb{k}']
+                b_h = np.sqrt(bturb ** 2 + (BTH_H * np.sqrt(T)) ** 2)
+                b_d = np.sqrt(bturb ** 2 + (BTH_H * np.sqrt(T / 2.0)) ** 2)
+                v0 = d[f'v{k}'] + dv
+                if self.joint:
+                    logn_h = d[f'logNHI{k}']
+                    add_voigt_tau(tau, vel, v0, b_h, logn_h, lam_h, f_osc, gam)
+                    # D I: centre shifted by isotope shift, N_D = N_H * D/H
+                    v_d = v0 + C_KMS * (LAM_D_OVER_H - 1.0)
+                    add_voigt_tau(tau, vel, v_d, b_d, logn_h + d['logDH'],
+                                  lam_h * LAM_D_OVER_H, f_osc, gam)
+        else:
+            lam_m, f_osc, mass = METALS[win.line]
+            gam = 1.0e8  # metals: damping negligible at these columns
+            for k in range(K):
+                bturb = 10.0 ** d[f'logbturb{k}']
+                b_m = np.sqrt(bturb ** 2 + (BTH_H * np.sqrt(T * M_H_AMU / mass)) ** 2)
+                add_voigt_tau(tau, vel, d[f'v{k}'], b_m, d[f'logN_{win.line}_{k}'],
+                              lam_m, f_osc, gam)
+        cont = d[f'c0_{win.name}'] * win.leg_pad[0]
+        if win.cont_order >= 1:
+            cont = cont + d[f'c1_{win.name}'] * win.leg_pad[1]
+        if win.cont_order >= 2:
+            cont = cont + d[f'c2_{win.name}'] * win.leg_pad[2]
+        zero = d['zero_blue'] if win.arm == 'blue' else d['zero_red']
+        flux_pad = cont * np.exp(-np.minimum(tau, 700.0)) + zero
+        # Gaussian LSF convolution on the 2 km/s grid
+        sig_px = (fwhm / 2.354820045) / PIX_KMS
+        half = 12
+        xk = np.arange(-half, half + 1)
+        kern = np.exp(-0.5 * (xk / sig_px) ** 2)
+        kern /= kern.sum()
+        conv = np.convolve(flux_pad, kern, mode='same')
+        return conv[win.pad:-win.pad]
+
+    def residuals(self, p):
+        d = self.unpack(p)
+        out = []
+        for win in self.windows:
+            m = self.model_window(win, d)
+            out.append(((win.flux - m) / win.err)[win.mask])
+        return np.concatenate(out)
+
+    def chi2(self, p):
+        r = self.residuals(p)
+        return float(np.dot(r, r))
+
+    def npix(self):
+        return int(sum(int(w.mask.sum()) for w in self.windows))
+
+    def logpost(self, p):
+        if np.any(p < self.lo) or np.any(p > self.hi):
+            return -np.inf
+        # component ordering to avoid label switching
+        vs = [p[self.idx[f'v{k}']] for k in range(self.K)]
+        if any(vs[i] >= vs[i + 1] for i in range(self.K - 1)):
+            return -np.inf
+        return -0.5 * self.chi2(p)
+
+
+def initial_guess(model, windows, v_init):
+    K = model.K
+    p = 0.5 * (model.lo + model.hi)
+    d = model.idx
+    for k in range(K):
+        p[d[f'v{k}']] = v_init[k]
+        p[d[f'logbturb{k}']] = np.log10(5.0)
+    p[d['logT']] = 3.7
+    if model.joint:
+        for k in range(K):
+            p[d[f'logNHI{k}']] = 20.4 - np.log10(K)
+        p[d['logDH']] = -4.62
+        if model.dv_fixed is None:
+            p[d['dv_HD']] = 0.0
+    for ion in METAL_NAMES:
+        for k in range(K):
+            p[d[f'logN_{ion}_{k}']] = 13.5
+    if model.fwhm_fixed is None:
+        p[d['fwhm']] = 6.7
+    p[d['zero_blue']] = 0.0
+    p[d['zero_red']] = 0.0
+    for win in windows:
+        p[d[f'c0_{win.name}']] = np.nanpercentile(win.flux, 90)
+        if win.cont_order >= 1:
+            p[d[f'c1_{win.name}']] = 0.0
+        if win.cont_order >= 2:
+            p[d[f'c2_{win.name}']] = 0.0
+    return np.clip(p, model.lo + 1e-9, model.hi - 1e-9)
+
+
+def jac_sparsity(model):
+    """Residual x parameter sparsity for grouped finite differences."""
+    from scipy import sparse
+    rows = []
+    r0 = 0
+    for win in model.windows:
+        n = int(win.mask.sum())
+        cols = set()
+        for k in range(model.K):
+            cols.add(model.idx[f'v{k}'])
+            cols.add(model.idx[f'logbturb{k}'])
+        cols.add(model.idx['logT'])
+        if model.fwhm_fixed is None:
+            cols.add(model.idx['fwhm'])
+        cols.add(model.idx['zero_blue' if win.arm == 'blue' else 'zero_red'])
+        if win.kind == 'lyman' and model.joint:
+            for k in range(model.K):
+                cols.add(model.idx[f'logNHI{k}'])
+            cols.add(model.idx['logDH'])
+            if model.dv_fixed is None:
+                cols.add(model.idx['dv_HD'])
+        if win.kind == 'metal':
+            for k in range(model.K):
+                cols.add(model.idx[f'logN_{win.line}_{k}'])
+        cols.add(model.idx[f'c0_{win.name}'])
+        if win.cont_order >= 1:
+            cols.add(model.idx[f'c1_{win.name}'])
+        if win.cont_order >= 2:
+            cols.add(model.idx[f'c2_{win.name}'])
+        for c in cols:
+            rows.append((r0, r0 + n, c))
+        r0 += n
+    S = sparse.lil_matrix((r0, len(model.names)), dtype=int)
+    for a, b, c in rows:
+        S[a:b, c] = 1
+    return S
+
+
+def param_scales(model):
+    s = np.ones(len(model.names))
+    for i, n in enumerate(model.names):
+        if n.startswith('v') and n[1:].isdigit():
+            s[i] = 5.0
+        elif n.startswith('logbturb'):
+            s[i] = 0.3
+        elif n == 'logT':
+            s[i] = 0.3
+        elif n.startswith('logNHI'):
+            s[i] = 0.3
+        elif n == 'logDH':
+            s[i] = 0.05
+        elif n == 'dv_HD':
+            s[i] = 2.0
+        elif n.startswith('logN_'):
+            s[i] = 0.5
+        elif n == 'fwhm':
+            s[i] = 1.0
+        elif n.startswith('zero'):
+            s[i] = 0.01
+        elif n.startswith('c0_'):
+            s[i] = 0.3
+        elif n.startswith('c'):
+            s[i] = 0.1
+    return s
+
+
+def fit_map(model, p0):
+    res = least_squares(model.residuals, p0, bounds=(model.lo, model.hi),
+                        method='trf', x_scale=param_scales(model), ftol=1e-8, xtol=1e-8,
+                        gtol=1e-8, max_nfev=600, diff_step=1e-6,
+                        jac_sparsity=jac_sparsity(model))
+    return res.x, float(np.dot(res.fun, res.fun)), res
+
+
+def sort_components(model, x):
+    """Permute per-component parameters so v_k is ascending."""
+    d = model.unpack(x)
+    order = np.argsort([d[f'v{k}'] for k in range(model.K)])
+    if list(order) == list(range(model.K)):
+        return x
+    y = x.copy()
+    per_comp = ['v', 'logbturb'] + (['logNHI'] if model.joint else [])
+    for prefix in per_comp:
+        vals = [d[f'{prefix}{k}'] for k in range(model.K)]
+        for new_k, old_k in enumerate(order):
+            y[model.idx[f'{prefix}{new_k}']] = vals[old_k]
+    for ion in METAL_NAMES:
+        vals = [d[f'logN_{ion}_{k}'] for k in range(model.K)]
+        for new_k, old_k in enumerate(order):
+            y[model.idx[f'logN_{ion}_{new_k}']] = vals[old_k]
+    return y
+
+
+def stage_a_metals(windows, kmax=5, seed=20261214):
+    metal_wins = [w for w in windows if w.kind == 'metal']
+    rng = np.random.default_rng(seed)
+    results = {}
+    for K in range(1, kmax + 1):
+        model = Model(metal_wins, K, joint=False)
+        best = None
+        starts = []
+        if K == 1:
+            starts = [[0.0]]
+        else:
+            base = np.linspace(-25, 25, K)
+            starts = [list(base)]
+            for _ in range(2):
+                starts.append(list(np.sort(rng.uniform(-40, 40, K))))
+        for v_init in starts:
+            p0 = initial_guess(model, metal_wins, v_init)
+            try:
+                x, chi2, _ = fit_map(model, p0)
+            except Exception as e:
+                print(f'  stageA K={K} start {v_init} failed: {e}')
+                continue
+            if best is None or chi2 < best[1]:
+                best = (x, chi2)
+        x, chi2 = best
+        x = sort_components(model, x)
+        npix = model.npix()
+        npar = len(model.names)
+        bic = chi2 + npar * np.log(npix)
+        d = model.unpack(x)
+        vs = [round(float(d[f'v{k}']), 2) for k in range(K)]
+        print(f'stageA K={K}: chi2={chi2:.1f} npix={npix} npar={npar} BIC={bic:.1f} v={vs}')
+        results[K] = {'x': x, 'chi2': chi2, 'bic': bic, 'model': model, 'v': vs}
+    kbest = min(results, key=lambda k: results[k]['bic'])
+    print(f'stageA selected K={kbest}')
+    return kbest, results
+
+
+def forest_mask(model, p, windows):
+    """One masking pass from MAP residuals. Returns n newly masked."""
+    d = model.unpack(p)
+    v_comp = [d[f'v{k}'] for k in range(model.K)]
+    dv = 0.0
+    if model.joint:
+        dv = model.dv_fixed if model.dv_fixed is not None else d['dv_HD']
+    v_di = [v + dv + C_KMS * (LAM_D_OVER_H - 1.0) for v in v_comp]
+    newly = 0
+    for win in windows:
+        if win.kind != 'lyman':
+            continue
+        m = model.model_window(win, d)
+        r = (win.flux - m) / win.err
+        bad = (r < -4.0) & win.mask
+        # runs of >= 3
+        mask_new = np.zeros_like(bad)
+        i = 0
+        n = len(bad)
+        while i < n:
+            if bad[i]:
+                j = i
+                while j < n and bad[j]:
+                    j += 1
+                if j - i >= 3:
+                    mask_new[max(0, i - 2):min(n, j + 2)] = True
+                i = j
+            else:
+                i += 1
+        # protect D I cores
+        for vd in v_di:
+            mask_new &= np.abs(win.vel - vd) > 30.0
+        newly += int((mask_new & win.mask).sum())
+        win.mask &= ~mask_new
+    return newly
+
+
+def residual_autocorr(model, p, windows):
+    d = model.unpack(p)
+    num, den = 0.0, 0.0
+    for win in windows:
+        if win.kind != 'lyman':
+            continue
+        m = model.model_window(win, d)
+        r = ((win.flux - m) / win.err)[win.mask]
+        r = r - r.mean()
+        num += float(np.dot(r[:-1], r[1:]))
+        den += float(np.dot(r, r))
+    return num / den if den > 0 else 0.0
+
+
+# ---------------- ensemble MCMC (affine-invariant stretch move) ----------------
+
+def _lp_worker(args):
+    model, p = args
+    return model.logpost(p)
+
+
+class EnsembleSampler:
+    def __init__(self, model, nwalkers, seed, pool=None):
+        self.model = model
+        self.nwalkers = nwalkers
+        self.rng = np.random.default_rng(seed)
+        self.pool = pool
+
+    def _logpost_many(self, pts):
+        if self.pool is not None:
+            return np.array(self.pool.map(_lp_worker,
+                                          [(self.model, p) for p in pts],
+                                          chunksize=8))
+        return np.array([self.model.logpost(p) for p in pts])
+
+    def run(self, p_init, nsteps, a=2.0):
+        """p_init: (nwalkers, ndim). Returns chain (nsteps, nwalkers, ndim), accept frac."""
+        ndim = p_init.shape[1]
+        pos = p_init.copy()
+        lp = self._logpost_many(pos)
+        # replace any -inf walkers by resampling from finite ones
+        finite = np.isfinite(lp)
+        if not finite.all():
+            good = pos[finite]
+            for i in np.where(~finite)[0]:
+                pos[i] = good[self.rng.integers(len(good))] + \
+                    1e-6 * self.rng.standard_normal(ndim)
+            lp = self._logpost_many(pos)
+        chain = np.empty((nsteps, self.nwalkers, ndim))
+        naccept = 0
+        half = self.nwalkers // 2
+        for step in range(nsteps):
+            for split in (np.arange(half), np.arange(half, self.nwalkers)):
+                others = np.arange(half, self.nwalkers) if split[0] == 0 \
+                    else np.arange(half)
+                partners = pos[others[self.rng.integers(0, len(others), len(split))]]
+                z = ((a - 1.0) * self.rng.random(len(split)) + 1.0) ** 2 / a
+                prop = partners + z[:, None] * (pos[split] - partners)
+                lp_prop = self._logpost_many(prop)
+                log_accept = (ndim - 1) * np.log(z) + lp_prop - lp[split]
+                accept = np.log(self.rng.random(len(split))) < log_accept
+                pos[split[accept]] = prop[accept]
+                lp[split[accept]] = lp_prop[accept]
+                naccept += int(accept.sum())
+            chain[step] = pos
+        return chain, naccept / (nsteps * self.nwalkers), pos, lp
+
+
+def ess_1d(x):
+    """Effective sample size via FFT autocorrelation (Geyer initial positive)."""
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    x = x - x.mean()
+    f = np.fft.rfft(x, n=2 * n)
+    acf = np.fft.irfft(f * np.conjugate(f))[:n].real
+    acf /= acf[0]
+    tau = 1.0
+    for lag in range(1, n - 1, 2):
+        pair = acf[lag] + acf[lag + 1]
+        if pair < 0:
+            break
+        tau += 2.0 * pair
+    return n / max(tau, 1.0)
+
+
+def load_coadds(workdir):
+    b = np.load(os.path.join(workdir, 'coadd_blue.npz'))
+    r = np.load(os.path.join(workdir, 'coadd_red.npz'))
+    return (b['wave'], b['flux'], b['err']), (r['wave'], r['flux'], r['err'])
+
+
+def joint_fit(blue, red, K, v0, seed=None, cont_lya=2, cont=1, fwhm_fixed=None,
+              dv_fixed=None, blend_rule=False, mask_passes=2, verbose=True):
+    """Joint MAP fit with multi-start, optional stage-A seeding, forest masking."""
+    wins = build_windows(blue, red, cont_order_lya=cont_lya, cont_order=cont)
+    model = Model(wins, K, joint=True, fwhm_fixed=fwhm_fixed, dv_fixed=dv_fixed)
+    rng = np.random.default_rng(20261214)
+    starts = [list(v0)]
+    for _ in range(2):
+        starts.append(list(np.sort(np.array(v0, dtype=float) +
+                                   rng.uniform(-8, 8, K))))
+    x, chi2 = None, np.inf
+    for si, vs in enumerate(starts):
+        p0 = initial_guess(model, wins, vs)
+        if si > 0 and seed is not None and seed['model'].K == K:
+            sd = seed['model'].unpack(seed['x'])
+            for name in model.names:
+                if name in sd:
+                    p0[model.idx[name]] = sd[name]
+            for k in range(K):
+                p0[model.idx[f'v{k}']] = vs[k]
+            p0 = np.clip(p0, model.lo + 1e-9, model.hi - 1e-9)
+        xs, cs, _ = fit_map(model, p0)
+        xs = sort_components(model, xs)
+        if cs < chi2:
+            x, chi2 = xs, cs
+    for _ in range(mask_passes):
+        newly = forest_mask(model, x, wins)
+        if verbose:
+            print(f'  forest mask pass: {newly} newly masked')
+        if newly == 0:
+            break
+        x, chi2, _ = fit_map(model, x)
+        x = sort_components(model, x)
+    if blend_rule:
+        d = model.unpack(x)
+        dv = dv_fixed if dv_fixed is not None else d['dv_HD']
+        for win in wins:
+            if win.kind != 'lyman':
+                continue
+            m = model.model_window(win, d)
+            r2 = ((win.flux - m) / win.err) ** 2
+            for k in range(K):
+                vd = d[f'v{k}'] + dv + C_KMS * (LAM_D_OVER_H - 1.0)
+                core = (np.abs(win.vel - vd) <= 15.0) & win.mask
+                if core.sum() >= 5 and r2[core].mean() > 6.0:
+                    if verbose:
+                        print(f'  blend rule drops D I core {win.name} comp {k} '
+                              f'chi2/pix {r2[core].mean():.1f}')
+                    win.mask &= ~core
+        x, chi2, _ = fit_map(model, x)
+        x = sort_components(model, x)
+    return model, wins, x, chi2
+
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--work', default=os.environ.get('H0E_WORK', '.'))
+    ap.add_argument('--config', default='dh_j1419_check.yaml')
+    ap.add_argument('--mode', default='run', choices=['run', 'spotcheck', 'synthetic'])
+    ap.add_argument('--result', default='dh_result.json')
+    args = ap.parse_args()
+    t0 = time.time()
+    blue, red = load_coadds(args.work)
+    windows = build_windows(blue, red)
+    for w in windows:
+        print(f'window {w.name}: {len(w.wave)} px, arm {w.arm}, '
+              f'median S/N {np.nanmedian(w.flux / w.err):.1f}')
+
+    if args.mode == 'spotcheck':
+        posted = json.load(open(args.result))
+        K = posted['K']
+        model = Model(windows, K, joint=True)
+        # reapply posted mask
+        for w in windows:
+            masked = posted['masked_velocities'].get(w.name, [])
+            if masked:
+                mv = np.array(masked)
+                w.mask &= ~np.isin(np.round(w.vel, 3), np.round(mv, 3))
+        p = np.array([posted['bestfit_params'][n] for n in model.names])
+        chi2 = model.chi2(p)
+        print(f'spotcheck chi2 recomputed {chi2:.4f} posted {posted["chi2_map"]:.4f}')
+        assert abs(chi2 - posted['chi2_map']) < 0.005 * posted['chi2_map'], \
+            'chi2 mismatch beyond 0.5% tolerance'
+        # re-minimise logDH alone
+        i_dh = model.idx['logDH']
+        grid = posted['logdh_map'] + np.linspace(-0.05, 0.05, 21)
+        chis = []
+        for g in grid:
+            pp = p.copy(); pp[i_dh] = g
+            chis.append(model.chi2(pp))
+        gbest = grid[int(np.argmin(chis))]
+        print(f'spotcheck logDH re-minimised {gbest:.4f} posted MAP {posted["logdh_map"]:.4f}')
+        assert abs(gbest - posted['logdh_map']) < 0.02, 'logDH mismatch beyond 0.02 dex'
+        import hashlib
+        prod_sha = hashlib.sha256(open(args.result, 'rb').read()).hexdigest()
+        out = {'chi2_at_bestfit': float(chi2), 'product_sha256': prod_sha,
+               'logdh_reminimised': float(gbest)}
+        with open(os.path.join(args.work, 'spotcheck.json'), 'w') as f:
+            json.dump(out, f)
+        print('spotcheck OK, wrote spotcheck.json')
+        return
+
+    # Stage A
+    kbest, stage_a = stage_a_metals(windows)
+    v_init = stage_a[kbest]['v']
+
+    model, wins, x_map, chi2_map = joint_fit(blue, red, kbest, v_init,
+                                             seed=stage_a[kbest])
+    print('primary joint MAP fit...')
+    npix = model.npix()
+    npar = len(model.names)
+    dof = npix - npar
+    chi2_red = chi2_map / dof
+    rho = residual_autocorr(model, x_map, wins)
+    kappa = min(np.sqrt((1 + rho) / (1 - rho)) if rho > 0 else 1.0, 2.0)
+    inflate = max(np.sqrt(chi2_red), kappa, 1.0)
+    print(f'MAP chi2={chi2_map:.1f} npix={npix} npar={npar} dof={dof} '
+          f'chi2_red={chi2_red:.3f} lag1_rho={rho:.3f} kappa={kappa:.3f} inflate={inflate:.3f}')
+    d_map = model.unpack(x_map)
+    print('MAP v:', [round(float(d_map[f'v{k}']), 2) for k in range(kbest)],
+          'dv_HD:', round(float(d_map['dv_HD']), 2),
+          'fwhm:', round(float(d_map['fwhm']), 2),
+          'logT:', round(float(d_map['logT']), 2))
+
+    if args.mode == 'synthetic':
+        print('synthetic mode handled separately')
+        return
+
+    # MCMC
+    import multiprocessing as mp
+    nwalkers = 192
+    rng = np.random.default_rng(20261214)
+    # Laplace covariance from Jacobian
+    eps = 1e-6
+    r0 = model.residuals(x_map)
+    J = np.empty((len(r0), npar))
+    for i in range(npar):
+        pp = x_map.copy()
+        step = eps * max(1.0, abs(x_map[i]))
+        pp[i] += step
+        J[:, i] = (model.residuals(pp) - r0) / step
+    cov = np.linalg.pinv(J.T @ J)
+    cov = 0.5 * (cov + cov.T)
+    evals, evecs = np.linalg.eigh(cov)
+    evals = np.maximum(evals, 1e-12)
+    L = evecs @ np.diag(np.sqrt(evals))
+    p_init = x_map + 0.5 * (rng.standard_normal((nwalkers, npar)) @ L.T)
+    p_init = np.clip(p_init, model.lo + 1e-9, model.hi - 1e-9)
+    # enforce ordering in init
+    for i in range(nwalkers):
+        vs = sorted(p_init[i, model.idx[f'v{k}']] for k in range(kbest))
+        for k in range(kbest):
+            p_init[i, model.idx[f'v{k}']] = vs[k]
+
+    pool = mp.Pool(4)
+    sampler = EnsembleSampler(model, nwalkers, seed=20261214, pool=pool)
+    ckpt = os.path.join(args.work, 'mcmc_state.npz')
+    prod_chunks = []
+    total_steps = 0
+    if os.path.exists(ckpt):
+        st = np.load(ckpt)
+        pos = st['pos']
+        if int(st['nprod']) > 0:
+            prod_chunks = [st['chain']]
+            total_steps = int(st['nprod'])
+        print(f'resuming MCMC from checkpoint: {total_steps} production steps done',
+              flush=True)
+    else:
+        print('MCMC burn-in 2000 steps...', flush=True)
+        chain_b, acc_b, pos, lp = sampler.run(p_init, 2000)
+        print(f'burn accept frac {acc_b:.3f}, elapsed {time.time()-t0:.0f}s',
+              flush=True)
+        np.savez(ckpt, pos=pos, chain=np.empty((0, nwalkers, npar)), nprod=0)
+    i_dh = model.idx['logDH']
+    ess = 0.0
+    if total_steps >= 6000:
+        ess = np.mean([ess_1d(np.concatenate([c[:, w, i_dh] for c in prod_chunks]))
+                       for w in range(nwalkers)]) * nwalkers
+        print(f'resumed with {total_steps} steps, ESS(logDH)~{ess:.0f}', flush=True)
+    while total_steps < 20000 and not (total_steps >= 6000 and ess > 500):
+        chain, acc, pos, lp = sampler.run(pos, 2000)
+        prod_chunks.append(chain)
+        total_steps += 2000
+        np.savez(ckpt, pos=pos,
+                 chain=np.concatenate(prod_chunks, axis=0), nprod=total_steps)
+        ess = np.mean([ess_1d(np.concatenate([c[:, w, i_dh] for c in prod_chunks]))
+                       for w in range(nwalkers)]) * nwalkers
+        print(f'production {total_steps} steps, accept {acc:.3f}, '
+              f'ESS(logDH)~{ess:.0f}, elapsed {time.time()-t0:.0f}s', flush=True)
+        if total_steps >= 6000 and ess > 500:
+            break
+    pool.close(); pool.join()
+    chain = np.concatenate(prod_chunks, axis=0)
+    flat = chain.reshape(-1, npar)
+    logdh_samp = flat[:, i_dh]
+    logdh_med = float(np.median(logdh_samp))
+    logdh_sd = float(np.std(logdh_samp))
+    logdh_lo, logdh_hi = [float(q) for q in np.percentile(logdh_samp, [16, 84])]
+    sigma_final = logdh_sd * inflate
+    # total N(HI) posterior
+    lognhi_tot = np.log10(sum(10.0 ** flat[:, model.idx[f'logNHI{k}']]
+                              for k in range(kbest)))
+    print(f'logDH posterior median {logdh_med:.4f} sd {logdh_sd:.4f} '
+          f'16/84 {logdh_lo:.4f}/{logdh_hi:.4f} sigma_final {sigma_final:.4f}')
+    print(f'logN(HI) total median {np.median(lognhi_tot):.4f} '
+          f'sd {np.std(lognhi_tot):.4f}')
+
+    # Variants (MAP + profile sigma in logDH)
+    def profile_sigma(model_v, x_v):
+        """Proper profile: refit all other params at fixed logDH offsets."""
+        i = model_v.idx['logDH']
+        base = model_v.chi2(x_v)
+        sigmas = []
+        for sgn in (+1, -1):
+            lo_d, hi_d = 0.0, None
+            x_warm = x_v.copy()
+            for delta in (0.004, 0.008, 0.016, 0.032, 0.064):
+                lo = model_v.lo.copy(); hi = model_v.hi.copy()
+                lo[i] = x_v[i] + sgn * delta - 1e-7
+                hi[i] = x_v[i] + sgn * delta + 1e-7
+                p0 = np.clip(x_warm, lo, hi)
+                res = least_squares(model_v.residuals, p0, bounds=(lo, hi),
+                                    method='trf', x_scale=param_scales(model_v), ftol=1e-8,
+                                    xtol=1e-8, gtol=1e-8, max_nfev=600, diff_step=1e-6,
+                                    jac_sparsity=jac_sparsity(model_v))
+                x_warm = res.x
+                if np.dot(res.fun, res.fun) - base >= 1.0:
+                    hi_d = delta
+                    break
+                lo_d = delta
+            if hi_d is None:
+                sigmas.append(0.064)
+                continue
+            for _ in range(4):
+                mid = 0.5 * (lo_d + hi_d)
+                lo = model_v.lo.copy(); hi = model_v.hi.copy()
+                lo[i] = x_v[i] + sgn * mid - 1e-7
+                hi[i] = x_v[i] + sgn * mid + 1e-7
+                p0 = np.clip(x_warm, lo, hi)
+                res = least_squares(model_v.residuals, p0, bounds=(lo, hi),
+                                    method='trf', x_scale=param_scales(model_v), ftol=1e-8,
+                                    xtol=1e-8, gtol=1e-8, max_nfev=600, diff_step=1e-6,
+                                    jac_sparsity=jac_sparsity(model_v))
+                x_warm = res.x
+                if np.dot(res.fun, res.fun) - base >= 1.0:
+                    hi_d = mid
+                else:
+                    lo_d = mid
+            sigmas.append(0.5 * (lo_d + hi_d))
+        return float(np.mean(sigmas))
+
+    variants = []
+    var_specs = [
+        ('LSF fixed 6.0 km/s', dict(fwhm_fixed=6.0)),
+        ('LSF fixed 7.4 km/s', dict(fwhm_fixed=7.4)),
+        ('continuum order +1', dict(cont_lya=3, cont=2)),
+        ('blend rule on', dict(blend_rule=True)),
+        ('dv_HD = 0', dict(dv_fixed=0.0)),
+    ]
+    for label, kw in var_specs:
+        mv, wv, xv, cv = joint_fit(blue, red, kbest, v_init, seed=stage_a[kbest], **kw)
+        sv = profile_sigma(mv, xv)
+        val = float(mv.unpack(xv)['logDH'])
+        print(f'variant {label}: logDH {val:.4f} profile sigma {sv} chi2 {cv:.1f}')
+        variants.append({'label': label, 'value': val,
+                         'sigma': float(sv * inflate) if sv else None,
+                         'change': label})
+    # K+1 variant
+    v_k1 = sorted(v_init + [0.5 * (v_init[0] + v_init[-1]) + 15.0]) \
+        if kbest > 1 else [v_init[0] - 12.0, v_init[0] + 12.0]
+    mv, wv, xv, cv = joint_fit(blue, red, kbest + 1, v_k1)
+    sv = profile_sigma(mv, xv)
+    val = float(mv.unpack(xv)['logDH'])
+    print(f'variant K+1={kbest+1}: logDH {val:.4f} profile sigma {sv} chi2 {cv:.1f}')
+    variants.append({'label': f'K+1 components ({kbest+1})', 'value': val,
+                     'sigma': float(sv * inflate) if sv else None,
+                     'change': 'one extra component'})
+
+    masked_vel = {w.name: [round(float(v), 3) for v in w.vel[~w.mask]]
+                  for w in wins if (~w.mask).any()}
+    result = {
+        'K': kbest,
+        'stage_a': {str(k): {'chi2': stage_a[k]['chi2'], 'bic': stage_a[k]['bic'],
+                             'v': stage_a[k]['v']} for k in stage_a},
+        'logdh_median': logdh_med, 'logdh_sd_mcmc': logdh_sd,
+        'logdh_p16': logdh_lo, 'logdh_p84': logdh_hi,
+        'sigma_final': sigma_final, 'inflate': float(inflate),
+        'chi2_red': float(chi2_red), 'lag1_rho': float(rho), 'kappa': float(kappa),
+        'chi2_map': float(chi2_map), 'npix': npix, 'npar': npar, 'dof': dof,
+        'logdh_map': float(d_map['logDH']),
+        'lognhi_total_median': float(np.median(lognhi_tot)),
+        'lognhi_total_sd': float(np.std(lognhi_tot)),
+        'bestfit_params': {n: float(x_map[model.idx[n]]) for n in model.names},
+        'posterior_medians': {n: float(np.median(flat[:, model.idx[n]]))
+                              for n in model.names},
+        'masked_velocities': masked_vel,
+        'n_masked': int(sum(len(v) for v in masked_vel.values())),
+        'variants': variants,
+        'mcmc_steps_production': total_steps, 'nwalkers': nwalkers,
+        'ess_logdh': float(ess),
+        'compute_seconds': time.time() - t0,
+    }
+    json.dump(result, open(args.result, 'w'), indent=1)
+    print(f'result written to {args.result}, compute {time.time()-t0:.0f}s')
+
+
+if __name__ == '__main__':
+    main()

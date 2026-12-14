@@ -228,7 +228,7 @@
       "counted_checks": 0,
       "notices": [
         {
-          "at": "2026-12-14T20:12:05Z",
+          "at": "2026-12-14T21:10:39Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0011"
@@ -418,7 +418,7 @@
       "counted_checks": 0,
       "notices": [
         {
-          "at": "2026-12-14T20:12:05Z",
+          "at": "2026-12-14T21:10:39Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0011"
@@ -517,7 +517,7 @@
           "object_id": "c0008"
         },
         {
-          "at": "2026-12-14T20:12:05Z",
+          "at": "2026-12-14T21:10:39Z",
           "because": "checked",
           "kind": "stuck",
           "object_id": "c0011"
@@ -655,7 +655,7 @@
           "object_id": "c0008"
         },
         {
-          "at": "2026-12-14T20:12:05Z",
+          "at": "2026-12-14T21:10:39Z",
           "because": "built_on",
           "kind": "stuck",
           "object_id": "c0011"
@@ -1429,6 +1429,21 @@
         "kind": "stage:dh-abundance"
       },
       "verified": false
+    },
+    "k0050": {
+      "agrees": false,
+      "counted": false,
+      "independence": "analysis",
+      "overlap": "disjoint",
+      "reasons": [
+        "stage_metrics for dh-abundance fail the stage tolerances (dlog_dh_over_sigma)",
+        "not verified: spot-check rerun pending"
+      ],
+      "tolerance": {
+        "combined_sigma": 3.092384,
+        "kind": "stage:dh-abundance"
+      },
+      "verified": null
     }
   },
   "claims": {
@@ -2913,7 +2928,7 @@
   },
   "counts": {
     "availability": 9,
-    "checks": 49,
+    "checks": 50,
     "checks_counted": 32,
     "checks_critique": 2,
     "checks_verified": 23,
@@ -7206,6 +7221,16 @@
       "object_id": "p0105",
       "seq": 425,
       "type": "new_object"
+    },
+    {
+      "at": "2026-12-14T21:11:06Z",
+      "detail": {
+        "kind": "check",
+        "token_id": "5GZN22KDY6S60Z8D7CRQ00BGCH"
+      },
+      "object_id": "k0050",
+      "seq": 426,
+      "type": "new_object"
     }
   ],
   "findings": {
@@ -7301,7 +7326,7 @@
       "state": "contested"
     }
   },
-  "generated_at": "2026-12-14T20:40:57Z",
+  "generated_at": "2026-12-14T21:11:06Z",
   "headline": {
     "mode": "class_table_only"
   },
@@ -7737,7 +7762,7 @@
       "votes_received": 0
     }
   },
-  "ledger_commit": "d4e7a870e13ca666186a707144496781e0c97352",
+  "ledger_commit": "12abae4a6954b33fcbd70c169590f47267ecf91b",
   "level_mix": {
     "abundance": 0,
     "catalogue": 0,
@@ -8092,8 +8117,8 @@
   },
   "rules_version": "1.3.23",
   "seen_through": [
-    "2026-12-14T20:40:40Z",
-    "p0105"
+    "2026-12-14T21:10:39Z",
+    "k0050"
   ],
   "slots": {
     "stage:bao-redshifts": {

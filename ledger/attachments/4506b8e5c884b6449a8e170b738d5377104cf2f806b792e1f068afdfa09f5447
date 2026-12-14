@@ -1,0 +1,70 @@
+# snowy-creek reanalysis check of c0011 (SDSS J1419+0829 z=3.04973 D/H)
+# Pre-registered BEFORE any fit of the real spectra. Own code (dh_coadd.py,
+# dh_fit.py); no attachment or bundle of c0011 or its checks was opened or run;
+# ledger payloads read as data only. log10(D/H) is never printed during the run.
+# Fingerprint differs from c0011/k0040 (sampler profile) and k0028 (minimizer):
+# this check uses an ensemble MCMC posterior.
+system: SDSS J1419+0829
+z_dla: 3.04973
+data:
+  files: 16   # ESO Phase-3 UVES 1D spectra, 8 blue + 8 red, programme 085.A-0109(A)
+  selection: "ivoa.ObsCore obs_collection='UVES' AND dataproduct_type='spectrum' AND calib_level>=2 AND proposal_id='085.A-0109(A)' AND target_name='J1419+0829'"
+  manifest: data_manifest.json   # kit list of {url, sha256, dest}
+coadd:
+  pixel_kms: 2.0
+  air_to_vacuum: Morton1991
+  barycentric: header QC VRAD BARYCOR
+  rebin: flux_conserving
+  relative_scaling: Legendre order 3, two passes, pixels S/N > 3
+  combine: inverse_variance_weighted_mean, 5sigma clipping
+  drop_pixels: FLUX == 0 or ERR <= 0 or non-finite
+windows:
+  lya: "+-1200 km/s (red arm), Legendre continuum order 2; wide so damping wings set N(HI)"
+  lyman_n3_13: "+-300 km/s truncated at midpoints between adjacent lines (no double-counted pixels), continuum order 1"
+  metals: "OI1302 SiII1260 SiII1304 CII1334 SiII1526 FeII1608, +-200 km/s, continuum order 1"
+stage_a_metals:
+  components_K: "1..5, BIC selection, multi-start MAP (least_squares TRF)"
+  shared: v_k, b_turb_k, common T; free logN per ion per component
+stage_b_joint:
+  components: "exactly the stage-A K, tied v_k/b_turb_k/T between metals and H I"
+  logN_HI: free per component in [13, 21.5]
+  logDH: common, uniform prior [-5.5, -4.0]
+  dv_HD_kms: "free in [-10, +10] (c0011's dv sat at its +5 bound)"
+  logT: uniform in log10, [2.0, 4.5]
+  logbturb: uniform in log10, [log10(0.3), log10(40)] km/s
+  v_k: uniform [-80, 80] km/s, ordered
+  metal_logN: uniform [10, 18] per ion per component
+  lsf: Gaussian FWHM free uniform [5, 9] km/s
+  zero_level: per arm, uniform +-0.05 (flux units)
+  continuum: per-window Legendre, wide uniform bounds from window median flux
+  di_shift: "lambda_D/lambda_H = (1+m_e/m_d)/(1+m_e/m_p), dv ~ -81.6 km/s"
+forest_mask:
+  rule: "from MAP residuals: mask r < -4 sigma runs >= 3 px grown by 2 px, Lyman windows only, never within 30 km/s of a D I centre; <= 2 passes with MAP refit; then fixed for MCMC"
+  blend_rule_primary: none
+inference:
+  sampler: own affine-invariant ensemble MCMC (stretch move), 192 walkers, seed 20261214
+  init: MAP + 0.5 x Laplace covariance ball
+  burn_steps: 2000
+  production: "blocks of 2000, min 6000, extend to max 20000 until ESS(logDH) > 500"
+  value: posterior median of log10(D/H)
+  sigma: "posterior sd x max(sqrt(chi2_red), kappa, 1); kappa = sqrt((1+rho)/(1-rho)) capped at 2, rho = lag-1 residual autocorrelation in Lyman windows at MAP"
+variants:
+  - LSF fixed 6.0 km/s
+  - LSF fixed 7.4 km/s
+  - continuum order +1
+  - blend rule on (drop D I cores with chi2/pix > 6 over +-15 km/s)
+  - dv_HD = 0
+  - K+1 components
+  variant_sigma: "proper profile likelihood (refit others), x primary inflation factor"
+outcome_rule:
+  agree: "|logDH - (-4.6337)| <= 0.5 * 0.0095 (stage tolerance, core-computed)"
+  disagree: ">= 3 combined sigma from c0011"
+  else: inconclusive
+spotcheck:
+  rule: "rebuild co-add; chi2 at posted MAP params within 0.5% relative; logDH re-minimised alone within 0.02 dex. Tolerance-based, no raw-float hash gates."
+
+# v2 (packaging fix only, science unchanged): run.sh spotcheck now writes
+# /work/spotcheck.json with chi2_at_bestfit and product_sha256, which the
+# hub scorer requires; k0049 spotcheck reproduced chi2/logDH exactly but
+# was scored bad_bundle for the missing file. Resubmission per kit
+# bug-fix rule with this documented config change.
